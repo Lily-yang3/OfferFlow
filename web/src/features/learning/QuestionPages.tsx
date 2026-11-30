@@ -119,7 +119,7 @@ function AnswerForm({ owner, question, onSaved, onClose }: { owner: string; ques
   const save = useCreateRecord<AnswerInput>(owner, (input, key) => learningApi.addAnswer(owner, question.id, input, key), onSaved)
   const reload = useMutation({
     mutationKey: ['reload-question', owner], mutationFn: () => learningApi.question(owner, question.id),
-    onSuccess: (current) => { if (isCurrentUser(owner)) { setBasis(current.version); form.reset(); } },
+    onSuccess: (current) => { if (isCurrentUser(owner)) { setBasis(current.version); form.reset(); save.resetAfterConflict() } },
   })
   return <form className="panel form-stack" noValidate onSubmit={form.handleSubmit((values) => save.submit({ ...values, notes: values.notes || null, version: basis }))}>
     <p className="muted">基于 v{basis} 追加；不会修改任何原记录或已保存修订。</p>

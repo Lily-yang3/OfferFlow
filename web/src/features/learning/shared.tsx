@@ -29,6 +29,7 @@ export function useCreateRecord<T>(owner: string, submit: (input: T, key: string
   })
   return {
     busy: save.isPending, error: localError ?? save.error,
+    resetAfterConflict() { save.reset(); setLocalError(null); attempt.current = null },
     submit(input: T) {
       const fingerprint = JSON.stringify(input)
       if (attempt.current && attempt.current.fingerprint !== fingerprint && save.error instanceof ApiError &&

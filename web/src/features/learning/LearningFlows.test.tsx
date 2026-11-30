@@ -69,11 +69,12 @@ describe('learning records and real-response UI transitions, not layout', () => 
     expect(bodies[0].version).toBe(0)
     await events.click(screen.getByRole('button', { name: '放弃此草稿，载入最新版本' }))
     await waitFor(() => expect(screen.getByLabelText('我的修订答案')).toHaveValue(''))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await events.type(screen.getByLabelText('我的修订答案'), 'New revision')
     await events.click(screen.getByRole('button', { name: '保存为新修订' }))
     await waitFor(() => expect(bodies).toHaveLength(2))
     expect(bodies[1].version).toBe(1)
-    expect(screen.getByText(question.original_answer, { exact: false })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '当时的回答' }).nextElementSibling?.textContent).toBe(question.original_answer)
   })
 
   it('does not display a completion before confirmation and preserves facts when reopening', async () => {

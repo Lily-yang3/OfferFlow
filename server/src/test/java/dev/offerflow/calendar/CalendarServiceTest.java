@@ -131,6 +131,20 @@ class CalendarServiceTest {
 		verify(mapper, never()).insertEvent(any(), any());
 	}
 
+	private record LegacyEventInput(String title, Kind kind, OffsetDateTime startsAt, OffsetDateTime endsAt,
+		String timeZone, UUID applicationId, UUID interviewId, OffsetDateTime deadlineAt, String notes) {}
+
+	@Test
+	void anUnlinkedRequestStillReplaysAnIdempotencyHashFromBeforeLearningTasksExisted() {
+		var input = input(Kind.INTERVIEW);
+		var previous = new LegacyEventInput(input.title(), input.kind(), input.startsAt(), input.endsAt(),
+			input.timeZone(), input.applicationId(), input.interviewId(), input.deadlineAt(), input.notes());
+		when(idempotency.replay(owner, "CREATE_CALENDAR_EVENT", key)).thenReturn(new Replay(RequestHash.of(json, previous), id));
+		assertThat(service.createEvent(owner, key, input).id()).isEqualTo(id);
+		verify(mapper, never()).insertEvent(any(), any());
+		verify(mapper, never()).advance(any());
+	}
+
 	private EventInput input(Kind kind) {
 		return new EventInput("Synthetic appointment", kind, OffsetDateTime.parse("2026-12-01T09:00:00Z"),
 			OffsetDateTime.parse("2026-12-01T10:00:00Z"), "UTC", null, null, null, null, null);

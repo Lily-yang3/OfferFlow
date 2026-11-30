@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -22,7 +23,9 @@ public final class CalendarModels {
 		@NotBlank @Size(max = 160) String title, @NotNull Kind kind,
 		@NotNull OffsetDateTime startsAt, @NotNull OffsetDateTime endsAt,
 		@NotBlank @Size(max = 64) String timeZone,
-		UUID applicationId, UUID interviewId, OffsetDateTime deadlineAt, @Size(max = 2000) String notes, UUID learningTaskId) {}
+		UUID applicationId, UUID interviewId, OffsetDateTime deadlineAt, @Size(max = 2000) String notes,
+		// Preserve pre-learning idempotency hashes for requests without a task link.
+		@JsonInclude(JsonInclude.Include.NON_NULL) UUID learningTaskId) {}
 	public record EditEvent(@NotNull @jakarta.validation.Valid EventInput event, @NotNull @Min(0) Long version) {}
 	public record WindowInput(
 		@NotBlank @Size(max = 160) String title, @NotNull OffsetDateTime startsAt, @NotNull OffsetDateTime endsAt,

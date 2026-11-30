@@ -3,6 +3,7 @@ package dev.offerflow.overview;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -38,7 +39,7 @@ public class OverviewService {
 	public Overview overview(UUID owner) {
 		var settings = calendar.settings(owner);
 		var zone = CalendarRules.zone(settings.timeZone());
-		var now = clock.instant();
+		var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		var date = now.atZone(zone).toLocalDate();
 		var start = date.atStartOfDay(zone).toInstant();
 		var end = date.plusDays(1).atStartOfDay(zone).toInstant();

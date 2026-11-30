@@ -17,7 +17,13 @@ class RequestIdsTest {
 	@Test
 	void requestIdJoinsTheResponseAndLogWithoutRetainingSensitiveInputOrLeakingMdc() throws Exception {
 		var logger = (Logger) LoggerFactory.getLogger(RequestIds.class);
-		var captured = new ListAppender<ILoggingEvent>();
+		var captured = new ListAppender<ILoggingEvent>() {
+			@Override
+			protected void append(ILoggingEvent event) {
+				event.prepareForDeferredProcessing();
+				super.append(event);
+			}
+		};
 		captured.start();
 		logger.addAppender(captured);
 		try (var metrics = new SimpleMeterRegistry()) {

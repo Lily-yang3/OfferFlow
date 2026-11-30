@@ -34,7 +34,7 @@ export function LearningPage() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
   const active = section === 'tasks' ? tasks : questions
-  const items = active.data?.pages.flatMap((page) => page.items) ?? []
+  const loaded = active.data?.pages.reduce((sum, page) => sum + page.items.length, 0) ?? 0
   return <main className="page learning-page">
     <div className="page-heading"><div><span className="section-label">留下原记录，看得见每一次练习</span><h1>问题与学习</h1>
       <p className="muted">原回答、我的修订和实际完成记录分开保存。这里不生成 AI 建议，也不推断掌握程度。</p></div>
@@ -62,11 +62,11 @@ export function LearningPage() {
       {active.isFetching && <Loading text="正在读取学习记录…" />}
       <ErrorNotice error={active.error} onRetry={() => { void active.refetch() }} />
       {!active.isError && !active.isPending && <>
-        <p className="muted">当前已加载 {items.length} 条 · 仅包含你的记录</p>
+        <p className="muted">当前已加载 {loaded} 条 · 仅包含你的记录</p>
         <div className="learning-list">{section === 'tasks'
           ? tasks.data?.pages.flatMap((page) => page.items).map((task) => <TaskCard key={task.id} task={task} zone={user.time_zone} />)
           : questions.data?.pages.flatMap((page) => page.items).map((item) => <QuestionCard key={item.id} question={item} />)}</div>
-        {!items.length && <div className="empty-panel">{query || application || question ? '没有符合条件的记录，试试调整筛选。'
+        {!loaded && <div className="empty-panel">{query || application || question ? '没有符合条件的记录，试试调整筛选。'
           : section === 'tasks' ? '这里还没有符合状态的任务。可以新建任务，也可以从问题记录创建一次练习。' : '还没有问题记录。先保存一道想继续思考的问题吧。'}</div>}
       </>}
       {active.hasNextPage && <button className="button button--plain load-more" disabled={active.isFetchingNextPage} onClick={() => { void active.fetchNextPage() }}>加载更多记录</button>}
