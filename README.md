@@ -2,18 +2,18 @@
 
 面向应届生的全栈求职管理与面试成长应用。目标是打通投递、日程、多模态面试复盘、学习计划和人工确认，而不是只有一个聊天接口。
 
-**当前已验收：阶段 0 可用性补强与 T-05 首批日历。** 原 T-01–T-04 的历史验收保留在 [task.md](task.md) 第 12 节，本批直接自审、失败修复及真实验证记录在第 13 节。日历首批为周视图、日程列表、改期取消、轮次关联和准备窗口；提醒发送、学习任务、上传、Worker、Agent、模型评测和线上部署仍未实现，没有启用收费模型或真实个人资料。这不是整个平台或 M1 完成。
+**当前已验收：T-01–T-07 的现有手动业务与 T-08 的 M1 HTTP 基础。** 投递、日历、问题与答案修订、学习任务和完整数据总览可在本机连贯使用。[task.md](task.md) 第 12–15 节保留第一批历史，第 16 节记录第二批直接自审、失败修复和真实验收。提醒发送、上传、Worker、Agent、模型质量评测和线上部署仍未实现；没有启用收费模型或真实个人资料，不把本地基础交付称为完整智能平台。
 
 另已并入 **T-23 离线评测基础**，仅覆盖契约校验和合成输入准备，不是系统或模型质量评测完成；整合记录见 task.md 第 14 节。
 
-**本轮开发候选：T-06/T-07 与 T-08 的 M1 HTTP 基础。** 包含手动问题/答案修订、学习任务/完成事实、日历关联和完整数据总览；候选与测试正在冻结、直接自审，尚未追加本轮通过结论。第一批历史通过数不能替代本轮结果；不涉及 `evals/`、Worker、上传、模型或发布。
+第二批源码验收点为 `d883e8a`：前端 48、后端 47 个单元及 67 个真实 HTTP/MySQL/升级执行全部通过；真实 Chrome 完成 11 组流程、18 张截图。本批未修改 `evals/`，这些数量不代表其 80 个系统设计或 40 个模型质量场景已经执行。
 
 ## 文档与目录
 
 | 路径 | 用途 |
 |---|---|
 | [prd.md](prd.md)、[design.md](design.md)、[task.md](task.md) | 需求、设计、任务与真实验收记录 |
-| `api/openapi.yaml` | 当前业务与日历 API；生成 `web/src/api/schema.d.ts` |
+| `api/openapi.yaml` | 投递、日历、学习与总览 API；生成 `web/src/api/schema.d.ts` |
 | `web/` | React、TypeScript、React Router、TanStack Query、RHF/Zod |
 | `server/` | Java 21 目标、Spring Boot、Security、MyBatis-Plus、Flyway |
 | `compose.yaml` | 独立、固定摘要的 MySQL 8.4 LTS，仅绑定本机 |
@@ -108,7 +108,10 @@ node scripts/local.mjs stop
 - 六个阶段均允许本人手动更正；创建及实际阶段变动与历史记录同事务提交。重复选择当前阶段不制造新事件。
 - 跟进日期是可选的日期标记，不会创建日程或发送提醒。轮次的预约时间从统一日历读取；取消轮次同时取消其有效预约，取消预约则保留轮次。
 - 日历周视图与列表使用同一后端快照；创建、改期、取消有 owner、资源版本、每用户日历修订和事务锁保护。创建幂等，冲突不支持强制覆盖。
-- 时间点 UTC 存储、IANA 时区显示；原 UTC 用户不会自动迁为上海，需在页面明确确认。DST 不存在时间拒绝，重复时间要求选择偏移。可用窗口只约束自主准备，不阻挡外部面试；本批没有学习任务或候选 AI 计划。
+- 时间点 UTC 存储、IANA 时区显示；原 UTC 用户不会自动迁为上海，需在页面明确确认。DST 不存在时间拒绝，重复时间要求选择偏移。可用窗口只约束自主准备，不阻挡外部面试；已支持手动学习任务关联，尚无候选 AI 计划。
+- 问题原文、原回答与来源只读保留；修订答案追加版本。可从本人投递或已结束轮次记录问题，从问题创建手动任务，不生成“标准答案”或掌握分数。
+- 学习任务可编辑名称/说明、开始、完成、取消或重新开始。完成事实单独追加，可填写实际分钟数；重开不删除历史。取消任务原子释放有效预约，完成任务则不擅自修改预约。
+- 总览聚合本人完整数据，不用第一页推算；按已保存时区计算今日、近期面试/笔试、到期跟进与未完成任务，数字可打开相同筛选的分页记录。失败隐藏旧统计，刷新时间与区间明确。
 - 新增资料版本创建新的 JD/简历快照；历史内容与引用不修改。空文本明确表示未提供，不代表 AI 分析成功。
 - 修改携带资源版本；冲突返回 409、保留输入并刷新服务端记录，不静默覆盖。关闭表单前应自行保留需要重新应用的草稿。
 - 创建使用用户和操作范围内的幂等键。原内容重试返回原 id；同键改内容冲突。网络结果不确定时不要通过改内容来偷偷换键重复创建。
@@ -120,6 +123,8 @@ node scripts/local.mjs stop
 
 健康接口仅返回基础状态，不暴露管理环境、组件详情或 Bean 列表。现在健康检查包含实际数据库连接状态，仍不表示队列、模型或未来模块已就绪。
 
+HTTP 请求完成事件输出 JSON、服务器生成的 `request_id`、有限业务区域/方法、状态和耗时，不记录请求体、原始请求 URL、Cookie 或凭据。`offerflow.http.requests` 仅使用有限 area/method/outcome 标签；本机 JMX 的 `org.springframework.boot:type=Endpoint,name=Metrics,...` 提供指标入口，HTTP 仍只开放 health，未开启远程 JMX 监听。可用 JDK 的本地 JMX 客户端连接本工作区 API 进程读取；不存在公开 `/api/metrics` 接口。该基础不包含未来 Worker/Agent 追踪与运行页。
+
 ## 先审查，再逐单元验证
 
 代码与测试先按 `task.md` 完成审查和阻塞修复，再执行下列命令。修改代码或断言后先复查。没有部署可信 CI 审批门控，不把一行可修改 Markdown 当作独立审批。
@@ -129,7 +134,8 @@ node scripts/local.mjs stop
 ```bash
 npm --prefix web run test:unit -- src/components/BackendHealth.test.tsx \
   src/api/client.test.ts src/features/BusinessFlows.test.tsx \
-  src/features/calendar/time.test.ts src/features/calendar/CalendarFlows.test.tsx
+  src/features/calendar/time.test.ts src/features/calendar/CalendarFlows.test.tsx \
+  src/features/learning/LearningFlows.test.tsx src/features/OverviewPage.test.tsx
 node --test scripts/local.test.mjs
 ```
 
@@ -139,7 +145,7 @@ node --test scripts/local.test.mjs
 # 在 server/ 并准备好 Maven 环境后
 ./mvnw --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
   -Dmaven.repo.local="$PWD/../.cache/m2" \
-  -Dtest=PageCursorTest,SecurityConfigurationTest,ApplicationServiceTest,CalendarRulesTest,CalendarServiceTest test
+  -Dtest=PageCursorTest,SecurityConfigurationTest,ApplicationServiceTest,CalendarRulesTest,CalendarServiceTest,LearningServiceTest,OverviewServiceTest,RequestIdsTest test
 ```
 
 真实数据库集成必须使用本工作区专用容器内的 `offerflow_test`。`OFFERFLOW_TEST_DB_URL` 必须显式配置，不再回退到原演示端口。先使用上述 `database` / `test-database` 入口；不能指向日常库。
@@ -151,7 +157,7 @@ node --test scripts/local.test.mjs
   -Dmaven.repo.local="$PWD/../.cache/m2" verify
 ```
 
-Surefire 负责 `*Test`，Failsafe 负责 `*IT`。集成测试启动实际 HTTP、独立 Cookie 与 MySQL，验证归属、CSRF、幂等/占用竞争、版本冲突与真实事务回滚；故障注入只替换指定失败写入，不把数据库替换成 Mock。升级实验先在新合成库应用未变的 V1、保存六条投递及快照/轮次和 UTC/非 UTC 两种旧设置，再应用 V2/V3 并核对前后内容；保留实验库名到 `server/target/upgrade-schema.txt`。不打印密码、不清空日常库、不自动拉取 Testcontainers/Ryuk。构建完成后再启动预览，不要让 Maven repackage 与读取同一 JAR 的启动过程并行。
+Surefire 负责 `*Test`，Failsafe 负责 `*IT`。集成测试启动实际 HTTP、独立 Cookie 与 MySQL，验证归属、CSRF、幂等/占用竞争、版本冲突与真实事务回滚；故障注入只替换指定失败写入，不把数据库替换成 Mock。升级实验分别验证 V1→V3 和已有 V3→V4，核对旧内容、时间精度与迁移校验和；实验库名保存在 `server/target/upgrade-schema.txt` 和 `learning-upgrade-schema.txt`。HTTP 集成上下文显式启用与生产配置相同的 JMX，避免 SpringBootTest 默认关闭它。升级库均为独立合成库，不打印密码、不清空日常库、不自动拉取 Testcontainers/Ryuk。构建完成后再启动预览，不要让 Maven repackage 与读取同一 JAR 的启动过程并行。
 
 报告分别在 `server/target/surefire-reports/`、`server/target/failsafe-reports/`；前端构建在 `web/dist/`。实际执行结果、审查摘要及浏览器证据统一登记在 `task.md`，这些命令本身不是通过证据。
 
@@ -159,9 +165,11 @@ Surefire 负责 `*Test`，Failsafe 负责 `*IT`。集成测试启动实际 HTTP�
 
 `.cache/verification/calendar/` 保留历轮日志、真实 Chrome PNG、含提交与脚本哈希的结果 JSON，以及本地 `browser-check.mjs` / `lifecycle-check.mjs` 验收辅助脚本。它们是此工作区的实验产物，不是已接入 CI 的通用套件；新克隆不会自带被忽略的 `.cache/`。前者使用现有 Chrome、专用端口与随机合成账号，后者会停止/重启本工作区服务并核对数据哈希，不能在别人使用此预览时无提示运行。均不安装依赖或拉取镜像。
 
-本轮最新前端为 39 个单元一次通过；后端 33 个单元通过。日历全量 54 个真实集成用例在 `d471793` 通过，随后认证提示修订在 `e37b5f0` 对其两个相关 HTTP 场景定向复验；不把复验重复算为新增用例。另有 4 个脚本单元、4 组真实启停实验和 14 组浏览器实验。真实窄视口为 390/320 CSS 像素，不等于实体手机兼容性认证；没有测量 30 分钟自然过期或实际 JDK 21 运行时。
+第一批历史验收为前端 39、后端 33 个单元；日历全量 54 个真实集成用例在 `d471793` 通过，随后认证提示修订在 `e37b5f0` 对其两个相关 HTTP 场景定向复验；不把复验重复算为新增用例。另有 4 个脚本单元、4 组真实启停实验和 14 组浏览器实验。真实窄视口为 390/320 CSS 像素，不等于实体手机兼容性认证；没有测量 30 分钟自然过期或实际 JDK 21 运行时。
 
 交接后另修正共享提示文字的实际对比度：受影响的登录、表单与日历底色均重测，最低值从 2.8368077144297166:1 提升为 4.9697958475563535:1；源修订 `9b1b1da`、前后颜色/透明度、窄屏截图和限定范围见 task.md 第 15 节。这不是新增单元测试数量或全站无障碍认证。
+
+第二批证据在 `.cache/verification/learning/`，包括逐轮失败/修复、最终 48/47 个单元和 67 个集成执行、V4 升级报告、11 组浏览器实验、18 张最终截图及真实请求/日志关联探针。浏览器服务错误场景为明确标记的 CDP 合成 503，不冒充真实数据库故障；另有实际 API 日志哨兵与本机 JMX 检查。两端构建通过，前端入口 535.65 kB（gzip 160.67 kB）的分包提示保留，未将其当成性能达标成绩。源码、断言与产物哈希见第 16 节及本地记录。
 
 ## 离线评测基础
 

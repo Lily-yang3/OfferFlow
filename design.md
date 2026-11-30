@@ -460,9 +460,11 @@ V4 新增问题原记录、答案修订、人工任务与完成事实表，保�
 
 总览在只读 REPEATABLE READ 快照中聚合全量 owner 数据，各阶段补零但不从前端第一页推算。今日/七天边界使用已保存 IANA 时区的自然日，日程分页与统计共享相同区间和类型谓词，跟进筛选使用纯日期。列表改期可能改变分页位置，UI 明示刷新核对，不承诺跨多次请求的不可变快照。通用游标/搜索与幂等 SQL 提取供现有投递、日历和学习复用；没有改写既有业务数据。
 
+直接自审后，统计的 `generated_at` 统一截到微秒，保证返回值可直接作为日程分页边界。日程输入仅在新增任务关联为空时省略该字段的序列化，保持旧九字段请求的幂等哈希；响应仍返回可空任务字段。以上边界、并发与升级的真实验证见 task.md 第 16 节。
+
 ## DES-11：可观测性与告警
 
-2026-11-30 第二批 M1 基础候选（验收另记 task.md）：HTTP 请求重新生成 `request_id`，贯穿响应与作用域 MDC，结束后清理/恢复外层值。默认 JSON 结构化日志只记录受控业务区域、有限方法、状态、耗时与随机请求编号，不记录原始 URL、查询字符串、请求体、Cookie 或凭据。新增 `offerflow.http.requests` 计时器仅用有限的 area/method/outcome 标签；与框架 `http.server.requests` 分别统计安全过滤器在内的请求与 MVC 观测，不能相加冒充两倍流量。通过本机 JVM 的 JMX metrics 端点读取，未启用远程 JMX 监听，HTTP 仍只公开 health；没有新增监控依赖或容器。尚无运行任务，不生成虚构的 run/trace/provider 字段或提前完成运行页。
+2026-11-30 第二批 M1 基础已验收（证据见 task.md 第 16 节）：HTTP 请求重新生成 `request_id`，贯穿响应与作用域 MDC，结束后清理/恢复外层值。JSON 请求完成事件只记录受控业务区域、有限方法、状态、耗时与随机请求编号，不记录请求原始 URL、查询字符串、请求体、Cookie 或凭据。新增 `offerflow.http.requests` 计时器仅用有限的 area/method/outcome 标签；与框架 `http.server.requests` 分别统计安全过滤器在内的请求与 MVC 观测，不能相加冒充两倍流量。通过本机 JVM 的 JMX metrics 端点读取，未启用远程 JMX 监听，HTTP 仍只公开 health；没有新增监控依赖或容器。真实 HTTP 集成显式覆盖 SpringBootTest 默认的 JMX 关闭设置，读取实际 MBean 而不是用 Mock 代替指标入口。尚无运行任务，不生成虚构的 run/trace/provider 字段或提前完成运行页。
 
 ### 11.1 链路
 
