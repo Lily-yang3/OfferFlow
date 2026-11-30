@@ -64,6 +64,7 @@ class BusinessApiIT {
 	@Autowired JsonMapper json;
 	@Autowired JdbcTemplate db;
 	@Autowired CalendarService calendarService;
+	@Autowired dev.offerflow.jobs.JobService jobs;
 	@Autowired PlatformTransactionManager transactions;
 	@MockitoSpyBean ApplicationMapper applications;
 	@MockitoSpyBean CalendarMapper calendar;
@@ -87,6 +88,35 @@ class BusinessApiIT {
 	void closeClients() {
 		if (alice != null) alice.close();
 		if (bob != null) bob.close();
+	}
+
+	@Test
+	void durableJobMetadataAndCancellationPreserveOwnerCsrfAndStaleTabProtection() throws Exception {
+		var job = jobs.submit(alice.id, UUID.randomUUID(), new dev.offerflow.jobs.JobModels.Spec(
+			"synthetic", "v1", "{\"private\":\"synthetic-job-input\"}", List.of("probe"), 2));
+		var path = "/api/jobs/" + job.id();
+		var read = alice.get(path);
+		assertStatus(read, 200);
+		assertThat(body(read).get("state").asString()).isEqualTo("QUEUED");
+		assertThat(read.body()).doesNotContain("synthetic-job-input", "result_json", "content_hash");
+		assertStatus(bob.get(path), 404);
+		assertStatus(bob.write("POST", path + "/cancel", Map.of("version", 0), null), 404);
+		assertStatus(alice.writeWithToken("POST", path + "/cancel", "{\"version\":0}", null, "invalid-synthetic-csrf"), 403);
+		var staleTab = bob.send("POST", path + "/cancel", "{\"version\":0}",
+			Map.of("Content-Type", "application/json", "X-CSRF-TOKEN", bob.token(), "X-Expected-User", alice.id.toString()));
+		assertStatus(staleTab, 401);
+		assertThat(body(staleTab).get("code").asString()).isEqualTo("SESSION_CHANGED");
+		assertThat(jobs.get(alice.id, job.id()).version()).isZero();
+		var cancelled = alice.write("POST", path + "/cancel", Map.of("version", 0), null);
+		assertStatus(cancelled, 200);
+		assertThat(body(cancelled).get("state").asString()).isEqualTo("CANCELLED");
+		assertStatus(alice.write("POST", path + "/cancel", Map.of("version", 0), null), 409);
+		assertStatus(alice.write("POST", path + "/cancel", Map.of("version", 1), null), 200);
+		assertThat(jobs.get(alice.id, job.id()).version()).isEqualTo(1);
+		assertStatus(alice.write("POST", path + "/cancel", Map.of("version", -1), null), 400);
+		try (var anonymous = HttpClient.newHttpClient()) {
+			assertStatus(anonymous.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString()), 401);
+		}
 	}
 
 	@Test

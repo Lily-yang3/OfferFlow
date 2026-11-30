@@ -79,7 +79,7 @@ class CalendarMigrationIT {
 		var checksums = db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IN ('1','2','3') ORDER BY version");
 		var original = db.queryForList("SELECT id,owner_id,title,kind,starts_at,ends_at,time_zone,version FROM calendar_events");
 		var settings = db.queryForList("SELECT * FROM calendar_state");
-		var flyway = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").cleanDisabled(true).load();
+		var flyway = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("4").cleanDisabled(true).load();
 		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
 		assertThat(db.queryForList("SELECT id,owner_id,title,kind,starts_at,ends_at,time_zone,version FROM calendar_events")).isEqualTo(original);
 		assertThat(db.queryForList("SELECT * FROM calendar_state")).isEqualTo(settings);
@@ -88,6 +88,38 @@ class CalendarMigrationIT {
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM learning_task_completions", Long.class)).isZero();
 		assertThat(flyway.migrate().migrationsExecuted).isZero();
 		Files.writeString(Path.of("target/learning-upgrade-schema.txt"), schema + "\n");
+	}
+
+	@Test
+	void jobsUpgradePreservesLearningFactsCalendarAndAllAppliedChecksums() throws Exception {
+		assertThat(sourceUrl).startsWith("jdbc:mysql://127.0.0.1:").contains("/offerflow_test?").doesNotContain(":33067/");
+		var schema = "offerflow_upgrade_jobs_" + UUID.randomUUID().toString().replace("-", "");
+		var root = new JdbcTemplate(new DriverManagerDataSource(sourceUrl, username, password));
+		root.execute("CREATE DATABASE `" + schema + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+		var url = sourceUrl.replace("/offerflow_test?", "/" + schema + "?");
+		Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("4").cleanDisabled(true).load().migrate();
+		var db = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+		var owner = UUID.randomUUID().toString();
+		var task = UUID.randomUUID().toString();
+		db.update("INSERT INTO users (id,username,password_hash,display_name,time_zone,created_at) VALUES (?,'legacy-jobs','unused-synthetic-hash','Synthetic user','UTC','2026-01-01')", owner);
+		db.update("INSERT INTO calendar_state (owner_id,revision,time_zone,time_zone_confirmed) VALUES (?,11,'Asia/Shanghai',TRUE)", owner);
+		db.update("INSERT INTO learning_tasks (id,owner_id,title,status,version,created_at,updated_at) VALUES (?,?,'Retained completed task','COMPLETED',3,'2026-01-01','2026-01-02')", task, owner);
+		db.update("INSERT INTO learning_task_completions (owner_id,task_id,task_version,actual_minutes,completed_at) VALUES (?,?,3,45,'2026-01-02 01:02:03.123456')", owner, task);
+		db.update("INSERT INTO calendar_events (id,owner_id,title,kind,starts_at,ends_at,time_zone,learning_task_id,created_at,updated_at) VALUES (?,?,'Retained preparation','PREPARATION','2026-01-01 08:00:00.123456','2026-01-01 09:00:00.123456','UTC',?,'2026-01-01','2026-01-01')", UUID.randomUUID().toString(), owner, task);
+		var original = new LinkedHashMap<String, List<Map<String, Object>>>();
+		for (var table : List.of("users", "calendar_state", "learning_tasks", "learning_task_completions", "calendar_events")) {
+			original.put(table, db.queryForList("SELECT * FROM " + table));
+		}
+		var checksums = db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IN ('1','2','3','4') ORDER BY version");
+		var flyway = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("5").cleanDisabled(true).load();
+		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+		original.forEach((table, rows) -> assertThat(db.queryForList("SELECT * FROM " + table)).isEqualTo(rows));
+		assertThat(db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IN ('1','2','3','4') ORDER BY version")).isEqualTo(checksums);
+		for (var table : List.of("job_input_snapshots", "processing_jobs", "job_steps", "outbox_events")) {
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).isZero();
+		}
+		assertThat(flyway.migrate().migrationsExecuted).isZero();
+		Files.writeString(Path.of("target/jobs-upgrade-schema.txt"), schema + "\n");
 	}
 
 	private Map<String, List<Map<String, Object>>> snapshot(JdbcTemplate db) {

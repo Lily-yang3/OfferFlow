@@ -23,7 +23,7 @@ public class RequestIds extends OncePerRequestFilter {
 	private static final String ATTRIBUTE = RequestIds.class.getName() + ".id";
 	private static final Logger log = LoggerFactory.getLogger(RequestIds.class);
 	private static final Set<String> METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS");
-	private static final Set<String> AREAS = Set.of("auth", "applications", "calendar", "learning", "overview", "health");
+	private static final Set<String> AREAS = Set.of("auth", "applications", "calendar", "learning", "overview", "jobs", "health");
 	private final MeterRegistry metrics;
 
 	public RequestIds(MeterRegistry metrics) { this.metrics = metrics; }

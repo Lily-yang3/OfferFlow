@@ -534,6 +534,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get: operations["job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/overview": {
         parameters: {
             query?: never;
@@ -869,6 +911,57 @@ export interface components {
         AnswerPage: {
             items: components["schemas"]["AnswerRevision"][];
             next_before: number | null;
+        };
+        /** @enum {string} */
+        JobState: "QUEUED" | "RUNNING" | "RETRY_WAIT" | "COMPLETED" | "FAILED" | "CANCELLED" | "EXPIRED";
+        /** @enum {string|null} */
+        JobFailure: "TRANSIENT_FAILURE" | "PERMANENT_FAILURE" | "INVALID_RESULT" | "UNSUPPORTED_STEP" | "LEASE_EXPIRED" | null;
+        /** @enum {string|null} */
+        PublishFailure: "UNKNOWN" | "NACKED" | "UNROUTABLE" | "LEASE_EXPIRED" | null;
+        JobStep: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            state: "BLOCKED" | "QUEUED" | "RUNNING" | "RETRY_WAIT" | "COMPLETED" | "FAILED" | "CANCELLED" | "EXPIRED";
+            attempt: number;
+            max_attempts: number;
+            /** Format: uuid */
+            result_id: string | null;
+            last_error: components["schemas"]["JobFailure"];
+            /** Format: date-time */
+            next_attempt_at: string | null;
+        };
+        JobDispatch: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            step_id: string;
+            attempt: number;
+            /** @enum {string} */
+            state: "PENDING" | "PUBLISHING" | "PUBLISHED" | "FAILED";
+            publish_attempts: number;
+            last_error: components["schemas"]["PublishFailure"];
+            /** Format: date-time */
+            available_at: string | null;
+        };
+        ProcessingJob: {
+            /** Format: uuid */
+            id: string;
+            operation: string;
+            processor_version: string;
+            state: components["schemas"]["JobState"];
+            version: number;
+            /** Format: uuid */
+            input_snapshot_id: string;
+            input_revision: number;
+            input_available: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            steps: components["schemas"]["JobStep"][];
+            dispatches: components["schemas"]["JobDispatch"][];
         };
         /** @enum {string} */
         TaskStatus: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
@@ -2160,6 +2253,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompletionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    job: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned durable job metadata; input content and result content are not included. Missing and foreign-owned jobs both return 404. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingJob"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelJob: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            /** @description Cancellation is persisted and fences unfinished stages; it does not promise to stop an already running external operation. An unchanged already-cancelled version is a no-op; stale versions and other terminal states return 409. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingJob"];
                 };
             };
             default: components["responses"]["Error"];

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: OfferFlow local business API
-  version: 0.4.0
-  description: Cookie sessions, owned applications, immutable materials and question answers, manual learning tasks, transactional calendar and persisted-data overview. No AI, uploads or reminders. Private local JMX metrics are not HTTP API endpoints.
+  version: 0.5.0
+  description: Cookie sessions, owned applications, immutable materials and question answers, manual learning tasks, transactional calendar, persisted-data overview and owned durable job status/cancellation. Job production and execution require an explicit internal producer and transport; no broker adapter, AI, uploads or reminders are enabled. Private local JMX metrics are not HTTP API endpoints.
 servers:
   - url: /api
 security:
@@ -665,6 +665,39 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/CompletionPage'}
         default: {$ref: '#/components/responses/Error'}
+  /jobs/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: job
+      responses:
+        '200':
+          description: Owned durable job metadata; input content and result content are not included. Missing and foreign-owned jobs both return 404.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcessingJob'}
+        default: {$ref: '#/components/responses/Error'}
+  /jobs/{id}/cancel:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: cancelJob
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VersionInput'}
+      responses:
+        '200':
+          description: Cancellation is persisted and fences unfinished stages; it does not promise to stop an already running external operation. An unchanged already-cancelled version is a no-op; stale versions and other terminal states return 409.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcessingJob'}
+        default: {$ref: '#/components/responses/Error'}
   /overview:
     parameters:
       - {$ref: '#/components/parameters/ExpectedUser'}
@@ -1038,6 +1071,48 @@ components:
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/AnswerRevision'}}
         next_before: {type: [integer, 'null'], minimum: 1}
+    JobState: {type: string, enum: [QUEUED, RUNNING, RETRY_WAIT, COMPLETED, FAILED, CANCELLED, EXPIRED]}
+    JobFailure: {type: [string, 'null'], enum: [TRANSIENT_FAILURE, PERMANENT_FAILURE, INVALID_RESULT, UNSUPPORTED_STEP, LEASE_EXPIRED, null]}
+    PublishFailure: {type: [string, 'null'], enum: [UNKNOWN, NACKED, UNROUTABLE, LEASE_EXPIRED, null]}
+    JobStep:
+      type: object
+      required: [id, name, state, attempt, max_attempts, result_id, last_error, next_attempt_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        state: {type: string, enum: [BLOCKED, QUEUED, RUNNING, RETRY_WAIT, COMPLETED, FAILED, CANCELLED, EXPIRED]}
+        attempt: {type: integer, minimum: 0, maximum: 5}
+        max_attempts: {type: integer, minimum: 1, maximum: 5}
+        result_id: {type: [string, 'null'], format: uuid}
+        last_error: {$ref: '#/components/schemas/JobFailure'}
+        next_attempt_at: {type: [string, 'null'], format: date-time}
+    JobDispatch:
+      type: object
+      required: [id, step_id, attempt, state, publish_attempts, last_error, available_at]
+      properties:
+        id: {type: string, format: uuid}
+        step_id: {type: string, format: uuid}
+        attempt: {type: integer, minimum: 1, maximum: 5}
+        state: {type: string, enum: [PENDING, PUBLISHING, PUBLISHED, FAILED]}
+        publish_attempts: {type: integer, minimum: 0, maximum: 8}
+        last_error: {$ref: '#/components/schemas/PublishFailure'}
+        available_at: {type: [string, 'null'], format: date-time}
+    ProcessingJob:
+      type: object
+      required: [id, operation, processor_version, state, version, input_snapshot_id, input_revision, input_available, created_at, updated_at, steps, dispatches]
+      properties:
+        id: {type: string, format: uuid}
+        operation: {type: string}
+        processor_version: {type: string}
+        state: {$ref: '#/components/schemas/JobState'}
+        version: {type: integer, minimum: 0}
+        input_snapshot_id: {type: string, format: uuid}
+        input_revision: {type: integer, minimum: 1}
+        input_available: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        steps: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/JobStep'}}
+        dispatches: {type: array, maxItems: 40, items: {$ref: '#/components/schemas/JobDispatch'}}
     TaskStatus: {type: string, enum: [PENDING, IN_PROGRESS, COMPLETED, CANCELLED]}
     TaskInput:
       type: object
