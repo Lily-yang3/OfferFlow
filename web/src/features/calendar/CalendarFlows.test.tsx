@@ -1,0 +1,163 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppRoutes } from '../../App'
+import type { CalendarEvent } from '../../api/calendar'
+import { queryClient, setSession } from '../../session'
+import { apiError, user } from '../../test/fixtures'
+import { CalendarEditor } from './CalendarEditor'
+
+const event: CalendarEvent = {
+  id: '55555555-5555-4555-8555-555555555555', title: '合成跨日面试', kind: 'INTERVIEW', status: 'SCHEDULED',
+  starts_at: '2026-11-30T23:00:00Z', ends_at: '2026-12-01T00:00:00Z', time_zone: 'UTC',
+  application_id: null, interview_id: null, deadline_at: null, notes: null, version: 0,
+  created_at: '2026-11-30T00:00:00Z', updated_at: '2026-11-30T00:00:00Z',
+}
+const csrf = () => Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
+
+beforeEach(() => {
+  queryClient.clear(); setSession(user)
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T08:00:00Z'))
+})
+afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
+
+function page() {
+  return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/calendar']}><AppRoutes /></MemoryRouter></QueryClientProvider>)
+}
+function editor(kind: 'event' | 'window', record?: CalendarEvent) {
+  const saved = vi.fn()
+  render(<QueryClientProvider client={queryClient}><MemoryRouter>
+    <CalendarEditor editor={kind === 'event' ? { kind, record } : { kind }} owner={user.id} date="2026-11-30" zone="UTC" onSaved={saved} onClose={vi.fn()} />
+  </MemoryRouter></QueryClientProvider>)
+  return saved
+}
+
+describe('calendar interactions (not layout measurements)', () => {
+  it('keeps legacy UTC until explicit timezone confirmation and shows empty preparation availability', async () => {
+    let confirmed = false
+    let zone = 'UTC'
+    const writes: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/csrf') return csrf()
+      if (path === '/api/calendar/settings' && init?.method === 'PUT') {
+        const input = JSON.parse(String(init.body))
+        writes.push(input); zone = input.time_zone; confirmed = true
+      }
+      const settings = { time_zone: zone, time_zone_confirmed: confirmed, revision: confirmed ? 1 : 0 }
+      if (path === '/api/calendar/settings') return Response.json(settings)
+      if (path.startsWith('/api/calendar?')) return Response.json({ settings, events: [], availability: [] })
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    page()
+    expect(await screen.findByText('UTC')).toBeVisible()
+    expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeDisabled()
+    expect(await screen.findByText(/这一周尚未设置可用窗口/)).toBeVisible()
+    expect(writes).toEqual([])
+    await events.click(screen.getByRole('button', { name: '确认我的时区' }))
+    await events.click(screen.getByRole('button', { name: '选择上海时区' }))
+    expect(writes).toEqual([])
+    await events.click(screen.getByRole('button', { name: '确认使用此时区' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeEnabled())
+    expect(writes).toEqual([{ time_zone: 'Asia/Shanghai', revision: 0 }])
+    expect(queryClient.getQueryData(['session'])).toMatchObject({ time_zone: 'Asia/Shanghai' })
+  })
+
+  it('uses the same events in week and list views and excludes an event ending exactly at the next day', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const settings = { time_zone: 'UTC', time_zone_confirmed: true, revision: 1 }
+      if (path === '/api/calendar/settings') return Response.json(settings)
+      if (path.startsWith('/api/calendar?')) return Response.json({ settings, events: [event], availability: [] })
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    page()
+    expect(await screen.findByRole('button', { name: '查看或编辑合成跨日面试' })).toBeVisible()
+    expect(within(screen.getByRole('region', { name: '2026-12-01的日程' })).queryByText(event.title)).not.toBeInTheDocument()
+    await events.click(screen.getByRole('button', { name: '日程列表' }))
+    expect(screen.getAllByRole('button', { name: '查看或编辑合成跨日面试' })).toHaveLength(1)
+  })
+
+  it('preserves an edit after a conflict and only adopts a new resource version through explicit reload', async () => {
+    const bodies: { version: number }[] = []
+    const latest = { ...event, version: 1, notes: 'Server notes' }
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/csrf') return csrf()
+      if (path === '/api/applications') return Response.json({ items: [], next_cursor: null })
+      if (path === `/api/calendar/events/${event.id}`) {
+        if (init?.method === 'PUT') {
+          bodies.push(JSON.parse(String(init.body)))
+          return apiError(409, 'VERSION_CONFLICT', '记录已被修改。')
+        }
+        return Response.json(latest)
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    const saved = editor('event', event)
+    await events.type(screen.getByLabelText('日程备注（选填）'), 'Keep calendar draft')
+    await events.click(screen.getByRole('button', { name: '保存改期与修改' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('表单输入仍保留')
+    expect(screen.getByLabelText('日程备注（选填）')).toHaveValue('Keep calendar draft')
+    expect(bodies[0].version).toBe(0)
+    expect(saved).not.toHaveBeenCalled()
+    await events.click(screen.getByRole('button', { name: '放弃此草稿，载入服务器最新记录' }))
+    await waitFor(() => expect(screen.getByLabelText('日程备注（选填）')).toHaveValue('Server notes'))
+    await events.click(screen.getByRole('button', { name: '保存改期与修改' }))
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    expect(bodies[1].version).toBe(1)
+  })
+
+  it('reuses the availability create key after uncertainty and never silently sends changed content as a new create', async () => {
+    const keys: (string | null)[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/csrf') return csrf()
+      if (path === '/api/calendar/availability') {
+        keys.push(new Headers(init?.headers).get('Idempotency-Key'))
+        throw new TypeError('Synthetic disconnect')
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    editor('window')
+    await events.type(screen.getByLabelText('窗口名称'), 'Evening preparation')
+    await events.click(screen.getByRole('button', { name: '保存可用窗口' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('提交可能已保存')
+    await events.click(screen.getByRole('button', { name: '保存可用窗口' }))
+    await waitFor(() => expect(keys).toHaveLength(2))
+    expect(keys[0]).toBeTruthy()
+    expect(keys[0]).toBe(keys[1])
+    await events.type(screen.getByLabelText('窗口名称'), ' changed')
+    await events.click(screen.getByRole('button', { name: '保存可用窗口' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('上次提交结果尚未确认')
+    expect(keys).toHaveLength(2)
+  })
+
+  it('blocks a DST fold until an offset is explicitly selected and submits the chosen instant', async () => {
+    const bodies: { starts_at: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/csrf') return csrf()
+      if (path === '/api/calendar/availability') {
+        bodies.push(JSON.parse(String(init?.body)))
+        return Response.json({ id: event.id }, { status: 201 })
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    editor('window')
+    await events.type(screen.getByLabelText('窗口名称'), 'Autumn preparation')
+    await events.clear(screen.getByLabelText('时区'))
+    await events.type(screen.getByLabelText('时区'), 'America/New_York')
+    fireEvent.change(screen.getByLabelText('开始时间'), { target: { value: '2026-11-01T01:15' } })
+    fireEvent.change(screen.getByLabelText('结束时间'), { target: { value: '2026-11-01T02:15' } })
+    await events.click(screen.getByRole('button', { name: '保存可用窗口' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('明确选择 UTC 偏移')
+    expect(bodies).toEqual([])
+    await events.selectOptions(screen.getByLabelText('开始时间的 UTC 偏移（此时刻出现两次）'), '-05:00')
+    await events.click(screen.getByRole('button', { name: '保存可用窗口' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0].starts_at).toBe('2026-11-01T01:15:00-05:00')
+  })
+})

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: OfferFlow local business API
-  version: 0.2.0
-  description: Cookie sessions, owned applications and immutable materials. Calendar and AI APIs are not implemented.
+  version: 0.3.0
+  description: Cookie sessions, owned applications, immutable materials and transactional calendar. AI, reminders and learning tasks are not implemented.
 servers:
   - url: /api
 security:
@@ -200,7 +200,7 @@ paths:
         - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
-          description: Owned interview rounds; calendar scheduling is not implemented
+          description: Owned interview rounds with the current booking read from calendar_events; no duplicate schedule fields are stored on interviews
           content:
             application/json:
               schema: {$ref: '#/components/schemas/InterviewPage'}
@@ -267,12 +267,200 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Interview'}
         default: {$ref: '#/components/responses/Error'}
+  /calendar:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: calendar
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date-time}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date-time}}
+      responses:
+        '200':
+          description: Consistent snapshot of settings, events (including cancelled), and active availability overlapping [from,to). Up to 62 days and 500 records of each kind; excessive ranges fail explicitly, never truncate.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Calendar'}
+        default: {$ref: '#/components/responses/Error'}
+  /calendar/settings:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: calendarSettings
+      responses:
+        '200':
+          description: Existing timezone is retained until the user confirms; new calendar state starts at revision 0
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CalendarSettings'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: confirmTimeZone
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [time_zone, revision]
+              properties:
+                time_zone: {type: string, maxLength: 64}
+                revision: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: Explicit IANA timezone confirmation; checks and advances calendar revision without changing any event instant
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CalendarSettings'}
+        default: {$ref: '#/components/responses/Error'}
+  /calendar/events:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: createCalendarEvent
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EventInput'}
+      responses:
+        '201':
+          description: Formal event created, or original id replayed before rechecking changed calendar state. Shared per-owner lock serializes every write. Overlap returns CALENDAR_CONFLICT with owned conflict details; adjacent times are allowed. No force override or implicit buffer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Created'}
+        default: {$ref: '#/components/responses/Error'}
+  /calendar/events/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: calendarEvent
+      responses:
+        '200':
+          description: Owned event, including a cancelled event
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CalendarEvent'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: editCalendarEvent
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EditEvent'}
+      responses:
+        '200':
+          description: Updated formal event; resource version checked under the owner lock. Cancelled events cannot be rescheduled.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CalendarEvent'}
+        default: {$ref: '#/components/responses/Error'}
+  /calendar/events/{id}/cancel:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: cancelCalendarEvent
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VersionInput'}
+      responses:
+        '200':
+          description: Cancelled booking retained in history, occupancy released. Does not cancel the interview round itself. Cancelling a round cancels its active booking atomically.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CalendarEvent'}
+        default: {$ref: '#/components/responses/Error'}
+  /calendar/availability:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: createAvailability
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WindowInput'}
+      responses:
+        '201':
+          description: Explicit preparation window; windows may overlap or adjoin and do not reserve busy time. Same-key same-content replay returns original id.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Created'}
+        default: {$ref: '#/components/responses/Error'}
+  /calendar/availability/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: availability
+      responses:
+        '200':
+          description: Owned availability window
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Availability'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: editAvailability
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EditWindow'}
+      responses:
+        '200':
+          description: Versioned window edit; rolls back if existing preparation would lose coverage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Availability'}
+        default: {$ref: '#/components/responses/Error'}
+  /calendar/availability/{id}/cancel:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: cancelAvailability
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VersionInput'}
+      responses:
+        '200':
+          description: Removed from active availability; existing preparation coverage must remain valid
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Availability'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: OFFERFLOW_SESSION}
   parameters:
     ApplicationId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
     CsrfHeader: {name: X-CSRF-TOKEN, in: header, required: true, schema: {type: string}}
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
     ExpectedUser:
       name: X-Expected-User
       in: header
@@ -433,7 +621,7 @@ components:
     Interview:
       type: object
       additionalProperties: false
-      required: [id, round_name, status, notes, version, created_at, updated_at]
+      required: [id, round_name, status, notes, version, created_at, updated_at, calendar_event_id, scheduled_start, scheduled_end, scheduled_time_zone]
       properties:
         id: {type: string, format: uuid}
         round_name: {type: string}
@@ -442,6 +630,10 @@ components:
         version: {type: integer, minimum: 0}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+        calendar_event_id: {type: [string, 'null'], format: uuid}
+        scheduled_start: {type: [string, 'null'], format: date-time}
+        scheduled_end: {type: [string, 'null'], format: date-time}
+        scheduled_time_zone: {type: [string, 'null']}
     InterviewPage:
       type: object
       additionalProperties: false
@@ -449,3 +641,97 @@ components:
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/Interview'}}
         next_cursor: {type: [string, 'null']}
+    EventKind: {type: string, enum: [INTERVIEW, EXAM, COURSE, PREPARATION, OTHER]}
+    CalendarStatus: {type: string, enum: [SCHEDULED, CANCELLED]}
+    CalendarSettings:
+      type: object
+      additionalProperties: false
+      required: [revision, time_zone, time_zone_confirmed]
+      properties:
+        revision: {type: integer, minimum: 0}
+        time_zone: {type: string}
+        time_zone_confirmed: {type: boolean}
+    VersionInput:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: integer, minimum: 0}
+    EventInput:
+      type: object
+      additionalProperties: false
+      required: [title, kind, starts_at, ends_at, time_zone]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 160}
+        kind: {$ref: '#/components/schemas/EventKind'}
+        starts_at: {type: string, format: date-time, description: Explicit offset must be valid for this local time in time_zone; rejects DST gaps. Fold times require a chosen offset. Microsecond precision maximum, UTC storage years 1000–9999.}
+        ends_at: {type: string, format: date-time}
+        time_zone: {type: string, maxLength: 64, description: IANA region ID or UTC}
+        application_id: {type: [string, 'null'], format: uuid}
+        interview_id: {type: [string, 'null'], format: uuid, description: Requires the same owned application and INTERVIEW or EXAM kind. One active booking per planned round.}
+        deadline_at: {type: [string, 'null'], format: date-time, description: PREPARATION only; end must not exceed this instant. Preparation requires explicit availability coverage. External fixed events do not.}
+        notes: {type: [string, 'null'], maxLength: 2000}
+    EditEvent:
+      type: object
+      additionalProperties: false
+      required: [event, version]
+      properties:
+        event: {$ref: '#/components/schemas/EventInput'}
+        version: {type: integer, minimum: 0}
+    CalendarEvent:
+      type: object
+      additionalProperties: false
+      required: [id, title, kind, status, starts_at, ends_at, time_zone, application_id, interview_id, deadline_at, notes, version, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        kind: {$ref: '#/components/schemas/EventKind'}
+        status: {$ref: '#/components/schemas/CalendarStatus'}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        time_zone: {type: string}
+        application_id: {type: [string, 'null'], format: uuid}
+        interview_id: {type: [string, 'null'], format: uuid}
+        deadline_at: {type: [string, 'null'], format: date-time}
+        notes: {type: [string, 'null']}
+        version: {type: integer, minimum: 0}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    WindowInput:
+      type: object
+      additionalProperties: false
+      required: [title, starts_at, ends_at, time_zone]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 160}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        time_zone: {type: string, maxLength: 64}
+    EditWindow:
+      type: object
+      additionalProperties: false
+      required: [window, version]
+      properties:
+        window: {$ref: '#/components/schemas/WindowInput'}
+        version: {type: integer, minimum: 0}
+    Availability:
+      type: object
+      additionalProperties: false
+      required: [id, title, starts_at, ends_at, time_zone, status, version, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        time_zone: {type: string}
+        status: {$ref: '#/components/schemas/CalendarStatus'}
+        version: {type: integer, minimum: 0}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    Calendar:
+      type: object
+      additionalProperties: false
+      required: [settings, events, availability]
+      properties:
+        settings: {$ref: '#/components/schemas/CalendarSettings'}
+        events: {type: array, items: {$ref: '#/components/schemas/CalendarEvent'}}
+        availability: {type: array, items: {$ref: '#/components/schemas/Availability'}}

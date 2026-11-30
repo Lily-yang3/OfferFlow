@@ -1,8 +1,8 @@
 # OfferFlow 技术设计文档
 
 版本：1.0  
-更新日期：2026-11-20  
-状态：T-01–T-04 的本地工程与业务实现已完成，实际记录见 task.md 第 12 节。本文其余 Worker/日历/学习/Agent 等仍是目标设计，不代表已实现，也不表示整个 M1 完成。
+更新日期：2026-11-30  
+状态：T-01–T-04 的历史记录见 task.md 第 12 节。本批阶段 0 与 T-05 日历实现/测试正在进入审查和验收，当前记录见第 13 节。提醒、Worker、学习任务和 Agent 仍为目标设计，不表示整个 M1 完成。
 
 产品目标以 [prd.md](prd.md) 为准；执行顺序、人工决策和“先审查后逐单元测试”的流程以 [task.md](task.md) 为准。原审阅稿、架构图片和评测格式样例保留，不在此冒充新实现成果。
 
@@ -40,7 +40,7 @@ Browser / React
 | 前端 | React、TypeScript、Vite、React Router | 桌面优先，关键流程适配窄屏 |
 | 请求状态 | TanStack Query | 服务端状态不再复制到多套全局状态容器 |
 | 组件与表单 | Tailwind、shadcn/ui、React Hook Form、Zod | 复用组件，服务端仍执行校验 |
-| 看板与日历 | dnd-kit、FullCalendar 基础开源能力 | 只引入实际需要的能力 |
+| 看板与日历 | 当前复用原生 React/CSS 交互，T-05 周视图与日程列表 | 不为外观下载未经批准的新组件；dnd-kit/FullCalendar 保留为后续候选 |
 | 后端 | Java 21、Spring Boot、Spring Security | 业务服务集中检查规则与归属 |
 | 数据访问 | MyBatis-Plus 或验证兼容的数据访问组合、Flyway | 显式 owner 条件，迁移版本化 |
 | AI | Spring AI、ASR/视觉供应商适配器 | 不假定一个框架支持所有供应商能力 |
@@ -150,7 +150,7 @@ T-01 已实现的基础契约为 `GET /api/health`，正常返回 HTTP 200、`{"
 | `POST /api/plans/{id}/confirm` | 确认具体版本，成功或 202 提交中，过期返回 409 |
 | `GET/POST /api/learning/tasks`、`PATCH /api/learning/tasks/{id}` | 列表、创建、修改与完成记录 |
 
-上述表仍包含目标接口。T-02–T-04 的实际路径与结构单独维护在 `api/openapi.yaml`，生成 `web/src/api/schema.d.ts`；不把表中的日历、素材、运行与计划路由描述为已存在。
+上述表仍包含目标接口。当前实际路径与结构维护在 `api/openapi.yaml`，生成 `web/src/api/schema.d.ts`；日历本批的实际路径见 4.5，素材、运行和计划仍未实现。
 
 写接口接受必要的资源版本和幂等键；分页、排序和筛选使用白名单，不允许客户端提交任意 SQL 条件。
 
@@ -188,6 +188,20 @@ T-01 已实现的基础契约为 `GET /api/health`，正常返回 HTTP 200、`{"
 队列只携带 event_id、job_id、step_id、input_snapshot_id、attempt 和受控追踪信息，不携带整段转写、文件内容或用户访问令牌。
 
 SSE 按运行保存有限的递增序号与阶段事件。重连先取当前快照，再补可用历史；历史已过保留期时明确刷新快照。用户离开页面不取消任务；所有事件查询仍检查 owner。
+
+### 4.5 T-05 与可用性修订
+
+- `GET /calendar` 按 `[from,to)` 读取同一事务快照（设置、含已取消的事件、有效准备窗口），范围最多 62 天、每类 500 条，超限明确失败而不静默截断。前端首批按周请求。
+- `GET/PUT /calendar/settings` 保存显式确认的 IANA 显示时区，用日历 revision 防止覆盖。V2 保留所有用户的原 `users.time_zone`；已有用户的确认标记为 false，新用户惰性建立状态行。`/auth/me` 从当前数据库读显示设置，不依赖登录时缓存的旧时区。
+- `POST /calendar/events`、`GET/PUT /calendar/events/{id}`、`POST /calendar/events/{id}/cancel` 管理正式事件；对应 `/calendar/availability` 路径管理准备窗口。创建返回原 id 的幂等重放，修改/取消检查资源 version，所有实际变化递增日历 revision。
+- V2 新建 `calendar_state`、`calendar_events`、`availability_windows`，只增加 interviews 的归属关联唯一键，不改写 V1。外键约束 `(owner,application,interview)` 一致，生成列唯一键保证一轮一条有效预约。轮次视图通过 JOIN 读取预约，轮次表不保存另一份时间。
+- 所有日历写入先建立/锁定 owner 的 `calendar_state`，持锁后检查关联、版本、冲突、窗口与期限，再写记录与修订。CalendarService 是手动及后续学习/AI 写入的统一入口；取消轮次也经此入口，避免竞态留下孤立有效预约。无网络/模型/提醒发送处于事务持锁区。
+- 写入接收带明确偏移的时间与 IANA 区域，Java ZoneRules 验证偏移，拒绝 DST 缺失时间，重复时间由用户选择具体偏移。UTC 持久化到 DATETIME(6)，纯日期仍为 DATE。前端用已有 Intl 的候选偏移回查，不让 Date 自动规范化错误时间。
+- 准备窗口不占用忙碌事件，不约束面试/笔试/课程。只有 PREPARATION 类型要求窗口联合覆盖并检查可选 deadline；它是自主准备日程，不创建 T-06 学习任务。缩短/移除窗口若使已排准备失去覆盖，整个事务回滚。
+- phase 0 的健康 UI 有完成时间、前台有界轮询、聚焦/网络/503 后失效重查。登录区保留原密码字符，并将输入错误、服务不可用、CSRF 失效和会话到期区分；本批没有延长会话、弱化认证或前端内置密码。
+- `scripts/local.mjs` 使用工作区摘要命名专用 Compose 项目、归属标签、记录的 PID 指纹及严格端口检查；只有现有镜像可启动，前端代理也必须真实就绪。启动不自动安装或构建，停止保留卷；`init-local.mjs` 仅在私有文件均缺失时生成独立配置。主副本和历史演示服务不在该入口的管理范围。
+
+上述是本批实现机制，真实验证与未解决问题以 task.md 第 13 节为准，不提前声称事务/浏览器已通过。
 
 ## DES-05：任务状态、幂等、确认与恢复
 

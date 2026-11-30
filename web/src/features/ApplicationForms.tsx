@@ -141,6 +141,11 @@ async function refreshRecord(cache: QueryClient, owner: string, id: string, rela
     cache.invalidateQueries({ queryKey: ['application', owner, id] }),
     cache.invalidateQueries({ queryKey: ['applications', owner] }),
     cache.invalidateQueries({ queryKey: [related, owner, id] }),
+    ...(related === 'interviews' ? [
+      cache.invalidateQueries({ queryKey: ['calendar', owner] }),
+      cache.invalidateQueries({ queryKey: ['calendar-settings', owner] }),
+      cache.invalidateQueries({ queryKey: ['calendar-event', owner] }),
+    ] : []),
   ])
 }
 
@@ -222,7 +227,7 @@ export function InterviewEditor({ application, interview, owner, onSaved, onCanc
   return (
     <form className="panel form-stack" onSubmit={form.handleSubmit((value) => save.mutate(value, { onSuccess: onSaved }))} noValidate>
       <h2>{interview ? '编辑面试轮次' : '新增面试轮次'}</h2>
-      <p className="muted">此处只登记轮次，不创建日程，也不会自动修改投递阶段。</p>
+      <p className="muted">新增轮次不自动预约，也不改变投递阶段。取消已有轮次时会同时取消其当前日历预约。</p>
       <fieldset className="form-stack" disabled={save.isPending}>
         <div className="form-grid">
           <label>轮次名称<input {...form.register('round_name')} maxLength={80} placeholder="例如：技术一面" />

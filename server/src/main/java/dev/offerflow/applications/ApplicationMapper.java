@@ -121,20 +121,24 @@ public interface ApplicationMapper {
 
 	@Select("""
 		<script>
-		SELECT id, round_name, status, notes, version, created_at, updated_at FROM interviews
-		WHERE owner_id = #{owner} AND application_id = #{id}
+		SELECT i.id, i.round_name, i.status, i.notes, i.version, i.created_at, i.updated_at,
+		e.id AS calendar_event_id, e.starts_at AS scheduled_start, e.ends_at AS scheduled_end, e.time_zone AS scheduled_time_zone
+		FROM interviews i LEFT JOIN calendar_events e ON e.owner_id = i.owner_id AND e.scheduled_interview_id = i.id
+		WHERE i.owner_id = #{owner} AND i.application_id = #{id}
 		<if test="cursor != null">
-			AND (created_at &lt; #{cursor.createdAt} OR (created_at = #{cursor.createdAt} AND id &lt; #{cursor.id}))
+			AND (i.created_at &lt; #{cursor.createdAt} OR (i.created_at = #{cursor.createdAt} AND i.id &lt; #{cursor.id}))
 		</if>
-		ORDER BY created_at DESC, id DESC LIMIT #{count}
+		ORDER BY i.created_at DESC, i.id DESC LIMIT #{count}
 		</script>
 		""")
 	List<InterviewView> interviews(@Param("owner") UUID owner, @Param("id") UUID id,
 		@Param("cursor") PageCursor cursor, @Param("count") int count);
 
 	@Select("""
-		SELECT id, round_name, status, notes, version, created_at, updated_at FROM interviews
-		WHERE owner_id = #{owner} AND application_id = #{application} AND id = #{id}
+		SELECT i.id, i.round_name, i.status, i.notes, i.version, i.created_at, i.updated_at,
+		e.id AS calendar_event_id, e.starts_at AS scheduled_start, e.ends_at AS scheduled_end, e.time_zone AS scheduled_time_zone
+		FROM interviews i LEFT JOIN calendar_events e ON e.owner_id = i.owner_id AND e.scheduled_interview_id = i.id
+		WHERE i.owner_id = #{owner} AND i.application_id = #{application} AND i.id = #{id}
 		""")
 	InterviewView findInterview(@Param("owner") UUID owner, @Param("application") UUID application, @Param("id") UUID id);
 

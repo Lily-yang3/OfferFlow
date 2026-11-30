@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, resetSessionRequests } from './client'
 import { apiError, application, user } from '../test/fixtures'
+import { HEALTH_INVALIDATED } from './health'
 
 afterEach(() => resetSessionRequests())
 
@@ -58,5 +59,15 @@ describe('typed API transport', () => {
       .mockRejectedValueOnce(new TypeError('network disconnected')))
     await expect(api.createApplication(user.id, create, crypto.randomUUID()))
       .rejects.toMatchObject({ status: 0, code: 'NETWORK_ERROR' })
+  })
+
+  it('invalidates a previous health result even when a failed proxy returns HTML', async () => {
+    const listener = vi.fn()
+    window.addEventListener(HEALTH_INVALIDATED, listener)
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>Unavailable</html>', { status: 503 })))
+      await expect(api.me()).rejects.toMatchObject({ status: 503, code: 'DEPENDENCY_UNAVAILABLE' })
+      expect(listener).toHaveBeenCalledOnce()
+    } finally { window.removeEventListener(HEALTH_INVALIDATED, listener) }
   })
 })

@@ -13,6 +13,9 @@ public interface UserMapper {
 	@Select("SELECT id, username, password_hash, display_name, time_zone, created_at FROM users WHERE username = #{username}")
 	UserRow findByUsername(String username);
 
+	@Select("SELECT id, username, display_name, time_zone FROM users WHERE id = #{id}")
+	UserPrincipal.UserView view(UUID id);
+
 	@Insert("""
 		INSERT INTO users (id, username, password_hash, display_name, time_zone, created_at)
 		VALUES (#{id}, #{username}, #{passwordHash}, #{displayName}, #{timeZone}, #{createdAt})

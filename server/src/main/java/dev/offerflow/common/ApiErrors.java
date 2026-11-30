@@ -53,7 +53,8 @@ public class ApiErrors {
 
 	@ExceptionHandler(AppException.class)
 	ResponseEntity<ErrorBody> application(AppException error, HttpServletRequest request) {
-		return ResponseEntity.status(error.status()).body(body(error.code(), error.getMessage(), request));
+		return ResponseEntity.status(error.status()).body(new ErrorBody(
+			error.code(), error.getMessage(), RequestIds.get(request), false, error.details()));
 	}
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)

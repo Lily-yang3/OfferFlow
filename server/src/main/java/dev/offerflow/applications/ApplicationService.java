@@ -1,11 +1,8 @@
 package dev.offerflow.applications;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
@@ -16,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.common.AppException;
 import dev.offerflow.common.PageCursor;
+import dev.offerflow.common.RequestHash;
+import dev.offerflow.calendar.CalendarService;
 import dev.offerflow.applications.ApplicationModels.*;
 
 @Service
@@ -24,11 +23,13 @@ public class ApplicationService {
 	private final ApplicationMapper mapper;
 	private final Clock clock;
 	private final JsonMapper json;
+	private final CalendarService calendar;
 
-	public ApplicationService(ApplicationMapper mapper, Clock clock, JsonMapper json) {
+	public ApplicationService(ApplicationMapper mapper, Clock clock, JsonMapper json, CalendarService calendar) {
 		this.mapper = mapper;
 		this.clock = clock;
 		this.json = json;
+		this.calendar = calendar;
 	}
 
 	@Transactional(readOnly = true)
@@ -50,7 +51,7 @@ public class ApplicationService {
 		checkFollowUpDate(input.followUpDate());
 		var id = UUID.randomUUID();
 		var now = clock.instant();
-		var hash = hash(input);
+		var hash = RequestHash.of(json, input);
 		try {
 			mapper.claim(owner, key, hash, id, now);
 		} catch (DuplicateKeyException duplicate) {
@@ -146,19 +147,7 @@ public class ApplicationService {
 	}
 
 	public InterviewView editInterview(UUID owner, UUID application, UUID id, InterviewInput input) {
-		interview(owner, application, id);
-		var now = clock.instant();
-		if (mapper.editInterview(owner, application, id, input, now) != 1) throw AppException.conflict();
-		if (mapper.touch(owner, application, now) != 1) throw AppException.notFound();
-		return mapper.findInterview(owner, application, id);
-	}
-
-	private String hash(CreateApplication input) {
-		try {
-			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(input)));
-		} catch (NoSuchAlgorithmException error) {
-			throw new IllegalStateException("SHA-256 is required.", error);
-		}
+		return calendar.editInterview(owner, application, id, input);
 	}
 
 	private static void checkVersion(ApplicationView current, long expected) {

@@ -39,7 +39,8 @@ public final class ApplicationModels {
 	public record MaterialView(int revision, UUID jdSnapshotId, UUID resumeVersionId, String jdContent,
 		String resumeContent, Instant createdAt) {}
 	public record InterviewView(UUID id, String roundName, InterviewStatus status, String notes,
-		long version, Instant createdAt, Instant updatedAt) {}
+		long version, Instant createdAt, Instant updatedAt, UUID calendarEventId,
+		Instant scheduledStart, Instant scheduledEnd, String scheduledTimeZone) {}
 	public record Created(UUID id) {}
 	public record Page<T>(List<T> items, String nextCursor) {}
 	public record MaterialPage(List<MaterialView> items, Integer nextBefore) {}

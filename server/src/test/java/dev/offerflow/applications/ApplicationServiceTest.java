@@ -14,6 +14,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.common.AppException;
+import dev.offerflow.calendar.CalendarService;
 import dev.offerflow.applications.ApplicationModels.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ApplicationServiceTest {
 	@Mock ApplicationMapper mapper;
+	@Mock CalendarService calendar;
 	ApplicationService service;
 	final UUID owner = UUID.randomUUID();
 	final UUID id = UUID.randomUUID();
@@ -29,7 +31,7 @@ class ApplicationServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new ApplicationService(mapper, Clock.fixed(now, ZoneOffset.UTC), new JsonMapper());
+		service = new ApplicationService(mapper, Clock.fixed(now, ZoneOffset.UTC), new JsonMapper(), calendar);
 	}
 
 	@Test

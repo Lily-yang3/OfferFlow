@@ -1,0 +1,25 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:net'
+import { checkedPort, parseConfig, assertPortFree } from './local.mjs'
+
+test('private configuration is parsed as data, never evaluated or silently duplicated', () => {
+  assert.deepEqual(parseConfig('# reference\nNAME=literal=value\nPORT=33077\n'), { NAME: 'literal=value', PORT: '33077' })
+  assert.throws(() => parseConfig('NAME=a\nNAME=b'), /duplicate/)
+  assert.throws(() => parseConfig('invalid line'), /Invalid/)
+  assert.throws(() => parseConfig('export NAME=x'), /Invalid/)
+})
+
+test('startup cannot silently use the existing demo ports or an invalid port', () => {
+  for (const port of ['33067', '8080', '4173', '80', '65536', '8e3', 'port']) assert.throws(() => checkedPort(port, 8087))
+  assert.equal(checkedPort(undefined, 8087), 8087)
+})
+
+test('a port collision is reported without stopping its existing listener', async () => {
+  const server = createServer()
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    await assert.rejects(assertPortFree(server.address().port), /occupied/)
+    assert.equal(server.listening, true)
+  } finally { await new Promise((resolve) => server.close(resolve)) }
+})

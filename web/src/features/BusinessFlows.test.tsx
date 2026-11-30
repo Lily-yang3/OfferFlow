@@ -191,4 +191,56 @@ describe('business UI flows', () => {
     expect(await screen.findByText('合成账号 B')).toBeVisible()
     expect(screen.getByLabelText('公司名称')).toHaveValue('')
   })
+
+  it('shows copy-format hints without trimming or blocking a password and supports visibility toggling', async () => {
+    setSession(null)
+    const submitted: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/health') return Response.json({ status: 'UP' })
+      if (path === '/api/auth/csrf') return csrf()
+      if (path === '/api/auth/login') {
+        submitted.push(new URLSearchParams(String(init?.body)).get('password')!)
+        return apiError(401, 'INVALID_CREDENTIALS', '账号或密码不正确。')
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount('/login')
+    const value = ' `synthetic-password` '
+    await events.type(screen.getByLabelText('密码'), value)
+    expect(screen.getByText(/密码两端含空白/)).toBeVisible()
+    expect(screen.getByLabelText('密码')).toHaveAttribute('type', 'password')
+    await events.click(screen.getByRole('button', { name: '显示密码' }))
+    expect(screen.getByLabelText('密码')).toHaveAttribute('type', 'text')
+    expect(screen.getByLabelText('密码')).toHaveValue(value)
+    await events.click(screen.getByRole('button', { name: '隐藏密码' }))
+    await events.click(screen.getByRole('button', { name: '进入工作台' }))
+    await screen.findByText('账号或密码不正确。')
+    expect(submitted).toEqual([value])
+  })
+
+  it('explains unavailable login and CSRF failure differently without losing the password', async () => {
+    setSession(null)
+    let attempts = 0
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === '/api/health') return Response.json({ status: 'UP' })
+      if (path === '/api/auth/csrf') return csrf()
+      if (path === '/api/auth/login') {
+        attempts += 1
+        return attempts === 1 ? apiError(503, 'DEPENDENCY_UNAVAILABLE', '登录服务暂不可用。')
+          : apiError(403, 'CSRF_INVALID', '请求校验失败。')
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount('/login')
+    await events.type(screen.getByLabelText('密码'), 'synthetic-password')
+    await events.click(screen.getByRole('button', { name: '进入工作台' }))
+    expect(await screen.findByText(/这不是密码错误/)).toBeVisible()
+    expect(screen.getByLabelText('密码')).toHaveValue('synthetic-password')
+    await events.click(screen.getByRole('button', { name: '进入工作台' }))
+    expect(await screen.findByText(/安全校验已失效/)).toBeVisible()
+    expect(attempts).toBe(2)
+    expect(screen.getByLabelText('密码')).toHaveValue('synthetic-password')
+  })
 })

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { components } from './schema'
+import { invalidateBackendHealth } from './health'
 
 type Schemas = components['schemas']
 export type User = Schemas['User']
@@ -45,6 +46,8 @@ const materialSchema = z.object({
 const interviewSchema = z.object({
   id: uuid, round_name: z.string(), status: interviewStatusSchema,
   notes: z.string().nullable(), version, created_at: timestamp, updated_at: timestamp,
+  calendar_event_id: uuid.nullable(), scheduled_start: timestamp.nullable(), scheduled_end: timestamp.nullable(),
+  scheduled_time_zone: z.string().nullable(),
 }) satisfies z.ZodType<Interview>
 const applicationPageSchema = z.object({
   items: z.array(applicationSchema), next_cursor: z.string().nullable(),
@@ -74,6 +77,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly requestId?: string,
+    readonly details: Record<string, string> = {},
   ) { super(message) }
 }
 
@@ -102,12 +106,16 @@ async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit 
     const response = await fetch(`/api${path}`, {
       ...init, headers, signal, credentials: 'same-origin', cache: 'no-store',
     })
+    if (response.status >= 500) invalidateBackendHealth()
     let payload: unknown
     try {
       payload = response.status === 204 ? undefined : await response.json()
     } catch (error) {
       signal.throwIfAborted()
       if (error instanceof SyntaxError) {
+        if (response.status >= 500) {
+          throw new ApiError(response.status, 'DEPENDENCY_UNAVAILABLE', '服务暂时不可用，请检查本地服务状态后重试。')
+        }
         throw new ApiError(response.status, 'INVALID_RESPONSE', '服务返回了无法识别的内容，请重试。')
       }
       throw error
@@ -116,24 +124,25 @@ async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit 
     if (!response.ok) {
       const result = errorSchema.safeParse(payload)
       if (!result.success) throw new ApiError(response.status, 'INVALID_RESPONSE', '请求失败，服务未返回有效的错误信息。')
-      throw new ApiError(response.status, result.data.code, result.data.message, result.data.request_id)
+      throw new ApiError(response.status, result.data.code, result.data.message, result.data.request_id, result.data.details)
     }
     const result = schema.safeParse(payload)
     if (!result.success) throw new ApiError(response.status, 'INVALID_RESPONSE', '响应格式不符合接口约定，请重试。')
     return result.data
   } catch (error) {
     if (error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')) {
+      invalidateBackendHealth()
       throw new ApiError(0, 'NETWORK_ERROR', '网络连接失败或超时。提交可能已保存，请保留输入，重试或刷新确认。')
     }
     throw error
   }
 }
 
-function json(method: string, data: unknown): RequestInit {
+export function json(method: string, data: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
 }
 
-function owned<T>(owner: string, path: string, schema: z.ZodType<T>, init: RequestInit = {}) {
+export function owned<T>(owner: string, path: string, schema: z.ZodType<T>, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set('X-Expected-User', owner)
   return request(path, schema, { ...init, headers })
@@ -181,6 +190,8 @@ export const api = {
     owned(owner, `/applications/${id}/history${query({ before: before?.toString() })}`, historyPageSchema, { signal }),
   interviews: (owner: string, id: string, cursor: string, signal?: AbortSignal) =>
     owned(owner, `/applications/${id}/interviews${query({ cursor })}`, interviewPageSchema, { signal }),
+  interview: (owner: string, id: string, interview: string, signal?: AbortSignal) =>
+    owned(owner, `/applications/${id}/interviews/${interview}`, interviewSchema, { signal }),
   addInterview: (owner: string, id: string, input: Schemas['InterviewInput']) =>
     owned(owner, `/applications/${id}/interviews`, createdSchema, json('POST', input)),
   editInterview: (owner: string, id: string, interview: string, input: Schemas['InterviewInput']) =>

@@ -7,6 +7,7 @@ import type { Application, Interview, Material, User } from '../api/client'
 import { ErrorNotice, Loading } from '../components/Feedback'
 import { isCurrentUser } from '../session'
 import { InterviewEditor, MaterialEditor, MetadataEditor } from './ApplicationForms'
+import { formatRange } from './calendar/time'
 
 type Editor =
   | { kind: 'metadata'; application: Application }
@@ -84,7 +85,7 @@ function ApplicationDetail({ id }: { id: string }) {
         <div className="section-heading"><div><span className="section-label">记录每一轮进展</span><h2 id="rounds-title">面试轮次</h2></div>
           <button className="button button--small button--plain" disabled={Boolean(editor)} onClick={() => { setSaved(''); setEditor({ kind: 'interview', application }) }}>＋ 新增面试</button>
         </div>
-        <p className="muted">这里只记录轮次、状态与备注。日历预约和提醒将由后续日程模块统一处理。</p>
+        <p className="muted">预约时间来自统一日历。取消轮次会同时取消当前预约；仅取消预约则保留轮次。不会自动发送提醒。</p>
         <ErrorNotice error={interviews.error} onRetry={() => { void interviews.refetch() }} />
         {interviews.isPending && <Loading />}
         {!interviews.isPending && !interviews.isError && !rounds.length && <div className="empty-panel">暂无面试轮次，收到邀请后可从这里开始记录。</div>}
@@ -92,9 +93,13 @@ function ApplicationDetail({ id }: { id: string }) {
           {rounds.map((round) => (
             <article key={round.id} className="panel round-card">
               <div><span className="round-status">{interviewStatuses.find((status) => status.value === round.status)?.label}</span><h3>{round.round_name}</h3>
-                <p className="preserve-lines">{round.notes || '暂无备注。'}</p></div>
-              <button className="text-button" disabled={Boolean(editor)} onClick={() => { setSaved(''); setEditor({ kind: 'interview', application, interview: round }) }}
+                <p className="preserve-lines">{round.notes || '暂无备注。'}</p>
+                <p>{round.scheduled_start && round.scheduled_end ? `预约：${formatRange(round.scheduled_start, round.scheduled_end, user.time_zone)}（${user.time_zone}）` : '尚无有效预约。'}</p></div>
+              <div className="round-actions"><button className="text-button" disabled={Boolean(editor)} onClick={() => { setSaved(''); setEditor({ kind: 'interview', application, interview: round }) }}
                 aria-label={`编辑${round.round_name}`}>编辑</button>
+                {round.calendar_event_id ? <Link className="button button--small button--plain" to={`/calendar?event=${round.calendar_event_id}`}>查看预约 / 改期</Link>
+                  : round.status === 'PLANNED' && <Link className="button button--small button--plain" to={`/calendar?application=${id}&interview=${round.id}`}>安排日程</Link>}
+              </div>
             </article>
           ))}
         </div>

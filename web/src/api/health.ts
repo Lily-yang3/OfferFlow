@@ -1,3 +1,9 @@
+export const HEALTH_INVALIDATED = 'offerflow:health-invalidated'
+
+export function invalidateBackendHealth() {
+  window.dispatchEvent(new Event(HEALTH_INVALIDATED))
+}
+
 export async function checkBackendHealth(signal: AbortSignal): Promise<void> {
   const response = await fetch('/api/health', {
     signal,

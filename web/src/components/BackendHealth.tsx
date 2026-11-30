@@ -1,16 +1,44 @@
 import { useEffect, useState } from 'react'
-import { checkBackendHealth } from '../api/health'
+import { checkBackendHealth, HEALTH_INVALIDATED } from '../api/health'
 
 type HealthState =
   | { kind: 'loading' }
   | { kind: 'healthy' }
+  | { kind: 'stale' }
   | { kind: 'error'; message: string }
 
 export function BackendHealth() {
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<HealthState>({ kind: 'loading' })
+  const [checkedAt, setCheckedAt] = useState<number | null>(null)
 
   useEffect(() => {
+    const refresh = () => setAttempt((previous) => previous + 1)
+    const interval = window.setInterval(() => { if (!document.hidden) refresh() }, 60_000)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('offline', refresh)
+    window.addEventListener(HEALTH_INVALIDATED, refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('offline', refresh)
+      window.removeEventListener(HEALTH_INVALIDATED, refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!navigator.onLine) {
+      setState({ kind: 'error', message: '网络已断开。恢复网络后会重新检查服务。' })
+      return
+    }
+    if (document.hidden) {
+      setState({ kind: 'stale' })
+      return
+    }
     const controller = new AbortController()
     let active = true
     let timedOut = false
@@ -26,6 +54,7 @@ export function BackendHealth() {
       .then(() => {
         if (active) {
           setState({ kind: 'healthy' })
+          setCheckedAt(Date.now())
         }
       })
       .catch((error: unknown) => {
@@ -42,6 +71,7 @@ export function BackendHealth() {
               : '无法连接后端，请确认服务已启动后重试。'
 
         setState({ kind: 'error', message })
+        setCheckedAt(Date.now())
       })
       .finally(() => window.clearTimeout(timeout))
 
@@ -64,7 +94,7 @@ export function BackendHealth() {
           <p role="alert">{state.message}</p>
         ) : (
           <p role="status" aria-live="polite">
-            {state.kind === 'loading' ? '正在连接后端…' : '后端已连接'}
+            {state.kind === 'loading' ? '正在连接后端…' : state.kind === 'stale' ? '页面暂离，返回后重新检查。' : '后端已连接'}
           </p>
         )}
       </div>
@@ -79,6 +109,8 @@ export function BackendHealth() {
           {state.kind === 'loading' ? '检查中…' : '重新检查'}
         </button>
       </div>
+      <p className="health-note">最近检查：{checkedAt === null ? '尚未完成' :
+        <time dateTime={new Date(checkedAt).toISOString()}>{new Date(checkedAt).toLocaleTimeString('zh-CN', { hour12: false })}</time>}。前台每分钟更新，返回页面或网络恢复时重查。</p>
       <p className="health-note">当前包含数据库连通检查，但不代表所有业务或 AI 已就绪。</p>
     </section>
   )

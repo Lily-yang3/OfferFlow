@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { BackendHealth } from './BackendHealth'
+import { invalidateBackendHealth } from '../api/health'
 
 describe('backend health feedback', () => {
   it('shows loading until the backend confirms it is ready', async () => {
@@ -100,5 +101,45 @@ describe('backend health feedback', () => {
     unmount()
 
     expect(requestSignal?.aborted).toBe(true)
+  })
+
+  it('records the completed check time and removes the old green status while refocusing', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ status: 'UP' }))
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', fetcher)
+    const { container } = render(<BackendHealth />)
+    await screen.findByText('后端已连接')
+    expect(container.querySelector('time')?.getAttribute('datetime')).toBeTruthy()
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    expect(screen.queryByText('后端已连接')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('正在连接后端')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it('rechecks after a service failure signal and again when the network recovers', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ status: 'UP' }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ status: 'UP' }))
+    vi.stubGlobal('fetch', fetcher)
+    render(<BackendHealth />)
+    await screen.findByText('后端已连接')
+    act(() => invalidateBackendHealth())
+    expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 503')
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(await screen.findByText('后端已连接')).toBeVisible()
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('marks hidden-page status stale and rechecks visibility rather than retaining a green light', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 'UP' })))
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    render(<BackendHealth />)
+    await screen.findByText('后端已连接')
+    hidden.mockReturnValue(true)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(screen.getByRole('status')).toHaveTextContent('页面暂离')
+    hidden.mockReturnValue(false)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(await screen.findByText('后端已连接')).toBeVisible()
   })
 })

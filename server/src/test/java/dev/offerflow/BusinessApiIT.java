@@ -39,6 +39,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.applications.ApplicationMapper;
 import dev.offerflow.auth.UserMapper;
+import dev.offerflow.calendar.CalendarMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -54,6 +55,7 @@ class BusinessApiIT {
 	@Autowired JsonMapper json;
 	@Autowired JdbcTemplate db;
 	@MockitoSpyBean ApplicationMapper applications;
+	@MockitoSpyBean CalendarMapper calendar;
 	Client alice;
 	Client bob;
 
@@ -332,6 +334,230 @@ class BusinessApiIT {
 		assertThat(body(alice.get("/api/applications/" + id)).get("version").asLong()).isZero();
 	}
 
+	@Test
+	void calendarRetainsUtcUntilExplicitConfirmationAndExistingSessionReadsTheNewZone() throws Exception {
+		var original = body(alice.get("/api/calendar/settings"));
+		assertThat(original.get("time_zone").asString()).isEqualTo("UTC");
+		assertThat(original.get("time_zone_confirmed").asBoolean()).isFalse();
+		assertThat(original.get("revision").asLong()).isZero();
+		var changed = alice.write("PUT", "/api/calendar/settings", Map.of("time_zone", "Asia/Shanghai", "revision", 0), null);
+		assertStatus(changed, 200);
+		assertThat(body(changed).get("revision").asLong()).isEqualTo(1);
+		assertThat(body(alice.get("/api/auth/me")).get("time_zone").asString()).isEqualTo("Asia/Shanghai");
+		assertThat(body(bob.get("/api/auth/me")).get("time_zone").asString()).isEqualTo("UTC");
+		assertStatus(alice.write("PUT", "/api/calendar/settings", Map.of("time_zone", "UTC", "revision", 0), null), 409);
+		assertStatus(alice.write("PUT", "/api/calendar/settings", Map.of("time_zone", "+08:00", "revision", 1), null), 400);
+		assertThat(calendarRevision(alice)).isEqualTo(1);
+	}
+
+	@Test
+	void fixedEventsWorkWithoutAvailabilityAndOverlapAndStaleReschedulesAreExplicit() throws Exception {
+		var first = createEvent(alice, event("INTERVIEW", "2026-12-01T23:00:00+08:00", "2026-12-02T00:00:00+08:00", "Asia/Shanghai"));
+		createEvent(alice, event("COURSE", "2026-12-02T00:00:00+08:00", "2026-12-02T01:00:00+08:00", "Asia/Shanghai"));
+		var overlap = alice.write("POST", "/api/calendar/events",
+			event("EXAM", "2026-12-01T23:30:00+08:00", "2026-12-02T00:30:00+08:00", "Asia/Shanghai"), UUID.randomUUID().toString());
+		assertStatus(overlap, 409);
+		assertThat(body(overlap).get("code").asString()).isEqualTo("CALENDAR_CONFLICT");
+		assertThat(body(overlap).get("details").get("conflict_id").asString()).isEqualTo(first);
+		var path = "/api/calendar/events/" + first;
+		assertThat(body(alice.get(path)).get("starts_at").asString()).isEqualTo("2026-12-01T15:00:00Z");
+		var input = event("INTERVIEW", "2026-12-03T09:00:00Z", "2026-12-03T10:00:00Z", "UTC");
+		assertStatus(alice.write("PUT", path, Map.of("event", input, "version", 0), null), 200);
+		assertStatus(alice.write("PUT", path, Map.of("event", input, "version", 0), null), 409);
+		assertThat(calendarRevision(alice)).isEqualTo(3);
+		assertThat(count("availability_windows", alice.id)).isZero();
+		assertStatus(alice.write("POST", path + "/cancel", Map.of("version", 1), null), 200);
+		assertStatus(alice.write("POST", path + "/cancel", Map.of("version", 2), null), 200);
+		assertThat(calendarRevision(alice)).isEqualTo(4);
+		assertThat(body(alice.get(path)).get("status").asString()).isEqualTo("CANCELLED");
+		assertStatus(alice.write("PUT", path, Map.of("event", input, "version", 2), null), 409);
+	}
+
+	@Test
+	void preparationRequiresCoverageAndWindowChangesRollbackWhenAlreadyUsed() throws Exception {
+		var prep = event("PREPARATION", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC");
+		var key = UUID.randomUUID().toString();
+		var rejected = alice.write("POST", "/api/calendar/events", prep, key);
+		assertStatus(rejected, 409);
+		assertThat(body(rejected).get("code").asString()).isEqualTo("OUTSIDE_AVAILABILITY");
+		assertThat(calendarRevision(alice)).isZero();
+		var window = window("2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z");
+		var windowKey = UUID.randomUUID().toString();
+		var created = alice.write("POST", "/api/calendar/availability", window, windowKey);
+		assertStatus(created, 201);
+		assertThat(body(alice.write("POST", "/api/calendar/availability", window, windowKey))).isEqualTo(body(created));
+		var windowId = body(created).get("id").asString();
+		var result = alice.write("POST", "/api/calendar/events", prep, key);
+		assertStatus(result, 201);
+		var original = body(alice.get("/api/calendar/availability/" + windowId));
+		var conflict = alice.write("POST", "/api/calendar/availability/" + windowId + "/cancel", Map.of("version", 0), null);
+		assertStatus(conflict, 409);
+		assertThat(body(conflict).get("code").asString()).isEqualTo("AVAILABILITY_IN_USE");
+		assertThat(body(alice.get("/api/calendar/availability/" + windowId))).isEqualTo(original);
+		assertThat(calendarRevision(alice)).isEqualTo(2);
+		assertStatus(alice.write("PUT", "/api/calendar/availability/" + windowId, Map.of("window",
+			window("2026-12-01T09:00:00Z", "2026-12-01T09:30:00Z"), "version", 0), null), 409);
+		assertThat(body(alice.get("/api/calendar/availability/" + windowId))).isEqualTo(original);
+		assertStatus(alice.write("POST", "/api/calendar/events/" + body(result).get("id").asString() + "/cancel", Map.of("version", 0), null), 200);
+		assertStatus(alice.write("POST", "/api/calendar/availability/" + windowId + "/cancel", Map.of("version", 0), null), 200);
+		assertThat(calendarRevision(alice)).isEqualTo(4);
+	}
+
+	@Test
+	void concurrentOverlappingBookingsHaveExactlyOneWinnerAndOneCommittedRevision() throws Exception {
+		var token = alice.token();
+		var input = json.writeValueAsString(event("INTERVIEW", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC"));
+		var responses = concurrent(
+			() -> alice.writeWithToken("POST", "/api/calendar/events", input, UUID.randomUUID().toString(), token),
+			() -> alice.writeWithToken("POST", "/api/calendar/events", input, UUID.randomUUID().toString(), token));
+		assertThat(responses.stream().map(HttpResponse::statusCode).toList()).containsExactlyInAnyOrder(201, 409);
+		assertThat(body(responses.stream().filter(response -> response.statusCode() == 409).findFirst().orElseThrow()).get("code").asString()).isEqualTo("CALENDAR_CONFLICT");
+		assertThat(count("calendar_events", alice.id)).isEqualTo(1);
+		assertThat(count("idempotency_records", alice.id)).isEqualTo(1);
+		assertThat(calendarRevision(alice)).isEqualTo(1);
+	}
+
+	@Test
+	void concurrentIdenticalCalendarRequestsReplayTheWinnerEvenAfterCancellation() throws Exception {
+		var token = alice.token();
+		var input = event("EXAM", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC");
+		var content = json.writeValueAsString(input);
+		var key = UUID.randomUUID().toString();
+		var responses = concurrent(
+			() -> alice.writeWithToken("POST", "/api/calendar/events", content, key, token),
+			() -> alice.writeWithToken("POST", "/api/calendar/events", content, key, token));
+		for (var response : responses) assertStatus(response, 201);
+		assertThat(body(responses.getFirst())).isEqualTo(body(responses.getLast()));
+		var id = body(responses.getFirst()).get("id").asString();
+		assertStatus(alice.write("POST", "/api/calendar/events/" + id + "/cancel", Map.of("version", 0), null), 200);
+		assertThat(body(alice.write("POST", "/api/calendar/events", input, key)).get("id").asString()).isEqualTo(id);
+		assertThat(calendarRevision(alice)).isEqualTo(2);
+		input.put("title", "Changed");
+		assertStatus(alice.write("POST", "/api/calendar/events", input, key), 409);
+		assertStatus(bob.write("POST", "/api/calendar/events", input, key), 201);
+	}
+
+	@Test
+	void failureAfterCalendarInsertRollsBackEventIdempotencyAndRevision() throws Exception {
+		var input = event("OTHER", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC");
+		var key = UUID.randomUUID().toString();
+		doThrow(new DataIntegrityViolationException("synthetic-calendar-failure")).when(calendar).advance(alice.id);
+		var failed = alice.write("POST", "/api/calendar/events", input, key);
+		assertStatus(failed, 500);
+		assertThat(failed.body()).doesNotContain("synthetic-calendar-failure", "INSERT", "password");
+		assertThat(count("calendar_events", alice.id)).isZero();
+		assertThat(count("idempotency_records", alice.id)).isZero();
+		assertThat(calendarRevision(alice)).isZero();
+		reset(calendar);
+		assertStatus(alice.write("POST", "/api/calendar/events", input, key), 201);
+		assertThat(calendarRevision(alice)).isEqualTo(1);
+	}
+
+	@Test
+	void ownerAndApplicationRoundAssociationCannotBeForgedAndBookingsStayAuthoritative() throws Exception {
+		var application = create(alice, "Calendar-linked application");
+		var another = create(alice, "Other application");
+		var roundPath = "/api/applications/" + application + "/interviews";
+		var round = body(alice.write("POST", roundPath, Map.of("round_name", "Technical", "status", "PLANNED", "version", 0), null)).get("id").asString();
+		var input = event("INTERVIEW", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC");
+		input.put("application_id", application);
+		input.put("interview_id", round);
+		assertStatus(bob.write("POST", "/api/calendar/events", input, UUID.randomUUID().toString()), 404);
+		input.put("application_id", another);
+		assertStatus(alice.write("POST", "/api/calendar/events", input, UUID.randomUUID().toString()), 404);
+		input.put("application_id", application);
+		var id = createEvent(alice, input);
+		var booking = body(alice.get(roundPath + "/" + round));
+		assertThat(booking.get("calendar_event_id").asString()).isEqualTo(id);
+		assertThat(booking.get("scheduled_start").asString()).isEqualTo("2026-12-01T09:00:00Z");
+		var later = new java.util.HashMap<>(input);
+		later.put("starts_at", "2026-12-02T09:00:00Z");
+		later.put("ends_at", "2026-12-02T10:00:00Z");
+		var duplicate = alice.write("POST", "/api/calendar/events", later, UUID.randomUUID().toString());
+		assertStatus(duplicate, 409);
+		assertThat(body(duplicate).get("code").asString()).isEqualTo("INTERVIEW_ALREADY_SCHEDULED");
+		assertStatus(bob.get("/api/calendar/events/" + id), 404);
+		assertStatus(bob.write("PUT", "/api/calendar/events/" + id, Map.of("event", later, "version", 0), null), 404);
+		assertStatus(bob.write("POST", "/api/calendar/events/" + id + "/cancel", Map.of("version", 0), null), 404);
+		assertStatus(alice.write("PUT", "/api/calendar/events/" + id, Map.of("event", later, "version", 0), null), 200);
+		assertThat(body(alice.get(roundPath + "/" + round)).get("scheduled_start").asString()).isEqualTo("2026-12-02T09:00:00Z");
+		assertStatus(alice.write("PATCH", roundPath + "/" + round,
+			Map.of("round_name", "Technical", "status", "CANCELLED", "version", 0), null), 200);
+		assertThat(body(alice.get("/api/calendar/events/" + id)).get("status").asString()).isEqualTo("CANCELLED");
+		assertThat(body(alice.get(roundPath + "/" + round)).get("calendar_event_id").isNull()).isTrue();
+		assertThat(calendarRevision(alice)).isEqualTo(3);
+	}
+
+	@Test
+	void concurrentRoundCancellationAndBookingCannotLeaveAnActiveBookingOnACancelledRound() throws Exception {
+		var application = create(alice, "Round cancellation race");
+		var round = body(alice.write("POST", "/api/applications/" + application + "/interviews",
+			Map.of("round_name", "Technical", "status", "PLANNED", "version", 0), null)).get("id").asString();
+		var input = event("INTERVIEW", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC");
+		input.put("application_id", application); input.put("interview_id", round);
+		var token = alice.token();
+		var responses = concurrent(
+			() -> alice.writeWithToken("POST", "/api/calendar/events", json.writeValueAsString(input), UUID.randomUUID().toString(), token),
+			() -> alice.writeWithToken("PATCH", "/api/applications/" + application + "/interviews/" + round,
+				"{\"round_name\":\"Technical\",\"status\":\"CANCELLED\",\"version\":0}", null, token));
+		assertStatus(responses.getLast(), 200);
+		assertThat(responses.getFirst().statusCode()).isIn(201, 409);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM calendar_events WHERE owner_id = ? AND status = 'SCHEDULED'", Long.class, alice.id.toString())).isZero();
+	}
+
+	@Test
+	void calendarHttpRejectsDstGapsWrongOffsetsMissingCsrfAndExcessiveRanges() throws Exception {
+		assertStatus(alice.write("POST", "/api/calendar/events",
+			event("INTERVIEW", "2026-03-08T02:30:00-05:00", "2026-03-08T04:00:00-04:00", "America/New_York"), UUID.randomUUID().toString()), 400);
+		createEvent(alice, event("EXAM", "2026-11-01T01:00:00-04:00", "2026-11-01T01:30:00-04:00", "America/New_York"));
+		createEvent(alice, event("EXAM", "2026-11-01T01:00:00-05:00", "2026-11-01T01:30:00-05:00", "America/New_York"));
+		var range = "/api/calendar?from=2026-11-01T05:30:00Z&to=2026-11-01T06:30:00Z";
+		var page = body(alice.get(range));
+		assertThat(page.get("events").size()).isEqualTo(1);
+		assertThat(page.get("events").get(0).get("starts_at").asString()).isEqualTo("2026-11-01T06:00:00Z");
+		assertThat(body(bob.get(range)).get("events").size()).isZero();
+		assertStatus(alice.get("/api/calendar?from=2026-01-01T00:00:00Z&to=2027-01-01T00:00:00Z"), 400);
+		assertStatus(alice.send("POST", "/api/calendar/events", json.writeValueAsString(event("EXAM",
+			"2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC")), Map.of("Content-Type", "application/json",
+			"Idempotency-Key", UUID.randomUUID().toString())), 403);
+		assertThat(calendarRevision(alice)).isEqualTo(2);
+	}
+
+	@Test
+	void availabilityOwnershipVersionsAndPreparationDeadlineRemainEnforced() throws Exception {
+		var response = alice.write("POST", "/api/calendar/availability", window("2026-12-01T09:00:00Z", "2026-12-01T12:00:00Z"), UUID.randomUUID().toString());
+		assertStatus(response, 201);
+		var id = body(response).get("id").asString();
+		assertStatus(bob.get("/api/calendar/availability/" + id), 404);
+		assertStatus(bob.write("POST", "/api/calendar/availability/" + id + "/cancel", Map.of("version", 0), null), 404);
+		assertStatus(bob.write("PUT", "/api/calendar/availability/" + id, Map.of("window", window("2026-12-01T09:00:00Z", "2026-12-01T11:00:00Z"), "version", 0), null), 404);
+		assertStatus(alice.write("PUT", "/api/calendar/availability/" + id, Map.of("window", window("2026-12-01T09:00:00Z", "2026-12-01T11:00:00Z"), "version", 0), null), 200);
+		assertStatus(alice.write("POST", "/api/calendar/availability/" + id + "/cancel", Map.of("version", 0), null), 409);
+		var prep = event("PREPARATION", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC");
+		prep.put("deadline_at", "2026-12-01T09:59:00Z");
+		var invalid = alice.write("POST", "/api/calendar/events", prep, UUID.randomUUID().toString());
+		assertStatus(invalid, 400);
+		assertThat(body(invalid).get("code").asString()).isEqualTo("AFTER_DEADLINE");
+		prep.put("deadline_at", "2026-12-01T10:00:00Z");
+		createEvent(alice, prep);
+		assertThat(calendarRevision(alice)).isEqualTo(3);
+	}
+
+	private Map<String, Object> event(String kind, String start, String end, String zone) {
+		return new java.util.HashMap<>(Map.of("title", "Synthetic calendar event", "kind", kind, "starts_at", start, "ends_at", end, "time_zone", zone));
+	}
+	private Map<String, Object> window(String start, String end) {
+		return Map.of("title", "Synthetic preparation window", "starts_at", start, "ends_at", end, "time_zone", "UTC");
+	}
+	private String createEvent(Client client, Map<String, Object> input) throws Exception {
+		var response = client.write("POST", "/api/calendar/events", input, UUID.randomUUID().toString());
+		assertStatus(response, 201);
+		return body(response).get("id").asString();
+	}
+	private long calendarRevision(Client client) throws Exception {
+		return body(client.get("/api/calendar/settings")).get("revision").asLong();
+	}
+
 	private Map<String, Object> input(String company) {
 		return Map.of("company_name", company, "job_title", "Synthetic backend internship",
 			"stage", "SAVED", "jd_content", "First synthetic JD", "resume_content", "First synthetic resume");
@@ -344,7 +570,7 @@ class BusinessApiIT {
 	}
 
 	private long count(String table, UUID owner) {
-		if (!List.of("applications", "jd_snapshots", "resume_versions", "idempotency_records").contains(table)) throw new IllegalArgumentException();
+		if (!List.of("applications", "jd_snapshots", "resume_versions", "idempotency_records", "calendar_events", "availability_windows").contains(table)) throw new IllegalArgumentException();
 		return db.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id = ?", Long.class, owner.toString());
 	}
 

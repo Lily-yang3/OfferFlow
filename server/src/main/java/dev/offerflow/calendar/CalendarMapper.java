@@ -1,0 +1,131 @@
+package dev.offerflow.calendar;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+import dev.offerflow.applications.ApplicationModels.Idempotency;
+import dev.offerflow.calendar.CalendarModels.*;
+
+@Mapper
+public interface CalendarMapper {
+	String EVENT_COLUMNS = "id, title, kind, status, starts_at, ends_at, time_zone, application_id, interview_id, deadline_at, notes, version, created_at, updated_at";
+	String WINDOW_COLUMNS = "id, title, starts_at, ends_at, time_zone, status, version, created_at, updated_at";
+
+	@Select("""
+		SELECT COALESCE(c.revision, 0) AS revision, u.time_zone, COALESCE(c.time_zone_confirmed, FALSE) AS time_zone_confirmed
+		FROM users u LEFT JOIN calendar_state c ON c.owner_id = u.id WHERE u.id = #{owner}
+		""")
+	Settings settings(UUID owner);
+
+	@Insert("INSERT INTO calendar_state (owner_id) VALUES (#{owner}) ON DUPLICATE KEY UPDATE owner_id = #{owner}")
+	void ensureState(UUID owner);
+
+	@Select("""
+		SELECT c.revision, u.time_zone, c.time_zone_confirmed FROM calendar_state c
+		JOIN users u ON u.id = c.owner_id WHERE c.owner_id = #{owner} FOR UPDATE
+		""")
+	Settings lock(UUID owner);
+
+	@Update("UPDATE calendar_state SET revision = revision + 1 WHERE owner_id = #{owner}")
+	int advance(UUID owner);
+
+	@Update("UPDATE users SET time_zone = #{zone} WHERE id = #{owner}")
+	void timeZone(@Param("owner") UUID owner, @Param("zone") String zone);
+
+	@Update("UPDATE calendar_state SET time_zone_confirmed = TRUE WHERE owner_id = #{owner}")
+	void confirmZone(UUID owner);
+
+	@Select("SELECT " + EVENT_COLUMNS + " FROM calendar_events WHERE owner_id = #{owner} AND id = #{id}")
+	Event event(@Param("owner") UUID owner, @Param("id") UUID id);
+
+	@Select("SELECT " + WINDOW_COLUMNS + " FROM availability_windows WHERE owner_id = #{owner} AND id = #{id}")
+	Window window(@Param("owner") UUID owner, @Param("id") UUID id);
+
+	@Select("SELECT " + EVENT_COLUMNS + """
+		 FROM calendar_events WHERE owner_id = #{owner} AND starts_at < #{end} AND ends_at > #{start}
+		ORDER BY starts_at, id LIMIT 501
+		""")
+	List<Event> events(@Param("owner") UUID owner, @Param("start") Instant start, @Param("end") Instant end);
+
+	@Select("SELECT " + WINDOW_COLUMNS + """
+		 FROM availability_windows WHERE owner_id = #{owner} AND status = 'SCHEDULED'
+		AND starts_at < #{end} AND ends_at > #{start} ORDER BY starts_at, id LIMIT 501
+		""")
+	List<Window> windows(@Param("owner") UUID owner, @Param("start") Instant start, @Param("end") Instant end);
+
+	@Select("""
+		<script>
+		SELECT id, title, kind, status, starts_at, ends_at, time_zone, application_id, interview_id, deadline_at, notes, version, created_at, updated_at
+		FROM calendar_events WHERE owner_id = #{owner} AND status = 'SCHEDULED'
+		AND starts_at &lt; #{end} AND ends_at &gt; #{start}
+		<if test="exclude != null">AND id != #{exclude}</if>
+		ORDER BY starts_at, id LIMIT 1 FOR UPDATE
+		</script>
+		""")
+	Event conflict(@Param("owner") UUID owner, @Param("start") Instant start, @Param("end") Instant end, @Param("exclude") UUID exclude);
+
+	@Select("SELECT " + EVENT_COLUMNS + """
+		 FROM calendar_events WHERE owner_id = #{owner} AND interview_id = #{interview} AND status = 'SCHEDULED' FOR UPDATE
+		""")
+	Event forInterview(@Param("owner") UUID owner, @Param("interview") UUID interview);
+
+	@Select("""
+		SELECT request_hash, result_id FROM idempotency_records
+		WHERE owner_id = #{owner} AND operation = #{operation} AND idempotency_key = #{key} FOR UPDATE
+		""")
+	Idempotency replay(@Param("owner") UUID owner, @Param("operation") String operation, @Param("key") UUID key);
+
+	@Insert("""
+		INSERT INTO idempotency_records (owner_id, operation, idempotency_key, request_hash, result_id, created_at)
+		VALUES (#{owner}, #{operation}, #{key}, #{hash}, #{id}, #{now})
+		""")
+	void claim(@Param("owner") UUID owner, @Param("operation") String operation, @Param("key") UUID key,
+		@Param("hash") String hash, @Param("id") UUID id, @Param("now") Instant now);
+
+	@Insert("""
+		INSERT INTO calendar_events (id, owner_id, title, kind, starts_at, ends_at, time_zone,
+			application_id, interview_id, deadline_at, notes, created_at, updated_at)
+		VALUES (#{event.id}, #{owner}, #{event.title}, #{event.kind}, #{event.startsAt}, #{event.endsAt}, #{event.timeZone},
+			#{event.applicationId}, #{event.interviewId}, #{event.deadlineAt}, #{event.notes}, #{event.createdAt}, #{event.updatedAt})
+		""")
+	void insertEvent(@Param("owner") UUID owner, @Param("event") Event event);
+
+	@Update("""
+		UPDATE calendar_events SET title = #{event.title}, kind = #{event.kind}, starts_at = #{event.startsAt},
+		ends_at = #{event.endsAt}, time_zone = #{event.timeZone}, application_id = #{event.applicationId},
+		interview_id = #{event.interviewId}, deadline_at = #{event.deadlineAt}, notes = #{event.notes},
+		version = version + 1, updated_at = #{event.updatedAt}
+		WHERE owner_id = #{owner} AND id = #{event.id} AND version = #{event.version} AND status = 'SCHEDULED'
+		""")
+	int editEvent(@Param("owner") UUID owner, @Param("event") Event event);
+
+	@Update("""
+		UPDATE calendar_events SET status = 'CANCELLED', version = version + 1, updated_at = #{now}
+		WHERE owner_id = #{owner} AND id = #{id} AND version = #{version} AND status = 'SCHEDULED'
+		""")
+	int cancelEvent(@Param("owner") UUID owner, @Param("id") UUID id, @Param("version") long version, @Param("now") Instant now);
+
+	@Insert("""
+		INSERT INTO availability_windows (id, owner_id, title, starts_at, ends_at, time_zone, created_at, updated_at)
+		VALUES (#{window.id}, #{owner}, #{window.title}, #{window.startsAt}, #{window.endsAt}, #{window.timeZone}, #{window.createdAt}, #{window.updatedAt})
+		""")
+	void insertWindow(@Param("owner") UUID owner, @Param("window") Window window);
+
+	@Update("""
+		UPDATE availability_windows SET title = #{window.title}, starts_at = #{window.startsAt}, ends_at = #{window.endsAt},
+		time_zone = #{window.timeZone}, version = version + 1, updated_at = #{window.updatedAt}
+		WHERE owner_id = #{owner} AND id = #{window.id} AND version = #{window.version} AND status = 'SCHEDULED'
+		""")
+	int editWindow(@Param("owner") UUID owner, @Param("window") Window window);
+
+	@Update("""
+		UPDATE availability_windows SET status = 'CANCELLED', version = version + 1, updated_at = #{now}
+		WHERE owner_id = #{owner} AND id = #{id} AND version = #{version} AND status = 'SCHEDULED'
+		""")
+	int cancelWindow(@Param("owner") UUID owner, @Param("id") UUID id, @Param("version") long version, @Param("now") Instant now);
+}

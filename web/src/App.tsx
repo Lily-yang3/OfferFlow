@@ -1,5 +1,5 @@
 import { QueryClientProvider, useMutation } from '@tanstack/react-query'
-import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router'
+import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes } from 'react-router'
 import { api, ApiError, resetSessionRequests } from './api/client'
 import { queryClient, setSession, useSession } from './session'
 import { ErrorNotice, Loading } from './components/Feedback'
@@ -7,6 +7,7 @@ import { LoginPage } from './features/LoginPage'
 import { ApplicationBoard } from './features/ApplicationBoard'
 import { CreateApplicationPage } from './features/ApplicationForms'
 import { ApplicationDetailPage } from './features/ApplicationDetail'
+import { CalendarPage } from './features/calendar/CalendarPage'
 
 function Brand() {
   return <Link className="brand" to="/applications" aria-label="OfferFlow 投递看板"><span className="brand-mark" aria-hidden="true">OF</span><span>OfferFlow</span></Link>
@@ -33,6 +34,9 @@ function AuthenticatedLayout() {
           <button className="text-button" onClick={() => logout.mutate()} disabled={logout.isPending}>{logout.isPending ? '正在退出…' : '退出登录'}</button>
         </div>
       </header>
+      <nav className="workspace-nav" aria-label="工作台导航">
+        <NavLink to="/applications">投递看板</NavLink><NavLink to="/calendar">日历与可用时间</NavLink>
+      </nav>
       <ErrorNotice error={logout.error} />
       <Outlet key={session.data.id} context={session.data} />
     </>
@@ -48,6 +52,7 @@ export function AppRoutes() {
           <Route path="/applications" element={<ApplicationBoard />} />
           <Route path="/applications/new" element={<CreateApplicationPage />} />
           <Route path="/applications/:id" element={<ApplicationDetailPage />} />
+          <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/" element={<Navigate to="/applications" replace />} />
         </Route>
         <Route path="*" element={<main className="page"><h1>页面不存在</h1><Link className="back-link" to="/applications">返回投递看板</Link></main>} />
