@@ -3,6 +3,8 @@ const hour = 60 * minute
 const day = 24 * hour
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
+export class CalendarInputError extends Error {}
+
 export function validZone(zone: string): boolean {
   if (zone !== 'UTC' && !zone.includes('/')) return false
   try { formatter(zone); return true }
@@ -30,7 +32,22 @@ function parts(instant: number, zone: string) {
 }
 
 export function localDateTime(instant: string | number, zone: string): string {
-  return parts(typeof instant === 'number' ? instant : Date.parse(instant), zone).slice(0, 16)
+  return parts(typeof instant === 'number' ? instant : instantMilliseconds(instant), zone).slice(0, 16)
+}
+
+export function instantMilliseconds(value: string): number {
+  // Historical IANA offsets can contain seconds, which Date.parse does not accept.
+  const match = /^(.*)([+-])(\d{2}):(\d{2}):(\d{2})$/.exec(value)
+  if (!match) return Date.parse(value)
+  const offset = (Number(match[3]) * 3600 + Number(match[4]) * 60 + Number(match[5])) * 1000
+  return Date.parse(`${match[1]}Z`) - (match[2] === '+' ? offset : -offset)
+}
+
+function offsetLabel(offset: number): string {
+  const seconds = Math.abs(offset) / 1000
+  const digits = (value: number) => String(value).padStart(2, '0')
+  const suffix = seconds % 60 ? `:${digits(seconds % 60)}` : ''
+  return `${offset >= 0 ? '+' : '-'}${digits(Math.floor(seconds / 3600))}:${digits(Math.floor(seconds % 3600 / 60))}${suffix}`
 }
 
 export function localDate(instant: string | number, zone: string): string {
@@ -62,26 +79,27 @@ export function timeChoices(local: string, zone: string): TimeChoice[] {
     .filter(({ instant }) => parts(instant, zone) === `${local}:00`)
     .sort((first, second) => first.instant - second.instant)
     .map(({ offset, instant }) => {
-      const seconds = Math.abs(offset) / 1000
-      const digits = (value: number) => String(value).padStart(2, '0')
-      const suffix = seconds % 60 ? `:${digits(seconds % 60)}` : ''
-      const label = `${offset >= 0 ? '+' : '-'}${digits(Math.floor(seconds / 3600))}:${digits(Math.floor(seconds % 3600 / 60))}${suffix}`
+      const label = offsetLabel(offset)
       return { instant: new Date(instant).toISOString(), offset: label, value: `${local}:00${label}` }
     })
 }
 
-export function chooseTime(local: string, zone: string, offset: string, label: string): string {
+export function chooseTime(local: string, zone: string, offset: string, label: string, original?: { instant: string; zone: string }): string {
+  if (original && original.zone === zone && localDateTime(original.instant, zone) === local && offsetFor(original.instant, zone) === offset) {
+    const fraction = original.instant.match(/\.\d+(?=Z|[+-])/u)?.[0] ?? ''
+    return `${parts(instantMilliseconds(original.instant), zone)}${fraction}${offset}`
+  }
   const choices = timeChoices(local, zone)
-  if (!choices.length) throw new Error(`${label}不存在或格式不正确，请检查日期与夏令时。`)
+  if (!choices.length) throw new CalendarInputError(`${label}不存在或格式不正确，请检查日期与夏令时。`)
   if (choices.length === 1) return choices[0].value
   const choice = choices.find((candidate) => candidate.offset === offset)
-  if (!choice) throw new Error(`${label}因夏令时出现两次，请明确选择 UTC 偏移。`)
+  if (!choice) throw new CalendarInputError(`${label}因夏令时出现两次，请明确选择 UTC 偏移。`)
   return choice.value
 }
 
 export function offsetFor(instant: string, zone: string): string {
-  return timeChoices(localDateTime(instant, zone), zone).find((choice) =>
-    Date.parse(choice.instant) === Math.floor(Date.parse(instant) / minute) * minute)?.offset ?? ''
+  const second = Math.floor(instantMilliseconds(instant) / 1000) * 1000
+  return offsetLabel(Date.parse(`${parts(second, zone)}Z`) - second)
 }
 
 export function startOfDate(date: string, zone: string): string {
@@ -98,7 +116,7 @@ export function formatTime(instant: string, zone: string, withDate = true): stri
   return new Intl.DateTimeFormat('zh-CN', {
     timeZone: zone, ...(withDate ? { month: '2-digit', day: '2-digit' } : {}),
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).format(new Date(instant))
+  }).format(instantMilliseconds(instant))
 }
 
 export function formatRange(start: string, end: string, zone: string): string {

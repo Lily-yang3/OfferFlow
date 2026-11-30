@@ -11,7 +11,7 @@ import { ErrorNotice, FieldError } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
 import { CalendarLinks } from './CalendarLinks'
 import { OffsetChoice, refreshCalendar, TimeZoneField } from './shared'
-import { chooseTime, formatRange, localDateTime, offsetFor, validZone } from './time'
+import { CalendarInputError, chooseTime, formatRange, instantMilliseconds, localDateTime, offsetFor, validZone } from './time'
 
 export type CalendarEditorState =
   | { kind: 'event'; record?: CalendarEvent; applicationId?: string; interviewId?: string }
@@ -100,25 +100,29 @@ export function CalendarEditor({ editor, owner, date, zone, onSaved, onClose }: 
 
   function submit(values: Values) {
     try {
-      const start = chooseTime(values.starts_local, values.time_zone, values.start_offset, '开始时间')
-      const end = chooseTime(values.ends_local, values.time_zone, values.end_offset, '结束时间')
-      if (Date.parse(end) <= Date.parse(start)) throw new Error('结束时间必须晚于开始时间。')
+      const start = chooseTime(values.starts_local, values.time_zone, values.start_offset, '开始时间',
+        record && { instant: record.starts_at, zone: record.time_zone })
+      const end = chooseTime(values.ends_local, values.time_zone, values.end_offset, '结束时间',
+        record && { instant: record.ends_at, zone: record.time_zone })
+      if (instantMilliseconds(end) < instantMilliseconds(start) || start === end) throw new CalendarInputError('结束时间必须晚于开始时间。')
+      const priorDeadline = basis.kind === 'event' ? basis.record?.deadline_at : null
       const input: EventInput = {
         title: values.title, kind: values.kind, starts_at: start, ends_at: end, time_zone: values.time_zone,
         application_id: values.application_id || null, interview_id: values.interview_id || null,
         notes: values.notes || null, deadline_at: isEvent && values.kind === 'PREPARATION' && values.deadline_local
-          ? chooseTime(values.deadline_local, values.time_zone, values.deadline_offset, '截止时间') : null,
+          ? chooseTime(values.deadline_local, values.time_zone, values.deadline_offset, '截止时间',
+            priorDeadline && record ? { instant: priorDeadline, zone: record.time_zone } : undefined) : null,
       }
       const fingerprint = JSON.stringify(input)
       if (!record && attempt.current && attempt.current.fingerprint !== fingerprint && save.error instanceof ApiError &&
         (save.error.status === 0 || save.error.status >= 500 || save.error.code === 'INVALID_RESPONSE')) {
-        throw new Error('上次提交结果尚未确认。请先在日程中确认是否已创建，或恢复原内容重试；不会用新编号重复创建。')
+        throw new CalendarInputError('上次提交结果尚未确认。请先在日程中确认是否已创建，或恢复原内容重试；不会用新编号重复创建。')
       }
       if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID() }
       setLocalError(null)
       save.mutate({ input, key: attempt.current.key })
     } catch (error) {
-      if (!(error instanceof Error)) throw error
+      if (!(error instanceof CalendarInputError)) throw error
       setLocalError(error)
     }
   }
@@ -129,7 +133,7 @@ export function CalendarEditor({ editor, owner, date, zone, onSaved, onClose }: 
         <h2 id="calendar-editor-title" ref={titleRef} tabIndex={-1}>{record ? isEvent ? '编辑日程 / 改期' : '编辑可用窗口' : isEvent ? '新增日程' : '新增可用窗口'}</h2></div>
       <button className="text-button" onClick={onClose} disabled={busy}>关闭编辑</button>
     </div>
-    {record && <p className="muted">基于版本 {record.version} 编辑。当前时间：{formatRange(record.starts_at, record.ends_at, record.time_zone)}（{record.time_zone}）。</p>}
+    {record && <p className="muted">基于版本 {record.version} 编辑。当前时间：{formatRange(record.starts_at, record.ends_at, record.time_zone)}（{record.time_zone}）。不改时间字段时，保留原时间点的秒数与精度。</p>}
     <form className="form-stack" onSubmit={form.handleSubmit(submit)} noValidate>
       <fieldset className="form-stack" disabled={busy || record?.status === 'CANCELLED'}>
         <div className="form-grid">

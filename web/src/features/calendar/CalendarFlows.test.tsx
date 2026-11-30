@@ -135,6 +135,28 @@ describe('calendar interactions (not layout measurements)', () => {
     expect(keys).toHaveLength(2)
   })
 
+  it('does not truncate an existing precise appointment when only its notes change', async () => {
+    const precise = { ...event, starts_at: '2026-11-30T09:00:15.123456Z', ends_at: '2026-11-30T10:00:45.654321Z' }
+    const bodies: { event: { starts_at: string; ends_at: string; notes: string } }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/csrf') return csrf()
+      if (path === '/api/applications') return Response.json({ items: [], next_cursor: null })
+      if (path === `/api/calendar/events/${event.id}` && init?.method === 'PUT') {
+        bodies.push(JSON.parse(String(init.body)))
+        return Response.json({ ...precise, notes: 'Only notes', version: 1 })
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    const saved = editor('event', precise)
+    await events.type(screen.getByLabelText('日程备注（选填）'), 'Only notes')
+    await events.click(screen.getByRole('button', { name: '保存改期与修改' }))
+    await waitFor(() => expect(saved).toHaveBeenCalled())
+    expect(bodies[0].event).toMatchObject({
+      starts_at: '2026-11-30T09:00:15.123456+00:00', ends_at: '2026-11-30T10:00:45.654321+00:00', notes: 'Only notes',
+    })
+  })
+
   it('blocks a DST fold until an offset is explicitly selected and submits the chosen instant', async () => {
     const bodies: { starts_at: string }[] = []
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {

@@ -116,7 +116,7 @@ export function CalendarPage() {
       <div className={view === 'week' ? 'calendar-week' : 'calendar-agenda'} aria-label={view === 'week' ? '一周日程' : '按日期排列的日程'}>
         {days.slice(0, 7).map(({ date, start }, index) => {
           const next = days[index + 1].start
-          const inDay = events.filter((event) => event.starts_at < next && event.ends_at > start)
+          const inDay = events.filter((event) => Date.parse(event.starts_at) < Date.parse(next) && Date.parse(event.ends_at) > Date.parse(start))
           return <section className={`calendar-day${date === today ? ' calendar-day--today' : ''}`} key={date} aria-label={`${date}的日程`}>
             <div className="calendar-day-heading"><span>{['周一', '周二', '周三', '周四', '周五', '周六', '周日'][index]}</span>
               <h3>{date.slice(5)}{date === today && <small>今天</small>}</h3></div>

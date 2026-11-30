@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, chooseTime, localDate, monday, startOfDate, timeChoices } from './time'
+import { addDays, chooseTime, instantMilliseconds, localDate, monday, offsetFor, startOfDate, timeChoices } from './time'
 
 describe('explicit calendar time conversion', () => {
   it('converts Shanghai instants across a UTC date boundary without shifting date-only navigation', () => {
@@ -32,5 +32,18 @@ describe('explicit calendar time conversion', () => {
     const end = startOfDate('2026-03-09', 'America/New_York')
     expect((Date.parse(end) - Date.parse(start)) / 3_600_000).toBe(167)
     expect(startOfDate('2026-11-02', 'America/New_York')).toBe('2026-11-02T05:00:00.000Z')
+  })
+
+  it('preserves microseconds for unchanged fields and parses historical offsets with seconds', () => {
+    const original = { instant: '2026-11-01T06:30:15.123456Z', zone: 'America/New_York' }
+    expect(offsetFor(original.instant, original.zone)).toBe('-05:00')
+    expect(chooseTime('2026-11-01T01:30', original.zone, '-05:00', '开始时间', original))
+      .toBe('2026-11-01T01:30:15.123456-05:00')
+    expect(chooseTime('2026-11-01T01:45', original.zone, '-04:00', '开始时间', original))
+      .toBe('2026-11-01T01:45:00-04:00')
+    const historical = timeChoices('1880-01-01T09:00', 'America/New_York')[0]
+    expect(historical.offset).toBe('-04:56:02')
+    expect(instantMilliseconds(historical.value)).toBe(Date.parse(historical.instant))
+    expect(localDate(historical.value, 'America/New_York')).toBe('1880-01-01')
   })
 })

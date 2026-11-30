@@ -3,6 +3,7 @@ package dev.offerflow.calendar;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import dev.offerflow.common.AppException;
 import dev.offerflow.calendar.CalendarModels.Interval;

@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import dev.offerflow.applications.ApplicationModels.Idempotency;
+import dev.offerflow.applications.ApplicationModels.InterviewStatus;
 import dev.offerflow.calendar.CalendarModels.*;
 
 @Mapper
@@ -43,8 +44,14 @@ public interface CalendarMapper {
 	@Select("SELECT " + EVENT_COLUMNS + " FROM calendar_events WHERE owner_id = #{owner} AND id = #{id}")
 	Event event(@Param("owner") UUID owner, @Param("id") UUID id);
 
+	@Select("SELECT " + EVENT_COLUMNS + " FROM calendar_events WHERE owner_id = #{owner} AND id = #{id} FOR UPDATE")
+	Event eventForUpdate(@Param("owner") UUID owner, @Param("id") UUID id);
+
 	@Select("SELECT " + WINDOW_COLUMNS + " FROM availability_windows WHERE owner_id = #{owner} AND id = #{id}")
 	Window window(@Param("owner") UUID owner, @Param("id") UUID id);
+
+	@Select("SELECT " + WINDOW_COLUMNS + " FROM availability_windows WHERE owner_id = #{owner} AND id = #{id} FOR UPDATE")
+	Window windowForUpdate(@Param("owner") UUID owner, @Param("id") UUID id);
 
 	@Select("SELECT " + EVENT_COLUMNS + """
 		 FROM calendar_events WHERE owner_id = #{owner} AND starts_at < #{end} AND ends_at > #{start}
@@ -57,6 +64,24 @@ public interface CalendarMapper {
 		AND starts_at < #{end} AND ends_at > #{start} ORDER BY starts_at, id LIMIT 501
 		""")
 	List<Window> windows(@Param("owner") UUID owner, @Param("start") Instant start, @Param("end") Instant end);
+
+	@Select("SELECT " + WINDOW_COLUMNS + """
+		 FROM availability_windows WHERE owner_id = #{owner} AND status = 'SCHEDULED'
+		AND starts_at < #{end} AND ends_at > #{start} ORDER BY starts_at, id LIMIT 501 FOR UPDATE
+		""")
+	List<Window> windowsForUpdate(@Param("owner") UUID owner, @Param("start") Instant start, @Param("end") Instant end);
+
+	@Select("SELECT " + EVENT_COLUMNS + """
+		 FROM calendar_events WHERE owner_id = #{owner} AND kind = 'PREPARATION' AND status = 'SCHEDULED'
+		AND starts_at < #{end} AND ends_at > #{start} ORDER BY starts_at, id LIMIT 501 FOR UPDATE
+		""")
+	List<Event> preparationsForUpdate(@Param("owner") UUID owner, @Param("start") Instant start, @Param("end") Instant end);
+
+	@Select("""
+		SELECT status FROM interviews
+		WHERE owner_id = #{owner} AND application_id = #{application} AND id = #{interview} FOR UPDATE
+		""")
+	InterviewStatus interviewStatus(@Param("owner") UUID owner, @Param("application") UUID application, @Param("interview") UUID interview);
 
 	@Select("""
 		<script>

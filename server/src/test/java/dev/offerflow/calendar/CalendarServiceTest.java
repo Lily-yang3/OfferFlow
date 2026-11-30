@@ -63,7 +63,7 @@ class CalendarServiceTest {
 		verify(mapper).insertEvent(eq(owner), saved.capture());
 		assertThat(saved.getValue().id()).isEqualTo(result.id());
 		assertThat(saved.getValue().startsAt()).isEqualTo(Instant.parse("2026-12-01T09:00:00Z"));
-		verify(mapper, never()).windows(any(), any(), any());
+		verify(mapper, never()).windowsForUpdate(any(), any(), any());
 		verify(mapper).advance(owner);
 	}
 
@@ -88,7 +88,7 @@ class CalendarServiceTest {
 
 	@Test
 	void staleEditAndForeignCancellationDoNotMutateEvents() {
-		when(mapper.event(owner, id)).thenReturn(event(2));
+		when(mapper.eventForUpdate(owner, id)).thenReturn(event(2));
 		assertThatThrownBy(() -> service.editEvent(owner, id, new EditEvent(input(Kind.INTERVIEW), 1L)))
 			.isInstanceOfSatisfying(AppException.class, error -> assertThat(error.code()).isEqualTo("VERSION_CONFLICT"));
 		assertThatThrownBy(() -> service.cancelEvent(owner, UUID.randomUUID(), new VersionInput(0L)))
@@ -102,9 +102,9 @@ class CalendarServiceTest {
 		var window = new Window(id, "Available", now, now.plusSeconds(86400), "UTC", Status.SCHEDULED, 0, now, now);
 		var preparation = new Event(UUID.randomUUID(), "Prep", Kind.PREPARATION, Status.SCHEDULED, now.plusSeconds(3600), now.plusSeconds(7200),
 			"UTC", null, null, null, null, 0, now, now);
-		when(mapper.window(owner, id)).thenReturn(window);
+		when(mapper.windowForUpdate(owner, id)).thenReturn(window);
 		when(mapper.cancelWindow(owner, id, 0, now)).thenReturn(1);
-		when(mapper.events(owner, window.startsAt(), window.endsAt())).thenReturn(List.of(preparation));
+		when(mapper.preparationsForUpdate(owner, window.startsAt(), window.endsAt())).thenReturn(List.of(preparation));
 		assertThatThrownBy(() -> service.cancelWindow(owner, id, new VersionInput(0L)))
 			.isInstanceOfSatisfying(AppException.class, error -> assertThat(error.code()).isEqualTo("AVAILABILITY_IN_USE"));
 		verify(mapper, never()).advance(owner);

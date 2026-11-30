@@ -43,6 +43,7 @@ export function checkedPort(value, fallback) {
 
 async function privateConfig(name) {
   const path = join(root, name)
+  if (await realpath(path) !== path) throw new Error(`${name} must belong to this workspace, not be a link to shared configuration.`)
   const info = await stat(path)
   if ((info.mode & 0o077) !== 0) throw new Error(`${name} must be private (chmod 600); no values were printed.`)
   return parseConfig(await readFile(path, 'utf8'))
@@ -50,24 +51,24 @@ async function privateConfig(name) {
 
 async function config() {
   const env = await privateConfig('.env')
-  await privateConfig('.env.app')
+  const app = await privateConfig('.env.app')
   if (!env.MYSQL_PASSWORD || !env.MYSQL_ROOT_PASSWORD) throw new Error('Missing local database credentials. Run init-local only if both private files are absent.')
   const db = checkedPort(env.OFFERFLOW_DB_PORT, 33077)
   const api = checkedPort(env.OFFERFLOW_API_PORT, 8087)
   const web = checkedPort(env.OFFERFLOW_WEB_PORT, 4187)
   if (new Set([db, api, web]).size !== 3) throw new Error('Database, API and web ports must be different.')
-  return { db, api, web, env: { ...process.env, ...env, OFFERFLOW_DB_PORT: String(db), OFFERFLOW_WORKSPACE_ID: workspace } }
+  return { db, api, web, app, env: { ...process.env, ...env, OFFERFLOW_DB_PORT: String(db), OFFERFLOW_WORKSPACE_ID: workspace } }
 }
 
 async function docker(args, options = {}) {
   return exec('docker', [...dockerPrefix, ...args], { cwd: root, timeout: 15_000, maxBuffer: 1024 * 1024, ...options })
 }
 
-async function inspectOwned(kind, name) {
+async function inspectOwned(kind, name, options = {}) {
   const listArgs = kind === 'container' ? ['container', 'ls', '-a', '--format', '{{.Names}}'] : ['volume', 'ls', '--format', '{{.Name}}']
-  const { stdout: names } = await docker(listArgs)
+  const { stdout: names } = await docker(listArgs, options)
   if (!names.trim().split('\n').includes(name)) return null
-  const { stdout } = await docker([kind, 'inspect', name, '--format', '{{json .}}'])
+  const { stdout } = await docker([kind, 'inspect', name, '--format', '{{json .}}'], options)
   const info = JSON.parse(stdout)
   const labels = kind === 'container' ? info.Config.Labels : info.Labels
   if (labels?.['dev.offerflow.workspace'] !== workspace || labels?.['com.docker.compose.project'] !== project) {
@@ -84,17 +85,20 @@ export async function assertPortFree(port) {
   })
 }
 
-async function database(settings) {
-  await docker(['info', '--format', '{{.ServerVersion}}'])
-  try { await docker(['image', 'inspect', image, '--format', '{{.Id}}']) }
-  catch (error) { throw new Error('The pinned MySQL image is not available locally. No pull was attempted; obtain download consent first.', { cause: error }) }
-  const existing = await inspectOwned('container', container)
-  await inspectOwned('volume', `${project}_mysql-data`)
+async function database(settings, signal) {
+  await docker(['info', '--format', '{{.ServerVersion}}'], { signal })
+  try { await docker(['image', 'inspect', image, '--format', '{{.Id}}'], { signal }) }
+  catch (error) {
+    if (error.name === 'AbortError') throw error
+    throw new Error('Cannot confirm the pinned local MySQL image. Check Docker and local image availability; no pull was attempted.', { cause: error })
+  }
+  const existing = await inspectOwned('container', container, { signal })
+  await inspectOwned('volume', `${project}_mysql-data`, { signal })
   if (!existing?.State.Running) await assertPortFree(settings.db)
   const compose = ['compose', '--project-name', project, '--file', join(root, 'compose.yaml'), '--env-file', join(root, '.env')]
-  await docker([...compose, 'config', '--quiet'], { env: settings.env })
-  await docker([...compose, 'up', '-d', '--wait', '--wait-timeout', '180', '--pull', 'never'], { env: settings.env, timeout: 190_000 })
-  const ready = await inspectOwned('container', container)
+  await docker([...compose, 'config', '--quiet'], { env: settings.env, signal })
+  await docker([...compose, 'up', '-d', '--wait', '--wait-timeout', '180', '--pull', 'never'], { env: settings.env, signal, timeout: 190_000 })
+  const ready = await inspectOwned('container', container, { signal })
   const binding = ready?.NetworkSettings.Ports['3306/tcp']
   if (ready?.State.Health?.Status !== 'healthy' || binding?.length !== 1 || binding[0].HostIp !== '127.0.0.1' || binding[0].HostPort !== String(settings.db)) {
     throw new Error('Owned database did not become healthy on the expected loopback port.')
@@ -141,9 +145,9 @@ async function readRuntime() {
   return state
 }
 
-async function probe(url) {
+async function probe(url, signal) {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(8000), cache: 'no-store' })
+    const response = await fetch(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000), cache: 'no-store' })
     if (!response.ok) return `HTTP ${response.status}`
     const data = await response.json()
     return data?.status === 'UP' ? 'UP' : 'not ready'
@@ -153,14 +157,15 @@ async function probe(url) {
   }
 }
 
-async function waitHealth(url, child) {
+async function waitHealth(url, child, signal) {
   const deadline = Date.now() + 90_000
   let last = ''
   while (Date.now() < deadline) {
+    signal.throwIfAborted()
     if (child.exitCode !== null || child.signalCode !== null) throw new Error('Owned service exited before readiness. Inspect .cache/local logs.')
-    last = await probe(url)
+    last = await probe(url, signal)
     if (last === 'UP') return
-    await delay(1000)
+    await delay(1000, undefined, { signal })
   }
   throw new Error(`Readiness timed out for ${url}: ${last}. Inspect .cache/local logs.`)
 }
@@ -188,6 +193,8 @@ async function start(settings) {
   const state = { workspace, root, pid: process.pid, fingerprint: await processInfo(process.pid), children: [], api: settings.api, web: settings.web, db: settings.db }
   await writeFile(runtimePath, JSON.stringify(state), { flag: 'wx', mode: 0o600 })
   const children = []
+  const startup = new AbortController()
+  let databaseTask
   let stopping = false
   let ownsDatabase = false
   let stopped
@@ -195,46 +202,65 @@ async function start(settings) {
   async function cleanup() {
     if (stopping) return finished
     stopping = true
-    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
-    for (let count = 0; count < 100 && children.some((child) => child.exitCode === null && child.signalCode === null); count++) await delay(100)
-    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
-    try { if (ownsDatabase) await stopDatabase() }
-    finally { await unlink(runtimePath); stopped() }
+    startup.abort()
+    const running = (child) => child.pid && child.exitCode === null && child.signalCode === null
+    try {
+      // The startup caller reports failures; settle its command before inspecting newly created containers.
+      if (databaseTask) await Promise.allSettled([databaseTask])
+      for (const child of children) if (running(child)) child.kill('SIGTERM')
+      for (let count = 0; count < 100 && children.some(running); count++) await delay(100)
+      for (const child of children) if (running(child)) child.kill('SIGKILL')
+      for (let count = 0; count < 50 && children.some(running); count++) await delay(100)
+      if (children.some(running)) throw new Error('An owned process is still running; its runtime record was retained.')
+      if (ownsDatabase) await stopDatabase()
+      await unlink(runtimePath)
+    } finally { stopped() }
   }
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
     void cleanup().catch((error) => { console.error(error.message); process.exitCode = 1 })
   })
   async function launch(command, args, cwd, logName, env) {
     const log = await open(join(runtimeDir, logName), 'a', 0o600)
-    const child = spawn(command, args, { cwd, env, stdio: ['ignore', log.fd, log.fd] })
-    children.push(child)
-    await new Promise((resolvePromise, reject) => { child.once('spawn', resolvePromise); child.once('error', reject) })
-    await log.close()
-    state.children.push({ pid: child.pid, fingerprint: await processInfo(child.pid) })
-    await writeFile(runtimePath, JSON.stringify(state), { mode: 0o600 })
-    child.once('exit', (code) => {
-      if (!stopping) {
-        console.error(`${logName}: service stopped unexpectedly (${code}); stopping only this workspace.`)
-        process.exitCode = 1
-        void cleanup().catch((error) => console.error(error.message))
-      }
-    })
-    return child
+    try {
+      startup.signal.throwIfAborted()
+      const child = spawn(command, args, { cwd, env, stdio: ['ignore', log.fd, log.fd] })
+      children.push(child)
+      child.once('exit', (code) => {
+        if (!stopping) {
+          console.error(`${logName}: service stopped unexpectedly (${code}); stopping only this workspace.`)
+          process.exitCode = 1
+          void cleanup().catch((error) => console.error(error.message))
+        }
+      })
+      await new Promise((resolvePromise, reject) => { child.once('spawn', resolvePromise); child.once('error', reject) })
+      const fingerprint = await processInfo(child.pid)
+      startup.signal.throwIfAborted()
+      if (!fingerprint) throw new Error(`${logName}: service exited during startup.`)
+      state.children.push({ pid: child.pid, fingerprint })
+      await writeFile(runtimePath, JSON.stringify(state), { mode: 0o600, flag: 'r+' })
+      return child
+    } finally { await log.close() }
   }
   try {
-    const existing = await inspectOwned('container', container)
+    const existing = await inspectOwned('container', container, { signal: startup.signal })
+    startup.signal.throwIfAborted()
     ownsDatabase = !existing?.State.Running
-    await database(settings)
+    databaseTask = database(settings, startup.signal)
+    await databaseTask
+    startup.signal.throwIfAborted()
     const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/java') : 'java'
     const dbUrl = `jdbc:mysql://127.0.0.1:${settings.db}/offerflow?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true`
     const api = await launch(java, [`-Dofferflow.workspace=${workspace}`, '-jar', jar, '--spring.profiles.active=local', `--server.port=${settings.api}`],
-      join(root, 'server'), 'api.log', { ...process.env, OFFERFLOW_DB_URL: dbUrl })
-    await waitHealth(`http://127.0.0.1:${settings.api}/api/health`, api)
+      join(root, 'server'), 'api.log', { ...process.env, ...settings.app, OFFERFLOW_DB_URL: dbUrl })
+    await waitHealth(`http://127.0.0.1:${settings.api}/api/health`, api, startup.signal)
     const web = await launch(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', String(settings.web), '--strictPort'],
       join(root, 'web'), 'web.log', { ...process.env, BACKEND_URL: `http://127.0.0.1:${settings.api}` })
-    await waitHealth(`http://127.0.0.1:${settings.web}/api/health`, web)
+    await waitHealth(`http://127.0.0.1:${settings.web}/api/health`, web, startup.signal)
+    startup.signal.throwIfAborted()
     console.log(`OfferFlow ready: http://127.0.0.1:${settings.web}/ (API ${settings.api}). Manager stays in the foreground; Ctrl+C or local.mjs stop preserves database data.`)
     await finished
+  } catch (error) {
+    if (!(startup.signal.aborted && error.name === 'AbortError')) throw error
   } finally { await cleanup() }
 }
 

@@ -38,19 +38,24 @@ export function CalendarLinks({ owner, applicationId, interviewId, onApplication
     <div className="form-grid">
       <label>关联投递（选填）<select value={applicationId} onChange={(event) => onApplication(event.target.value)}>
         <option value="">不关联投递</option>
-        {applicationId && !choices.some((item) => item.id === applicationId) && <option value={applicationId}>正在读取所选投递</option>}
+        {applicationId && !choices.some((item) => item.id === applicationId) && <option value={applicationId}>{selected.isError ? '所选投递读取失败，请重试或重新选择' : '正在读取所选投递'}</option>}
         {choices.map((item) => <option key={item.id} value={item.id}>{item.company_name} · {item.job_title}</option>)}
       </select></label>
       {allowInterview && <label>关联面试轮次（选填）<select value={interviewId} onChange={(event) => onInterview(event.target.value)} disabled={!applicationId}>
         <option value="">不关联轮次</option>
-        {interviewId && !rounds.some((item) => item.id === interviewId) && <option value={interviewId}>正在读取所选轮次</option>}
+        {interviewId && !rounds.some((item) => item.id === interviewId) && <option value={interviewId}>{selectedRound.isError ? '所选轮次读取失败，请重试或重新选择' : '正在读取所选轮次'}</option>}
         {rounds.map((round) => <option key={round.id} value={round.id} disabled={round.status !== 'PLANNED'}>
           {round.round_name}{round.status !== 'PLANNED' ? '（已结束）' : round.calendar_event_id ? '（已有预约）' : ''}
         </option>)}
       </select></label>}
     </div>
     {(applications.isFetching || (applicationId && interviews.isFetching)) && <p className="field-hint" role="status">正在读取关联记录…</p>}
-    <ErrorNotice error={applications.error || selected.error || interviews.error || selectedRound.error} />
+    <ErrorNotice error={applications.error || selected.error || interviews.error || selectedRound.error} onRetry={() => {
+      if (applications.isError) void applications.refetch()
+      if (selected.isError && applicationId) void selected.refetch()
+      if (interviews.isError && applicationId && allowInterview) void interviews.refetch()
+      if (selectedRound.isError && applicationId && interviewId && allowInterview) void selectedRound.refetch()
+    }} />
     {applications.hasNextPage && <button className="text-button" type="button" disabled={applications.isFetchingNextPage}
       onClick={() => { void applications.fetchNextPage() }}>加载更多投递</button>}
     {interviews.hasNextPage && <button className="text-button" type="button" disabled={interviews.isFetchingNextPage}

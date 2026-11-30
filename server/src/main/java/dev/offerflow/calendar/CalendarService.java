@@ -5,10 +5,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.applications.ApplicationMapper;
 import dev.offerflow.applications.ApplicationModels.Created;
@@ -20,6 +23,7 @@ import dev.offerflow.common.RequestHash;
 import dev.offerflow.calendar.CalendarModels.*;
 
 @Service
+@Validated
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class CalendarService {
 	private final CalendarMapper mapper;
@@ -62,7 +66,7 @@ public class CalendarService {
 		return window;
 	}
 
-	public Settings updateSettings(UUID owner, SettingsInput input) {
+	public Settings updateSettings(@NotNull UUID owner, @NotNull @Valid SettingsInput input) {
 		var current = lock(owner);
 		if (current.revision() != input.revision()) throw AppException.conflict();
 		CalendarRules.zone(input.timeZone());
@@ -74,7 +78,7 @@ public class CalendarService {
 		return settings(owner);
 	}
 
-	public Created createEvent(UUID owner, UUID key, EventInput input) {
+	public Created createEvent(@NotNull UUID owner, @NotNull UUID key, @NotNull @Valid EventInput input) {
 		lock(owner);
 		var hash = RequestHash.of(json, input);
 		var replay = replay(owner, "CREATE_CALENDAR_EVENT", key, hash);
@@ -87,9 +91,10 @@ public class CalendarService {
 		return new Created(event.id());
 	}
 
-	public Event editEvent(UUID owner, UUID id, EditEvent input) {
+	public Event editEvent(@NotNull UUID owner, @NotNull UUID id, @NotNull @Valid EditEvent input) {
 		lock(owner);
-		var current = event(owner, id);
+		var current = mapper.eventForUpdate(owner, id);
+		if (current == null) throw AppException.notFound();
 		checkVersion(current.version(), input.version());
 		active(current.status());
 		var next = checkedEvent(owner, id, input.event(), current.version(), current.createdAt(), clock.instant(), id);
@@ -98,9 +103,10 @@ public class CalendarService {
 		return event(owner, id);
 	}
 
-	public Event cancelEvent(UUID owner, UUID id, VersionInput input) {
+	public Event cancelEvent(@NotNull UUID owner, @NotNull UUID id, @NotNull @Valid VersionInput input) {
 		lock(owner);
-		var current = event(owner, id);
+		var current = mapper.eventForUpdate(owner, id);
+		if (current == null) throw AppException.notFound();
 		checkVersion(current.version(), input.version());
 		if (current.status() == Status.SCHEDULED) {
 			if (mapper.cancelEvent(owner, id, input.version(), clock.instant()) != 1) throw AppException.conflict();
@@ -109,7 +115,7 @@ public class CalendarService {
 		return event(owner, id);
 	}
 
-	public Created createWindow(UUID owner, UUID key, WindowInput input) {
+	public Created createWindow(@NotNull UUID owner, @NotNull UUID key, @NotNull @Valid WindowInput input) {
 		lock(owner);
 		var hash = RequestHash.of(json, input);
 		var replay = replay(owner, "CREATE_AVAILABILITY", key, hash);
@@ -122,9 +128,10 @@ public class CalendarService {
 		return new Created(window.id());
 	}
 
-	public Window editWindow(UUID owner, UUID id, EditWindow input) {
+	public Window editWindow(@NotNull UUID owner, @NotNull UUID id, @NotNull @Valid EditWindow input) {
 		lock(owner);
-		var current = window(owner, id);
+		var current = mapper.windowForUpdate(owner, id);
+		if (current == null) throw AppException.notFound();
 		checkVersion(current.version(), input.version());
 		active(current.status());
 		var next = checkedWindow(id, input.window(), current.version(), current.createdAt(), clock.instant());
@@ -134,9 +141,10 @@ public class CalendarService {
 		return window(owner, id);
 	}
 
-	public Window cancelWindow(UUID owner, UUID id, VersionInput input) {
+	public Window cancelWindow(@NotNull UUID owner, @NotNull UUID id, @NotNull @Valid VersionInput input) {
 		lock(owner);
-		var current = window(owner, id);
+		var current = mapper.windowForUpdate(owner, id);
+		if (current == null) throw AppException.notFound();
 		checkVersion(current.version(), input.version());
 		if (current.status() == Status.SCHEDULED) {
 			if (mapper.cancelWindow(owner, id, input.version(), clock.instant()) != 1) throw AppException.conflict();
@@ -147,7 +155,7 @@ public class CalendarService {
 	}
 
 	// Round cancellation and scheduling share the same lock order and transaction.
-	public InterviewView editInterview(UUID owner, UUID application, UUID id, InterviewInput input) {
+	public InterviewView editInterview(@NotNull UUID owner, @NotNull UUID application, @NotNull UUID id, @NotNull @Valid InterviewInput input) {
 		lock(owner);
 		var current = applications.findInterview(owner, application, id);
 		if (current == null) throw AppException.notFound();
@@ -172,9 +180,9 @@ public class CalendarService {
 			if (input.applicationId() == null || (input.kind() != Kind.INTERVIEW && input.kind() != Kind.EXAM)) {
 				throw CalendarRules.invalid("INVALID_INTERVIEW_LINK", "关联轮次时请选择对应投递，日程类型须为面试或笔试。");
 			}
-			var interview = applications.findInterview(owner, input.applicationId(), input.interviewId());
-			if (interview == null) throw AppException.notFound();
-			if (interview.status() != InterviewStatus.PLANNED) {
+			var status = mapper.interviewStatus(owner, input.applicationId(), input.interviewId());
+			if (status == null) throw AppException.notFound();
+			if (status != InterviewStatus.PLANNED) {
 				throw new AppException(HttpStatus.CONFLICT, "INTERVIEW_NOT_PLANNED", "该轮次已完成或已取消，不能再预约。");
 			}
 			var booking = mapper.forInterview(owner, input.interviewId());
@@ -201,15 +209,13 @@ public class CalendarService {
 	}
 
 	private void checkAffectedPreparation(UUID owner, Window oldWindow) {
-		for (var event : bounded(mapper.events(owner, oldWindow.startsAt(), oldWindow.endsAt()))) {
-			if (event.kind() == Kind.PREPARATION && event.status() == Status.SCHEDULED) {
-				requireAvailability(owner, new Interval(event.startsAt(), event.endsAt()), event);
-			}
+		for (var event : bounded(mapper.preparationsForUpdate(owner, oldWindow.startsAt(), oldWindow.endsAt()))) {
+			requireAvailability(owner, new Interval(event.startsAt(), event.endsAt()), event);
 		}
 	}
 
 	private void requireAvailability(UUID owner, Interval interval, Event affected) {
-		var windows = bounded(mapper.windows(owner, interval.start(), interval.end())).stream()
+		var windows = bounded(mapper.windowsForUpdate(owner, interval.start(), interval.end())).stream()
 			.map(window -> new Interval(window.startsAt(), window.endsAt())).toList();
 		if (!CalendarRules.covered(interval, windows)) {
 			if (affected != null) throw eventConflict("AVAILABILITY_IN_USE", "此修改会让已有准备安排失去可用窗口，请先改期或取消该安排。", affected);

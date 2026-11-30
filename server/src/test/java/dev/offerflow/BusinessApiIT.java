@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,11 +36,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.applications.ApplicationMapper;
 import dev.offerflow.auth.UserMapper;
 import dev.offerflow.calendar.CalendarMapper;
+import dev.offerflow.calendar.CalendarService;
+import dev.offerflow.calendar.CalendarModels;
+import dev.offerflow.common.AppException;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -54,6 +61,8 @@ class BusinessApiIT {
 	@Autowired PasswordEncoder passwords;
 	@Autowired JsonMapper json;
 	@Autowired JdbcTemplate db;
+	@Autowired CalendarService calendarService;
+	@Autowired PlatformTransactionManager transactions;
 	@MockitoSpyBean ApplicationMapper applications;
 	@MockitoSpyBean CalendarMapper calendar;
 	Client alice;
@@ -481,6 +490,17 @@ class BusinessApiIT {
 		assertStatus(bob.write("POST", "/api/calendar/events/" + id + "/cancel", Map.of("version", 0), null), 404);
 		assertStatus(alice.write("PUT", "/api/calendar/events/" + id, Map.of("event", later, "version", 0), null), 200);
 		assertThat(body(alice.get(roundPath + "/" + round)).get("scheduled_start").asString()).isEqualTo("2026-12-02T09:00:00Z");
+		var beforeRound = body(alice.get(roundPath + "/" + round));
+		var beforeEvent = body(alice.get("/api/calendar/events/" + id));
+		var beforeApplication = body(alice.get("/api/applications/" + application));
+		doThrow(new DataIntegrityViolationException("synthetic-round-cancellation-failure")).when(calendar).advance(alice.id);
+		assertStatus(alice.write("PATCH", roundPath + "/" + round,
+			Map.of("round_name", "Technical", "status", "CANCELLED", "version", 0), null), 500);
+		assertThat(body(alice.get(roundPath + "/" + round))).isEqualTo(beforeRound);
+		assertThat(body(alice.get("/api/calendar/events/" + id))).isEqualTo(beforeEvent);
+		assertThat(body(alice.get("/api/applications/" + application))).isEqualTo(beforeApplication);
+		assertThat(calendarRevision(alice)).isEqualTo(2);
+		reset(calendar);
 		assertStatus(alice.write("PATCH", roundPath + "/" + round,
 			Map.of("round_name", "Technical", "status", "CANCELLED", "version", 0), null), 200);
 		assertThat(body(alice.get("/api/calendar/events/" + id)).get("status").asString()).isEqualTo("CANCELLED");
@@ -541,6 +561,62 @@ class BusinessApiIT {
 		prep.put("deadline_at", "2026-12-01T10:00:00Z");
 		createEvent(alice, prep);
 		assertThat(calendarRevision(alice)).isEqualTo(3);
+	}
+
+	@Test
+	void concurrentPreparationAndWindowRemovalCannotCommitAnUncoveredPreparation() throws Exception {
+		var response = alice.write("POST", "/api/calendar/availability", window("2026-12-01T09:00:00Z", "2026-12-01T11:00:00Z"), UUID.randomUUID().toString());
+		assertStatus(response, 201);
+		var id = body(response).get("id").asString();
+		var token = alice.token();
+		var responses = concurrent(
+			() -> alice.writeWithToken("POST", "/api/calendar/events", json.writeValueAsString(
+				event("PREPARATION", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC")), UUID.randomUUID().toString(), token),
+			() -> alice.writeWithToken("POST", "/api/calendar/availability/" + id + "/cancel", "{\"version\":0}", null, token));
+		var preparationWon = responses.getFirst().statusCode() == 201;
+		assertStatus(responses.getFirst(), preparationWon ? 201 : 409);
+		assertStatus(responses.getLast(), preparationWon ? 409 : 200);
+		assertThat(count("calendar_events", alice.id)).isEqualTo(preparationWon ? 1 : 0);
+		assertThat(body(alice.get("/api/calendar/availability/" + id)).get("status").asString())
+			.isEqualTo(preparationWon ? "SCHEDULED" : "CANCELLED");
+		assertThat(calendarRevision(alice)).isEqualTo(2);
+	}
+
+	@Test
+	void unifiedServiceValidatesInputAndReadsCurrentAvailabilityEvenInsideAnOlderRepeatableReadSnapshot() throws Exception {
+		var start = OffsetDateTime.parse("2026-12-01T09:00:00Z");
+		var end = start.plusHours(1);
+		assertThatThrownBy(() -> calendarService.createEvent(alice.id, UUID.randomUUID(),
+			new CalendarModels.EventInput(" ", CalendarModels.Kind.OTHER, start, end, "UTC", null, null, null, null)))
+			.isInstanceOf(jakarta.validation.ConstraintViolationException.class);
+		var window = calendarService.createWindow(alice.id, UUID.randomUUID(), new CalendarModels.WindowInput("Available", start, end, "UTC"));
+		var transaction = new TransactionTemplate(transactions);
+		transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+		var preparation = new CalendarModels.EventInput("Preparation", CalendarModels.Kind.PREPARATION, start, end, "UTC", null, null, null, null);
+		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			transaction.executeWithoutResult(status -> {
+				assertThat(db.queryForObject("SELECT COUNT(*) FROM availability_windows WHERE owner_id = ? AND status = 'SCHEDULED'", Long.class, alice.id.toString())).isEqualTo(1);
+				try {
+					executor.submit(() -> calendarService.cancelWindow(alice.id, window.id(), new CalendarModels.VersionInput(0L))).get(10, TimeUnit.SECONDS);
+				} catch (Exception error) { throw new AssertionError("Concurrent window cancellation failed", error); }
+				assertThatThrownBy(() -> calendarService.createEvent(alice.id, UUID.randomUUID(), preparation))
+					.isInstanceOfSatisfying(AppException.class, error -> assertThat(error.code()).isEqualTo("OUTSIDE_AVAILABILITY"));
+				status.setRollbackOnly();
+			});
+			var replacement = calendarService.createWindow(alice.id, UUID.randomUUID(), new CalendarModels.WindowInput("Replacement", start, end, "UTC"));
+			transaction.executeWithoutResult(status -> {
+				assertThat(count("calendar_events", alice.id)).isZero();
+				try {
+					executor.submit(() -> calendarService.createEvent(alice.id, UUID.randomUUID(), preparation)).get(10, TimeUnit.SECONDS);
+				} catch (Exception error) { throw new AssertionError("Concurrent preparation creation failed", error); }
+				assertThatThrownBy(() -> calendarService.cancelWindow(alice.id, replacement.id(), new CalendarModels.VersionInput(0L)))
+					.isInstanceOfSatisfying(AppException.class, error -> assertThat(error.code()).isEqualTo("AVAILABILITY_IN_USE"));
+				status.setRollbackOnly();
+			});
+			assertThat(calendarService.window(alice.id, replacement.id()).status()).isEqualTo(CalendarModels.Status.SCHEDULED);
+		}
+		assertThat(count("calendar_events", alice.id)).isEqualTo(1);
+		assertThat(calendarRevision(alice)).isEqualTo(4);
 	}
 
 	private Map<String, Object> event(String kind, String start, String end, String zone) {
