@@ -45,7 +45,8 @@ export function OverviewPage() {
       </nav>
       <section className="panel stage-summary" aria-labelledby="stage-summary-heading">
         <div className="section-heading"><h2 id="stage-summary-heading">当前投递阶段</h2><Link className="back-link" to="/applications">全部投递 {data.total_applications} 条 →</Link></div>
-        <div className="stage-counts">{data.stages.map((row) => <Link key={row.stage} to={`/applications?stage=${row.stage}`}>
+        <div className="stage-counts">{data.stages.map((row) => <Link key={row.stage} to={`/applications?stage=${row.stage}`}
+          aria-label={`${stages.find((stage) => stage.value === row.stage)?.label} ${row.count} 条投递，查看记录`}>
           <span>{stages.find((stage) => stage.value === row.stage)?.label}</span><strong>{row.count}</strong></Link>)}</div>
         <p className="field-hint">这是当前阶段分布，不是历史转化率，也不预测录用概率。</p>
       </section>

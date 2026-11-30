@@ -26,7 +26,8 @@ class RequestIdsTest {
 		};
 		captured.start();
 		logger.addAppender(captured);
-		try (var metrics = new SimpleMeterRegistry()) {
+		var metrics = new SimpleMeterRegistry();
+		try {
 			var request = new MockHttpServletRequest("POST", "/api/learning/questions/private-name");
 			request.setQueryString("answer=secret-body");
 			request.addHeader("X-Request-Id", "forged-id");
@@ -46,6 +47,7 @@ class RequestIdsTest {
 			assertThat(event.getFormattedMessage() + event.getKeyValuePairs()).doesNotContain("secret-body", "private-name", "private-password", "private-cookie", "forged-id");
 			assertThat(metrics.get("offerflow.http.requests").tags("area", "learning", "method", "POST", "outcome", "4xx").timer().count()).isEqualTo(1);
 		} finally {
+			metrics.close();
 			logger.detachAppender(captured);
 			captured.stop();
 			MDC.remove("request_id");
@@ -54,13 +56,14 @@ class RequestIdsTest {
 
 	@Test
 	void failuresAreMeasuredAndRethrownAndNestedMdcIsRestored() {
-		try (var metrics = new SimpleMeterRegistry()) {
+		var metrics = new SimpleMeterRegistry();
+		try {
 			MDC.put("request_id", "outer-context");
 			var error = new IOException("synthetic failure");
 			assertThatThrownBy(() -> new RequestIds(metrics).doFilter(new MockHttpServletRequest("UNKNOWN-" + UUID.randomUUID(), "/unbounded/" + UUID.randomUUID()),
 				new MockHttpServletResponse(), (req, res) -> { throw error; })).isSameAs(error);
 			assertThat(MDC.get("request_id")).isEqualTo("outer-context");
 			assertThat(metrics.get("offerflow.http.requests").tags("area", "other", "method", "OTHER", "outcome", "5xx").timer().count()).isEqualTo(1);
-		} finally { MDC.remove("request_id"); }
+		} finally { metrics.close(); MDC.remove("request_id"); }
 	}
 }

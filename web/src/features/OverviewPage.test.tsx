@@ -47,7 +47,7 @@ describe('persisted-data overview', () => {
     await events.click(screen.getByRole('link', { name: '到期跟进标记 73 条，查看记录' }))
     await waitFor(() => expect(urls).toHaveLength(3))
     expect(urls[2].searchParams.get('follow_up_by')).toBe('2026-01-01')
-    await events.click(screen.getByRole('link', { name: '已获 Offer 5' }))
+    await events.click(screen.getByRole('link', { name: '已获 Offer 5 条投递，查看记录' }))
     expect(await screen.findByLabelText('筛选投递阶段')).toHaveValue('OFFER')
     await waitFor(() => expect(urls).toHaveLength(4))
     expect(urls[3].searchParams.get('stage')).toBe('OFFER')
