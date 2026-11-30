@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
-import { checkedPort, parseConfig, assertPortFree } from './local.mjs'
+import { checkedPort, parseConfig, assertPortFree, databaseStatus } from './local.mjs'
 
 test('private configuration is parsed as data, never evaluated or silently duplicated', () => {
   assert.deepEqual(parseConfig('# reference\nNAME=literal=value\nPORT=33077\n'), { NAME: 'literal=value', PORT: '33077' })
@@ -22,4 +22,12 @@ test('a port collision is reported without stopping its existing listener', asyn
     await assert.rejects(assertPortFree(server.address().port), /occupied/)
     assert.equal(server.listening, true)
   } finally { await new Promise((resolve) => server.close(resolve)) }
+})
+
+test('a stopped database cannot inherit the last running health result', () => {
+  for (const status of ['healthy', 'unhealthy']) {
+    assert.equal(databaseStatus({ Running: false, Health: { Status: status } }), 'not running')
+  }
+  assert.equal(databaseStatus({ Running: true, Health: { Status: 'starting' } }), 'starting')
+  assert.equal(databaseStatus({ Running: true }), 'health unavailable')
 })

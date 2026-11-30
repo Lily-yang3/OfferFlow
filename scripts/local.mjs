@@ -289,15 +289,21 @@ async function stop() {
   console.log('Owned services stopped. Database volume and other projects were not removed.')
 }
 
+export function databaseStatus(state) {
+  if (!state?.Running) return 'not running'
+  return state.Health?.Status ?? 'health unavailable'
+}
+
 async function status(settings) {
   const state = await readRuntime()
   const alive = state && await processInfo(state.pid) === state.fingerprint
   console.log(`Workspace project: ${project}; manager: ${alive ? 'running' : 'not running'}`)
   const db = await inspectOwned('container', container)
+  const dbStatus = databaseStatus(db?.State)
   const api = await probe(`http://127.0.0.1:${settings.api}/api/health`)
   const web = await probe(`http://127.0.0.1:${settings.web}/api/health`)
-  console.log(`Database: ${db?.State.Health?.Status ?? 'not running'}; API: ${api}; web proxy: ${web}`)
-  if (!alive || db?.State.Health?.Status !== 'healthy' || api !== 'UP' || web !== 'UP') process.exitCode = 1
+  console.log(`Database: ${dbStatus}; API: ${api}; web proxy: ${web}`)
+  if (!alive || dbStatus !== 'healthy' || api !== 'UP' || web !== 'UP') process.exitCode = 1
 }
 
 async function main() {
