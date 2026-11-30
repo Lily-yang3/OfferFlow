@@ -18,8 +18,8 @@ const event: CalendarEvent = {
 const csrf = () => Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
 
 beforeEach(() => {
-  queryClient.clear(); setSession(user)
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T08:00:00Z'))
+  queryClient.clear(); setSession(user)
 })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
 

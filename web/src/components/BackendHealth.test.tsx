@@ -131,7 +131,7 @@ describe('backend health feedback', () => {
   })
 
   it('marks hidden-page status stale and rechecks visibility rather than retaining a green light', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 'UP' })))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: 'UP' })))
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
     render(<BackendHealth />)
     await screen.findByText('后端已连接')
