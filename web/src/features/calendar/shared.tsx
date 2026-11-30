@@ -5,7 +5,8 @@ import { timeChoices } from './time'
 
 export async function refreshCalendar(cache: QueryClient, owner: string) {
   if (!isCurrentUser(owner)) return
-  await Promise.all(['calendar', 'calendar-settings', 'calendar-event', 'calendar-round', 'calendar-applications', 'interviews', 'application', 'applications'].map((name) =>
+  await Promise.all(['calendar', 'calendar-settings', 'calendar-event', 'calendar-round', 'calendar-applications', 'interviews', 'application', 'applications',
+    'learning-task', 'learning-tasks', 'calendar-agenda', 'overview'].map((name) =>
     cache.invalidateQueries({ queryKey: [name, owner] })))
 }
 

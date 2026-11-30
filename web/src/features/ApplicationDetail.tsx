@@ -76,6 +76,11 @@ function ApplicationDetail({ id }: { id: string }) {
         <div><span>跟进日期 · 非日程</span><strong>{application.follow_up_date || '未设置'}</strong></div>
         <p className="preserve-lines">{application.notes || '尚未添加投递备注。'}</p>
       </section>
+      <div className="form-actions detail-section">
+        <Link className="button button--small button--plain" to={`/learning/questions/new?application=${id}`}>记录岗位问题</Link>
+        <Link className="button button--small button--plain" to={`/learning/tasks/new?application=${id}`}>新建准备任务</Link>
+        <Link className="back-link" to={`/learning?application=${id}&status=`}>查看相关学习记录</Link>
+      </div>
       {saved && <p className="success-notice" role="status">{saved}</p>}
       {editor?.kind === 'metadata' && <MetadataEditor application={editor.application} owner={user.id} onSaved={onSaved} onCancel={onCancel} />}
       {editor?.kind === 'materials' && <MaterialEditor application={editor.application} material={editor.material} owner={user.id} onSaved={onSaved} onCancel={onCancel} />}
@@ -97,6 +102,7 @@ function ApplicationDetail({ id }: { id: string }) {
                 <p>{round.scheduled_start && round.scheduled_end ? `预约：${formatRange(round.scheduled_start, round.scheduled_end, user.time_zone)}（${user.time_zone}）` : '尚无有效预约。'}</p></div>
               <div className="round-actions"><button className="text-button" disabled={Boolean(editor)} onClick={() => { setSaved(''); setEditor({ kind: 'interview', application, interview: round }) }}
                 aria-label={`编辑${round.round_name}`}>编辑</button>
+                <Link className="button button--small button--plain" to={`/learning/questions/new?application=${id}&interview=${round.id}`}>记录这轮问题</Link>
                 {round.calendar_event_id ? <Link className="button button--small button--plain" to={`/calendar?event=${round.calendar_event_id}`}>查看预约 / 改期</Link>
                   : round.status === 'PLANNED' && <Link className="button button--small button--plain" to={`/calendar?application=${id}&interview=${round.id}`}>安排日程</Link>}
               </div>

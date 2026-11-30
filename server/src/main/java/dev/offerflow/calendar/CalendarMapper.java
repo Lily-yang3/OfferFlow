@@ -8,14 +8,34 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
-import dev.offerflow.applications.ApplicationModels.Idempotency;
 import dev.offerflow.applications.ApplicationModels.InterviewStatus;
+import dev.offerflow.learning.LearningModels.TaskLink;
+import dev.offerflow.common.PageCursor;
 import dev.offerflow.calendar.CalendarModels.*;
 
 @Mapper
 public interface CalendarMapper {
-	String EVENT_COLUMNS = "id, title, kind, status, starts_at, ends_at, time_zone, application_id, interview_id, deadline_at, notes, version, created_at, updated_at";
+	String EVENT_COLUMNS = "id, title, kind, status, starts_at, ends_at, time_zone, application_id, interview_id, deadline_at, notes, version, created_at, updated_at, learning_task_id";
 	String WINDOW_COLUMNS = "id, title, starts_at, ends_at, time_zone, status, version, created_at, updated_at";
+	String AGENDA_WHERE = """
+		 FROM calendar_events WHERE owner_id = #{owner} AND status = 'SCHEDULED'
+		AND starts_at &lt; #{end} AND ends_at &gt; #{start}
+		<if test="interviewsOnly">AND kind IN ('INTERVIEW', 'EXAM')</if>
+		""";
+
+	@Select("<script> SELECT " + EVENT_COLUMNS + AGENDA_WHERE + """
+		<if test="cursor != null">
+			AND (starts_at &gt; #{cursor.createdAt} OR (starts_at = #{cursor.createdAt} AND id &gt; #{cursor.id}))
+		</if>
+		ORDER BY starts_at, id LIMIT #{count}
+		</script>
+		""")
+	List<Event> agenda(@Param("owner") UUID owner, @Param("start") Instant start, @Param("end") Instant end,
+		@Param("interviewsOnly") boolean interviewsOnly, @Param("cursor") PageCursor cursor, @Param("count") int count);
+
+	@Select("<script> SELECT COUNT(*) " + AGENDA_WHERE + "</script>")
+	long agendaCount(@Param("owner") UUID owner, @Param("start") Instant start, @Param("end") Instant end,
+		@Param("interviewsOnly") boolean interviewsOnly);
 
 	@Select("""
 		SELECT COALESCE(c.revision, 0) AS revision, COALESCE(c.time_zone, u.time_zone) AS time_zone,
@@ -90,7 +110,7 @@ public interface CalendarMapper {
 
 	@Select("""
 		<script>
-		SELECT id, title, kind, status, starts_at, ends_at, time_zone, application_id, interview_id, deadline_at, notes, version, created_at, updated_at
+		SELECT id, title, kind, status, starts_at, ends_at, time_zone, application_id, interview_id, deadline_at, notes, version, created_at, updated_at, learning_task_id
 		FROM calendar_events WHERE owner_id = #{owner} AND status = 'SCHEDULED'
 		AND starts_at &lt; #{end} AND ends_at &gt; #{start}
 		<if test="exclude != null">AND id != #{exclude}</if>
@@ -104,31 +124,28 @@ public interface CalendarMapper {
 		""")
 	Event forInterview(@Param("owner") UUID owner, @Param("interview") UUID interview);
 
-	@Select("""
-		SELECT request_hash, result_id FROM idempotency_records
-		WHERE owner_id = #{owner} AND operation = #{operation} AND idempotency_key = #{key} FOR UPDATE
+	@Select("SELECT " + EVENT_COLUMNS + """
+		 FROM calendar_events WHERE owner_id = #{owner} AND scheduled_task_id = #{task} FOR UPDATE
 		""")
-	Idempotency replay(@Param("owner") UUID owner, @Param("operation") String operation, @Param("key") UUID key);
+	Event forTask(@Param("owner") UUID owner, @Param("task") UUID task);
 
-	@Insert("""
-		INSERT INTO idempotency_records (owner_id, operation, idempotency_key, request_hash, result_id, created_at)
-		VALUES (#{owner}, #{operation}, #{key}, #{hash}, #{id}, #{now})
+	@Select("""
+		SELECT application_id, status FROM learning_tasks WHERE owner_id = #{owner} AND id = #{task} FOR UPDATE
 		""")
-	void claim(@Param("owner") UUID owner, @Param("operation") String operation, @Param("key") UUID key,
-		@Param("hash") String hash, @Param("id") UUID id, @Param("now") Instant now);
+	TaskLink taskLink(@Param("owner") UUID owner, @Param("task") UUID task);
 
 	@Insert("""
 		INSERT INTO calendar_events (id, owner_id, title, kind, starts_at, ends_at, time_zone,
-			application_id, interview_id, deadline_at, notes, created_at, updated_at)
+			application_id, interview_id, deadline_at, notes, created_at, updated_at, learning_task_id)
 		VALUES (#{event.id}, #{owner}, #{event.title}, #{event.kind}, #{event.startsAt}, #{event.endsAt}, #{event.timeZone},
-			#{event.applicationId}, #{event.interviewId}, #{event.deadlineAt}, #{event.notes}, #{event.createdAt}, #{event.updatedAt})
+			#{event.applicationId}, #{event.interviewId}, #{event.deadlineAt}, #{event.notes}, #{event.createdAt}, #{event.updatedAt}, #{event.learningTaskId})
 		""")
 	void insertEvent(@Param("owner") UUID owner, @Param("event") Event event);
 
 	@Update("""
 		UPDATE calendar_events SET title = #{event.title}, kind = #{event.kind}, starts_at = #{event.startsAt},
 		ends_at = #{event.endsAt}, time_zone = #{event.timeZone}, application_id = #{event.applicationId},
-		interview_id = #{event.interviewId}, deadline_at = #{event.deadlineAt}, notes = #{event.notes},
+		interview_id = #{event.interviewId}, deadline_at = #{event.deadlineAt}, notes = #{event.notes}, learning_task_id = #{event.learningTaskId},
 		version = version + 1, updated_at = #{event.updatedAt}
 		WHERE owner_id = #{owner} AND id = #{event.id} AND version = #{event.version} AND status = 'SCHEDULED'
 		""")

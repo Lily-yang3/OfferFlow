@@ -22,7 +22,7 @@ public final class CalendarModels {
 		@NotBlank @Size(max = 160) String title, @NotNull Kind kind,
 		@NotNull OffsetDateTime startsAt, @NotNull OffsetDateTime endsAt,
 		@NotBlank @Size(max = 64) String timeZone,
-		UUID applicationId, UUID interviewId, OffsetDateTime deadlineAt, @Size(max = 2000) String notes) {}
+		UUID applicationId, UUID interviewId, OffsetDateTime deadlineAt, @Size(max = 2000) String notes, UUID learningTaskId) {}
 	public record EditEvent(@NotNull @jakarta.validation.Valid EventInput event, @NotNull @Min(0) Long version) {}
 	public record WindowInput(
 		@NotBlank @Size(max = 160) String title, @NotNull OffsetDateTime startsAt, @NotNull OffsetDateTime endsAt,
@@ -31,7 +31,7 @@ public final class CalendarModels {
 
 	public record Event(UUID id, String title, Kind kind, Status status, Instant startsAt, Instant endsAt,
 		String timeZone, UUID applicationId, UUID interviewId, Instant deadlineAt, String notes,
-		long version, Instant createdAt, Instant updatedAt) {}
+		long version, Instant createdAt, Instant updatedAt, UUID learningTaskId) {}
 	public record Window(UUID id, String title, Instant startsAt, Instant endsAt, String timeZone,
 		Status status, long version, Instant createdAt, Instant updatedAt) {}
 	public record CalendarView(Settings settings, List<Event> events, List<Window> availability) {}

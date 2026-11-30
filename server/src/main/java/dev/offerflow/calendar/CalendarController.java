@@ -4,14 +4,20 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import dev.offerflow.auth.UserPrincipal;
 import dev.offerflow.applications.ApplicationModels.Created;
 import dev.offerflow.calendar.CalendarModels.*;
+import dev.offerflow.common.ListQuery.Page;
 
 @RestController
+@Validated
 @RequestMapping("/api/calendar")
 public class CalendarController {
 	private final CalendarService calendar;
@@ -20,6 +26,14 @@ public class CalendarController {
 	@GetMapping
 	CalendarView list(Authentication authentication, @RequestParam Instant from, @RequestParam Instant to) {
 		return calendar.list(owner(authentication), from, to);
+	}
+
+	@GetMapping("/events")
+	Page<Event> agenda(Authentication authentication, @RequestParam Instant from, @RequestParam Instant to,
+			@RequestParam(name = "interviews_only", defaultValue = "false") boolean interviewsOnly,
+			@RequestParam(required = false) @Size(max = 200) String cursor,
+			@RequestParam(defaultValue = "50") @Min(1) @Max(100) int limit) {
+		return calendar.agenda(owner(authentication), from, to, interviewsOnly, cursor, limit);
 	}
 
 	@GetMapping("/settings")

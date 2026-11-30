@@ -13,7 +13,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.applications.ApplicationMapper;
-import dev.offerflow.applications.ApplicationModels.Idempotency;
+import dev.offerflow.common.IdempotencyMapper;
+import dev.offerflow.common.IdempotencyMapper.Replay;
+import dev.offerflow.learning.LearningModels.TaskLink;
+import dev.offerflow.learning.LearningModels.TaskStatus;
 import dev.offerflow.common.AppException;
 import dev.offerflow.common.RequestHash;
 import dev.offerflow.calendar.CalendarModels.*;
@@ -25,6 +28,7 @@ import static org.mockito.Mockito.*;
 class CalendarServiceTest {
 	@Mock CalendarMapper mapper;
 	@Mock ApplicationMapper applications;
+	@Mock IdempotencyMapper idempotency;
 	CalendarService service;
 	final UUID owner = UUID.randomUUID();
 	final UUID id = UUID.randomUUID();
@@ -34,7 +38,7 @@ class CalendarServiceTest {
 
 	@BeforeEach
 	void setup() {
-		service = new CalendarService(mapper, applications, Clock.fixed(now, ZoneOffset.UTC), json);
+		service = new CalendarService(mapper, applications, Clock.fixed(now, ZoneOffset.UTC), json, idempotency);
 		when(mapper.lock(owner)).thenReturn(new Settings(7, "UTC", true));
 	}
 
@@ -46,10 +50,10 @@ class CalendarServiceTest {
 				assertThat(error.code()).isEqualTo("CALENDAR_CONFLICT");
 				assertThat(error.details()).containsEntry("conflict_id", id.toString()).containsEntry("conflict_title", "Existing event");
 			});
-		var order = inOrder(mapper);
+		var order = inOrder(mapper, idempotency);
 		order.verify(mapper).ensureState(owner);
 		order.verify(mapper).lock(owner);
-		order.verify(mapper).replay(owner, "CREATE_CALENDAR_EVENT", key);
+		order.verify(idempotency).replay(owner, "CREATE_CALENDAR_EVENT", key);
 		order.verify(mapper).conflict(eq(owner), any(), any(), isNull());
 		verify(mapper, never()).insertEvent(any(), any());
 		verify(mapper, never()).advance(any());
@@ -71,14 +75,14 @@ class CalendarServiceTest {
 	void preparationWithNoWindowsFailsInsteadOfAssumingAllFreeTimeIsAvailable() {
 		assertThatThrownBy(() -> service.createEvent(owner, key, input(Kind.PREPARATION)))
 			.isInstanceOfSatisfying(AppException.class, error -> assertThat(error.code()).isEqualTo("OUTSIDE_AVAILABILITY"));
-		verify(mapper, never()).claim(any(), any(), any(), any(), any(), any());
+		verify(idempotency, never()).claim(any(), any(), any(), any(), any(), any());
 		verify(mapper, never()).insertEvent(any(), any());
 	}
 
 	@Test
 	void replayIsResolvedBeforeRecheckingAChangedCalendarAndCannotChangeItsContent() {
 		var input = input(Kind.INTERVIEW);
-		when(mapper.replay(owner, "CREATE_CALENDAR_EVENT", key)).thenReturn(new Idempotency(RequestHash.of(json, input), id));
+		when(idempotency.replay(owner, "CREATE_CALENDAR_EVENT", key)).thenReturn(new Replay(RequestHash.of(json, input), id));
 		assertThat(service.createEvent(owner, key, input).id()).isEqualTo(id);
 		assertThatThrownBy(() -> service.createEvent(owner, key, input(Kind.COURSE)))
 			.isInstanceOfSatisfying(AppException.class, error -> assertThat(error.code()).isEqualTo("IDEMPOTENCY_CONFLICT"));
@@ -101,7 +105,7 @@ class CalendarServiceTest {
 	void removingAnInUseWindowReportsTheAffectedPreparationBeforeAdvancingRevision() {
 		var window = new Window(id, "Available", now, now.plusSeconds(86400), "UTC", Status.SCHEDULED, 0, now, now);
 		var preparation = new Event(UUID.randomUUID(), "Prep", Kind.PREPARATION, Status.SCHEDULED, now.plusSeconds(3600), now.plusSeconds(7200),
-			"UTC", null, null, null, null, 0, now, now);
+			"UTC", null, null, null, null, 0, now, now, null);
 		when(mapper.windowForUpdate(owner, id)).thenReturn(window);
 		when(mapper.cancelWindow(owner, id, 0, now)).thenReturn(1);
 		when(mapper.preparationsForUpdate(owner, window.startsAt(), window.endsAt())).thenReturn(List.of(preparation));
@@ -110,12 +114,29 @@ class CalendarServiceTest {
 		verify(mapper, never()).advance(owner);
 	}
 
+	@Test
+	void taskLinkMustBeOwnedActiveAndUseTheSameApplicationBeforeCheckingTime() {
+		var taskId = UUID.randomUUID();
+		var base = input(Kind.PREPARATION);
+		var linked = new EventInput(base.title(), base.kind(), base.startsAt(), base.endsAt(), base.timeZone(), null, null, null, null, taskId);
+		assertThatThrownBy(() -> service.createEvent(owner, key, linked))
+			.isInstanceOfSatisfying(AppException.class, error -> assertThat(error.code()).isEqualTo("NOT_FOUND"));
+		when(mapper.taskLink(owner, taskId)).thenReturn(new TaskLink(UUID.randomUUID(), TaskStatus.PENDING));
+		assertThatThrownBy(() -> service.createEvent(owner, key, linked))
+			.isInstanceOfSatisfying(AppException.class, error -> assertThat(error.code()).isEqualTo("INVALID_TASK_LINK"));
+		when(mapper.taskLink(owner, taskId)).thenReturn(new TaskLink(null, TaskStatus.COMPLETED));
+		assertThatThrownBy(() -> service.createEvent(owner, key, linked))
+			.isInstanceOfSatisfying(AppException.class, error -> assertThat(error.code()).isEqualTo("TASK_NOT_ACTIVE"));
+		verify(mapper, never()).conflict(any(), any(), any(), any());
+		verify(mapper, never()).insertEvent(any(), any());
+	}
+
 	private EventInput input(Kind kind) {
 		return new EventInput("Synthetic appointment", kind, OffsetDateTime.parse("2026-12-01T09:00:00Z"),
-			OffsetDateTime.parse("2026-12-01T10:00:00Z"), "UTC", null, null, null, null);
+			OffsetDateTime.parse("2026-12-01T10:00:00Z"), "UTC", null, null, null, null, null);
 	}
 	private Event event(long version) {
 		return new Event(id, "Existing event", Kind.INTERVIEW, Status.SCHEDULED, now.plusSeconds(32400), now.plusSeconds(36000),
-			"UTC", null, null, null, null, version, now, now);
+			"UTC", null, null, null, null, version, now, now, null);
 	}
 }

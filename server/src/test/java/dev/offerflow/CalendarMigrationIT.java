@@ -48,7 +48,7 @@ class CalendarMigrationIT {
 		}
 		var before = snapshot(db);
 		var checksum = db.queryForObject("SELECT checksum FROM flyway_schema_history WHERE version = '1'", Integer.class);
-		var upgraded = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").cleanDisabled(true).load();
+		var upgraded = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("3").cleanDisabled(true).load();
 		assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(2);
 		assertThat(snapshot(db)).isEqualTo(before);
 		assertThat(db.queryForObject("SELECT checksum FROM flyway_schema_history WHERE version = '1'", Integer.class)).isEqualTo(checksum);
@@ -60,6 +60,34 @@ class CalendarMigrationIT {
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM calendar_events", Long.class)).isZero();
 		assertThat(upgraded.migrate().migrationsExecuted).isZero();
 		Files.writeString(Path.of("target/upgrade-schema.txt"), schema + "\n");
+	}
+
+	@Test
+	void learningUpgradePreservesExistingCalendarVersionsBookingsAndAppliedChecksums() throws Exception {
+		assertThat(sourceUrl).startsWith("jdbc:mysql://127.0.0.1:").contains("/offerflow_test?").doesNotContain(":33067/");
+		var schema = "offerflow_upgrade_learning_" + UUID.randomUUID().toString().replace("-", "");
+		var root = new JdbcTemplate(new DriverManagerDataSource(sourceUrl, username, password));
+		root.execute("CREATE DATABASE `" + schema + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+		var url = sourceUrl.replace("/offerflow_test?", "/" + schema + "?");
+		Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("3").cleanDisabled(true).load().migrate();
+		var db = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+		var owner = UUID.randomUUID().toString();
+		var event = UUID.randomUUID().toString();
+		db.update("INSERT INTO users (id,username,password_hash,display_name,time_zone,created_at) VALUES (?,'legacy-learning','unused-synthetic-hash','Synthetic user','UTC','2026-01-01')", owner);
+		db.update("INSERT INTO calendar_state (owner_id,revision,time_zone,time_zone_confirmed) VALUES (?,7,'Asia/Shanghai',TRUE)", owner);
+		db.update("INSERT INTO calendar_events (id,owner_id,title,kind,starts_at,ends_at,time_zone,version,created_at,updated_at) VALUES (?,?,'Original appointment','COURSE','2026-12-01 08:00:00.123456','2026-12-01 09:00:00.123456','UTC',3,'2026-01-01','2026-01-01')", event, owner);
+		var checksums = db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IN ('1','2','3') ORDER BY version");
+		var original = db.queryForList("SELECT id,owner_id,title,kind,starts_at,ends_at,time_zone,version FROM calendar_events");
+		var settings = db.queryForList("SELECT * FROM calendar_state");
+		var flyway = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").cleanDisabled(true).load();
+		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+		assertThat(db.queryForList("SELECT id,owner_id,title,kind,starts_at,ends_at,time_zone,version FROM calendar_events")).isEqualTo(original);
+		assertThat(db.queryForList("SELECT * FROM calendar_state")).isEqualTo(settings);
+		assertThat(db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IN ('1','2','3') ORDER BY version")).isEqualTo(checksums);
+		assertThat(db.queryForObject("SELECT learning_task_id FROM calendar_events WHERE id=?", String.class, event)).isNull();
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM learning_task_completions", Long.class)).isZero();
+		assertThat(flyway.migrate().migrationsExecuted).isZero();
+		Files.writeString(Path.of("target/learning-upgrade-schema.txt"), schema + "\n");
 	}
 
 	private Map<String, List<Map<String, Object>>> snapshot(JdbcTemplate db) {

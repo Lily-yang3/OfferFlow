@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
-import { Link, useOutletContext } from 'react-router'
+import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { api, stages, stageSchema } from '../api/client'
 import type { Application, ApplicationPage, Stage, User } from '../api/client'
 import { isCurrentUser } from '../session'
@@ -10,14 +10,19 @@ import { ErrorNotice, Loading } from '../components/Feedback'
 export function ApplicationBoard() {
   const user = useOutletContext<User>()
   const cache = useQueryClient()
+  const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<{ q: string; stage: Stage | '' }>({ q: '', stage: '' })
+  const [query, setQuery] = useState('')
+  const requestedStage = params.get('stage') ?? ''
+  const parsedStage = stageSchema.safeParse(requestedStage)
+  const validFilter = !requestedStage || parsedStage.success
+  const filter: { q: string; stage: Stage | '' } = { q: query, stage: parsedStage.success ? parsedStage.data : '' }
   const [moveError, setMoveError] = useState<Error | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const key = ['applications', user.id, filter.q, filter.stage] as const
   const applications = useInfiniteQuery({
     queryKey: key,
-    enabled: () => isCurrentUser(user.id),
+    enabled: () => isCurrentUser(user.id) && validFilter,
     initialPageParam: '',
     queryFn: ({ pageParam, signal }) => api.applications(user.id, filter.q, filter.stage, pageParam, signal),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
@@ -60,6 +65,7 @@ export function ApplicationBoard() {
         cache.invalidateQueries({ queryKey: ['applications', user.id] }),
         cache.invalidateQueries({ queryKey: ['application', user.id, application.id], exact: true }),
         cache.invalidateQueries({ queryKey: ['history', user.id, application.id], exact: true }),
+        cache.invalidateQueries({ queryKey: ['overview', user.id] }),
       ])
     },
   })
@@ -85,7 +91,7 @@ export function ApplicationBoard() {
       </div>
       <form className="board-toolbar" onSubmit={(event) => {
         event.preventDefault()
-        setFilter((current) => ({ ...current, q: search.trim() }))
+        setQuery(search.trim())
       }}>
         <label className="search-field"><span className="sr-only">搜索公司或岗位</span>
           <input value={search} onChange={(event) => setSearch(event.currentTarget.value)} maxLength={100} placeholder="搜索公司或岗位…" />
@@ -94,10 +100,10 @@ export function ApplicationBoard() {
         <label><span className="sr-only">筛选投递阶段</span>
           <select value={filter.stage} onChange={(event) => {
             const value = event.currentTarget.value
-            if (value === '') setFilter((current) => ({ ...current, stage: '' }))
+            if (value === '') setParams({})
             else {
               const stage = stageSchema.safeParse(value)
-              if (stage.success) setFilter((current) => ({ ...current, stage: stage.data }))
+              if (stage.success) setParams({ stage: stage.data })
               else setMoveError(new Error('请选择有效的投递阶段。'))
             }
           }}>
@@ -108,10 +114,11 @@ export function ApplicationBoard() {
         <button className="text-button" type="button" disabled={applications.isFetching} onClick={() => { void applications.refetch() }}>刷新</button>
       </form>
       <p className="board-hint">拖动卡片左上角的手柄切换阶段，也可使用卡片内的选择器。窄屏可横向滚动看板。</p>
+      {!validFilter && <ErrorNotice error={new Error('投递阶段筛选无效，请选择有效阶段或清除筛选。')} />}
       <ErrorNotice error={applications.error} onRetry={() => { void applications.refetch() }} />
       <ErrorNotice error={moveError} />
       <p className="sr-only" role="status">{announcement}</p>
-      {applications.isPending ? <Loading /> : applications.isError && !applications.data ? null : (
+      {!validFilter ? null : applications.isPending ? <Loading /> : applications.isError && !applications.data ? null : (
         <div className="board" aria-label="投递阶段看板">
           {stages.map((stage) => {
             const cards = items.filter((item) => item.stage === stage.value)
@@ -156,7 +163,7 @@ export function ApplicationBoard() {
       )}
       {applications.hasNextPage && <button className="button button--plain load-more" disabled={applications.isFetchingNextPage}
         onClick={() => { void applications.fetchNextPage() }}>加载更多投递</button>}
-      <aside className="scope-note"><strong>本阶段的边界</strong><p>当前支持投递、不可变资料版本与多轮面试记录。日历提醒、录音处理和 Agent 仍在后续计划中；这里不会调用任何模型。</p></aside>
+      <aside className="scope-note"><strong>下一步也有记录</strong><p>可在“我的总览”核对完整数据，在“问题与学习”复盘和安排准备时间。自动提醒、录音处理和 Agent 仍在后续计划中；这里不会调用任何模型。</p></aside>
     </main>
   )
 }

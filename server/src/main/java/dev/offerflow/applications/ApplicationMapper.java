@@ -1,6 +1,7 @@
 package dev.offerflow.applications;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Insert;
@@ -23,6 +24,7 @@ public interface ApplicationMapper {
 		SELECT id, company_name, job_title, source, notes, stage, version, material_revision, created_at, updated_at, follow_up_date
 		FROM applications WHERE owner_id = #{owner}
 		<if test="stage != null">AND stage = #{stage}</if>
+		<if test="followUpBy != null">AND follow_up_date &lt;= #{followUpBy}</if>
 		<if test="search != null">AND (company_name LIKE #{search} ESCAPE '!' OR job_title LIKE #{search} ESCAPE '!')</if>
 		<if test="cursor != null">
 			AND (created_at &lt; #{cursor.createdAt} OR (created_at = #{cursor.createdAt} AND id &lt; #{cursor.id}))
@@ -31,7 +33,7 @@ public interface ApplicationMapper {
 		</script>
 		""")
 	List<ApplicationView> list(@Param("owner") UUID owner, @Param("stage") Stage stage,
-		@Param("search") String search, @Param("cursor") PageCursor cursor, @Param("count") int count);
+		@Param("search") String search, @Param("followUpBy") LocalDate followUpBy, @Param("cursor") PageCursor cursor, @Param("count") int count);
 
 	@Insert("""
 		INSERT INTO applications (id, owner_id, company_name, job_title, source, notes, stage, created_at, updated_at, follow_up_date)
@@ -105,19 +107,6 @@ public interface ApplicationMapper {
 		""")
 	List<MaterialView> materials(@Param("owner") UUID owner, @Param("id") UUID id,
 		@Param("before") Integer before, @Param("count") int count);
-
-	@Insert("""
-		INSERT INTO idempotency_records (owner_id, operation, idempotency_key, request_hash, result_id, created_at)
-		VALUES (#{owner}, 'CREATE_APPLICATION', #{key}, #{hash}, #{result}, #{now})
-		""")
-	void claim(@Param("owner") UUID owner, @Param("key") UUID key, @Param("hash") String hash,
-		@Param("result") UUID result, @Param("now") Instant now);
-
-	@Select("""
-		SELECT request_hash, result_id FROM idempotency_records
-		WHERE owner_id = #{owner} AND operation = 'CREATE_APPLICATION' AND idempotency_key = #{key} FOR UPDATE
-		""")
-	Idempotency replay(@Param("owner") UUID owner, @Param("key") UUID key);
 
 	@Select("""
 		<script>

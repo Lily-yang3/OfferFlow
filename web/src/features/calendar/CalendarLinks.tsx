@@ -5,8 +5,9 @@ import { api } from '../../api/client'
 import { ErrorNotice } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
 
-export function CalendarLinks({ owner, applicationId, interviewId, onApplication, onInterview, allowInterview }: {
+export function CalendarLinks({ owner, applicationId, interviewId, onApplication, onInterview, allowInterview, includeEndedRounds = false }: {
   owner: string; applicationId: string; interviewId: string; allowInterview: boolean
+  includeEndedRounds?: boolean
   onApplication: (value: string) => void; onInterview: (value: string) => void
 }) {
   const [search, setSearch] = useState('')
@@ -44,7 +45,7 @@ export function CalendarLinks({ owner, applicationId, interviewId, onApplication
       {allowInterview && <label>关联面试轮次（选填）<select value={interviewId} onChange={(event) => onInterview(event.target.value)} disabled={!applicationId}>
         <option value="">不关联轮次</option>
         {interviewId && !rounds.some((item) => item.id === interviewId) && <option value={interviewId}>{selectedRound.isError ? '所选轮次读取失败，请重试或重新选择' : '正在读取所选轮次'}</option>}
-        {rounds.map((round) => <option key={round.id} value={round.id} disabled={round.status !== 'PLANNED'}>
+        {rounds.map((round) => <option key={round.id} value={round.id} disabled={!includeEndedRounds && round.status !== 'PLANNED'}>
           {round.round_name}{round.status !== 'PLANNED' ? '（已结束）' : round.calendar_event_id ? '（已有预约）' : ''}
         </option>)}
       </select></label>}

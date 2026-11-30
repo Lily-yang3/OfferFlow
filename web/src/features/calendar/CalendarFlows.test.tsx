@@ -14,6 +14,7 @@ const event: CalendarEvent = {
   starts_at: '2026-11-30T23:00:00Z', ends_at: '2026-12-01T00:00:00Z', time_zone: 'UTC',
   application_id: null, interview_id: null, deadline_at: null, notes: null, version: 0,
   created_at: '2026-11-30T00:00:00Z', updated_at: '2026-11-30T00:00:00Z',
+  learning_task_id: null,
 }
 const csrf = () => Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
 

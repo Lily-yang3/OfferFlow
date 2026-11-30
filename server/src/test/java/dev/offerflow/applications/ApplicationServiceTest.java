@@ -14,6 +14,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.common.AppException;
+import dev.offerflow.common.IdempotencyMapper;
+import dev.offerflow.common.IdempotencyMapper.Replay;
 import dev.offerflow.calendar.CalendarService;
 import dev.offerflow.applications.ApplicationModels.*;
 import static org.assertj.core.api.Assertions.*;
@@ -24,6 +26,7 @@ import static org.mockito.Mockito.*;
 class ApplicationServiceTest {
 	@Mock ApplicationMapper mapper;
 	@Mock CalendarService calendar;
+	@Mock IdempotencyMapper idempotency;
 	ApplicationService service;
 	final UUID owner = UUID.randomUUID();
 	final UUID id = UUID.randomUUID();
@@ -31,7 +34,7 @@ class ApplicationServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new ApplicationService(mapper, Clock.fixed(now, ZoneOffset.UTC), new JsonMapper(), calendar);
+		service = new ApplicationService(mapper, Clock.fixed(now, ZoneOffset.UTC), new JsonMapper(), calendar, idempotency);
 	}
 
 	@Test
@@ -81,11 +84,11 @@ class ApplicationServiceTest {
 		var storedResult = new AtomicReference<UUID>();
 		doAnswer(call -> {
 			if (storedHash.get() != null) throw new DuplicateKeyException("already claimed");
-			storedHash.set(call.getArgument(2, String.class));
-			storedResult.set(call.getArgument(3, UUID.class));
+			storedHash.set(call.getArgument(3, String.class));
+			storedResult.set(call.getArgument(4, UUID.class));
 			return null;
-		}).when(mapper).claim(eq(owner), eq(key), anyString(), any(UUID.class), eq(now));
-		when(mapper.replay(owner, key)).thenAnswer(call -> new Idempotency(storedHash.get(), storedResult.get()));
+		}).when(idempotency).claim(eq(owner), eq("CREATE_APPLICATION"), eq(key), anyString(), any(UUID.class), eq(now));
+		when(idempotency.replay(owner, "CREATE_APPLICATION", key)).thenAnswer(call -> new Replay(storedHash.get(), storedResult.get()));
 		var input = new CreateApplication("Synthetic company", "Backend intern", null, null, Stage.SAVED, "", "", null);
 		var created = service.create(owner, key, input);
 		assertThat(service.create(owner, key, input)).isEqualTo(created);

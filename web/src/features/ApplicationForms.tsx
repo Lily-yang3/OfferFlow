@@ -94,7 +94,10 @@ export function CreateApplicationPage() {
     mutationKey: ['create-application', user.id],
     mutationFn: ({ input, key }: { input: CreateApplication; key: string }) => api.createApplication(user.id, input, key),
     onSuccess: async () => {
-      if (isCurrentUser(user.id)) await cache.invalidateQueries({ queryKey: ['applications', user.id] })
+      if (isCurrentUser(user.id)) await Promise.all([
+        cache.invalidateQueries({ queryKey: ['applications', user.id] }),
+        cache.invalidateQueries({ queryKey: ['overview', user.id] }),
+      ])
     },
   })
 
@@ -141,10 +144,12 @@ async function refreshRecord(cache: QueryClient, owner: string, id: string, rela
     cache.invalidateQueries({ queryKey: ['application', owner, id] }),
     cache.invalidateQueries({ queryKey: ['applications', owner] }),
     cache.invalidateQueries({ queryKey: [related, owner, id] }),
+    cache.invalidateQueries({ queryKey: ['overview', owner] }),
     ...(related === 'interviews' ? [
       cache.invalidateQueries({ queryKey: ['calendar', owner] }),
       cache.invalidateQueries({ queryKey: ['calendar-settings', owner] }),
       cache.invalidateQueries({ queryKey: ['calendar-event', owner] }),
+      cache.invalidateQueries({ queryKey: ['calendar-agenda', owner] }),
     ] : []),
   ])
 }

@@ -8,6 +8,10 @@ import { ApplicationBoard } from './features/ApplicationBoard'
 import { CreateApplicationPage } from './features/ApplicationForms'
 import { ApplicationDetailPage } from './features/ApplicationDetail'
 import { CalendarPage } from './features/calendar/CalendarPage'
+import { LearningPage } from './features/learning/LearningPage'
+import { CreateQuestionPage, QuestionDetailPage } from './features/learning/QuestionPages'
+import { CreateTaskPage, TaskDetailPage } from './features/learning/TaskPages'
+import { OverviewPage } from './features/OverviewPage'
 
 function Brand() {
   return <Link className="brand" to="/applications" aria-label="OfferFlow 投递看板"><span className="brand-mark" aria-hidden="true">OF</span><span>OfferFlow</span></Link>
@@ -35,7 +39,8 @@ function AuthenticatedLayout() {
         </div>
       </header>
       <nav className="workspace-nav" aria-label="工作台导航">
-        <NavLink to="/applications">投递看板</NavLink><NavLink to="/calendar">日历与可用时间</NavLink>
+        <NavLink to="/overview">我的总览</NavLink><NavLink to="/applications">投递看板</NavLink>
+        <NavLink to="/calendar">日历与可用时间</NavLink><NavLink to="/learning">问题与学习</NavLink>
       </nav>
       <ErrorNotice error={logout.error} />
       <Outlet key={session.data.id} context={session.data} />
@@ -53,6 +58,12 @@ export function AppRoutes() {
           <Route path="/applications/new" element={<CreateApplicationPage />} />
           <Route path="/applications/:id" element={<ApplicationDetailPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/overview" element={<OverviewPage />} />
+          <Route path="/learning" element={<LearningPage />} />
+          <Route path="/learning/questions/new" element={<CreateQuestionPage />} />
+          <Route path="/learning/questions/:id" element={<QuestionDetailPage />} />
+          <Route path="/learning/tasks/new" element={<CreateTaskPage />} />
+          <Route path="/learning/tasks/:id" element={<TaskDetailPage />} />
           <Route path="/" element={<Navigate to="/applications" replace />} />
         </Route>
         <Route path="*" element={<main className="page"><h1>页面不存在</h1><Link className="back-link" to="/applications">返回投递看板</Link></main>} />

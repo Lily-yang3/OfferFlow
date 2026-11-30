@@ -148,10 +148,17 @@ export function owned<T>(owner: string, path: string, schema: z.ZodType<T>, init
   return request(path, schema, { ...init, headers })
 }
 
-function query(values: Record<string, string | undefined>) {
+export function query(values: Record<string, string | undefined>) {
   const result = new URLSearchParams()
   for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== '') result.set(key, value)
   return result.size ? `?${result}` : ''
+}
+
+export function createOwned(owner: string, path: string, input: unknown, key: string) {
+  const init = json('POST', input)
+  const headers = new Headers(init.headers)
+  headers.set('Idempotency-Key', key)
+  return owned(owner, path, createdSchema, { ...init, headers })
 }
 
 export const api = {
@@ -168,14 +175,11 @@ export const api = {
     })
   },
   logout: (owner: string) => owned(owner, '/auth/logout', z.undefined(), { method: 'POST' }),
-  applications(owner: string, q: string, stage: Stage | '', cursor: string, signal?: AbortSignal) {
-    return owned(owner, `/applications${query({ q, stage, cursor })}`, applicationPageSchema, { signal })
+  applications(owner: string, q: string, stage: Stage | '', cursor: string, signal?: AbortSignal, followUpBy?: string) {
+    return owned(owner, `/applications${query({ q, stage, cursor, follow_up_by: followUpBy })}`, applicationPageSchema, { signal })
   },
   createApplication(owner: string, input: CreateApplication, key: string) {
-    const init = json('POST', input)
-    const headers = new Headers(init.headers)
-    headers.set('Idempotency-Key', key)
-    return owned(owner, '/applications', createdSchema, { ...init, headers })
+    return createOwned(owner, '/applications', input, key)
   },
   application: (owner: string, id: string, signal?: AbortSignal) => owned(owner, `/applications/${id}`, applicationSchema, { signal }),
   changeStage: (owner: string, id: string, input: Schemas['ChangeStage']) =>

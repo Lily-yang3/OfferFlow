@@ -1,6 +1,7 @@
 package dev.offerflow.applications;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -11,6 +12,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import dev.offerflow.auth.UserPrincipal;
+import dev.offerflow.common.ListQuery.Page;
 import dev.offerflow.applications.ApplicationModels.*;
 
 @RestController
@@ -23,9 +25,10 @@ public class ApplicationController {
 	@GetMapping
 	Page<ApplicationView> list(Authentication authentication, @RequestParam(required = false) Stage stage,
 			@RequestParam(required = false) @Size(max = 100) String q,
+			@RequestParam(name = "follow_up_by", required = false) LocalDate followUpBy,
 			@RequestParam(required = false) @Size(max = 200) String cursor,
 			@RequestParam(defaultValue = "50") @Min(1) @Max(100) int limit) {
-		return applications.list(UserPrincipal.require(authentication).id(), stage, q, cursor, limit);
+		return applications.list(UserPrincipal.require(authentication).id(), stage, q, followUpBy, cursor, limit);
 	}
 
 	@PostMapping

@@ -10,11 +10,12 @@ import { ApiError } from '../../api/client'
 import { ErrorNotice, FieldError } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
 import { CalendarLinks } from './CalendarLinks'
+import { TaskPicker } from '../learning/TaskPicker'
 import { OffsetChoice, refreshCalendar, TimeZoneField } from './shared'
 import { CalendarInputError, chooseTime, formatRange, instantMilliseconds, localDateTime, offsetFor, validZone } from './time'
 
 export type CalendarEditorState =
-  | { kind: 'event'; record?: CalendarEvent; applicationId?: string; interviewId?: string }
+  | { kind: 'event'; record?: CalendarEvent; applicationId?: string; interviewId?: string; learningTaskId?: string; taskTitle?: string }
   | { kind: 'window'; record?: Availability }
 
 const schema = z.object({
@@ -22,7 +23,7 @@ const schema = z.object({
   kind: kindSchema, starts_local: z.string().min(1, '请选择开始时间。'), ends_local: z.string().min(1, '请选择结束时间。'),
   time_zone: z.string().refine(validZone, '请输入有效的 IANA 时区。'),
   start_offset: z.string(), end_offset: z.string(), deadline_offset: z.string(),
-  application_id: z.string(), interview_id: z.string(), deadline_local: z.string(),
+  application_id: z.string(), interview_id: z.string(), learning_task_id: z.string(), deadline_local: z.string(),
   notes: z.string().max(2000, '备注最多 2,000 个字符。'),
 })
 type Values = z.infer<typeof schema>
@@ -32,7 +33,8 @@ function initial(editor: CalendarEditorState, date: string, zone: string): Value
   const event = editor.kind === 'event' ? editor.record : undefined
   const timeZone = record?.time_zone ?? zone
   return {
-    title: record?.title ?? '', kind: event?.kind ?? 'INTERVIEW', time_zone: timeZone,
+    title: record?.title ?? (editor.kind === 'event' ? editor.taskTitle ?? '' : ''),
+    kind: event?.kind ?? (editor.kind === 'event' && editor.learningTaskId ? 'PREPARATION' : 'INTERVIEW'), time_zone: timeZone,
     starts_local: record ? localDateTime(record.starts_at, timeZone) : `${date}T09:00`,
     ends_local: record ? localDateTime(record.ends_at, timeZone) : `${date}T10:00`,
     start_offset: record ? offsetFor(record.starts_at, timeZone) : '',
@@ -40,6 +42,7 @@ function initial(editor: CalendarEditorState, date: string, zone: string): Value
     deadline_offset: event?.deadline_at ? offsetFor(event.deadline_at, timeZone) : '',
     application_id: event?.application_id ?? (editor.kind === 'event' ? editor.applicationId ?? '' : ''),
     interview_id: event?.interview_id ?? (editor.kind === 'event' ? editor.interviewId ?? '' : ''),
+    learning_task_id: event?.learning_task_id ?? (editor.kind === 'event' ? editor.learningTaskId ?? '' : ''),
     deadline_local: event?.deadline_at ? localDateTime(event.deadline_at, timeZone) : '',
     notes: event?.notes ?? '',
   }
@@ -109,6 +112,7 @@ export function CalendarEditor({ editor, owner, date, zone, onSaved, onClose }: 
       const input: EventInput = {
         title: values.title, kind: values.kind, starts_at: start, ends_at: end, time_zone: values.time_zone,
         application_id: values.application_id || null, interview_id: values.interview_id || null,
+        learning_task_id: values.learning_task_id || null,
         notes: values.notes || null, deadline_at: isEvent && values.kind === 'PREPARATION' && values.deadline_local
           ? chooseTime(values.deadline_local, values.time_zone, values.deadline_offset, '截止时间',
             priorDeadline && record ? { instant: priorDeadline, zone: record.time_zone } : undefined) : null,
@@ -139,7 +143,9 @@ export function CalendarEditor({ editor, owner, date, zone, onSaved, onClose }: 
         <div className="form-grid">
           <label>{isEvent ? '日程名称' : '窗口名称'}<input {...form.register('title')} maxLength={160} placeholder={isEvent ? '例如：星桥科技 · 技术一面' : '例如：周三晚上的准备时间'} />
             <FieldError message={form.formState.errors.title?.message} /></label>
-          {isEvent && <label>日程类型<select {...form.register('kind', { onChange: () => form.setValue('interview_id', '') })}>
+          {isEvent && <label>日程类型<select {...form.register('kind', { onChange: () => {
+            form.setValue('interview_id', ''); form.setValue('learning_task_id', '')
+          } })}>
             {eventKinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}
           </select></label>}
         </div>
@@ -158,11 +164,15 @@ export function CalendarEditor({ editor, owner, date, zone, onSaved, onClose }: 
           <OffsetChoice local={values.ends_local} zone={values.time_zone} label="结束时间" value={values.end_offset} onChange={(value) => form.setValue('end_offset', value)} />
         </div>
         {isEvent && values.kind === 'PREPARATION' && <>
-          <p className="copy-hint">准备安排必须在明确录入的可用窗口内，并避开正式日程；这不会创建学习任务或 AI 计划。</p>
+          <p className="copy-hint">准备安排必须在明确录入的可用窗口内，并避开正式日程。可关联已有学习任务，不会自动创建任务或 AI 计划。</p>
+          <TaskPicker owner={owner} value={values.learning_task_id} onChange={(task) => {
+            form.setValue('learning_task_id', task?.id ?? '')
+            if (task) { form.setValue('application_id', task.application_id ?? ''); form.setValue('interview_id', '') }
+          }} />
           <label>准备截止时间（选填）<input type="datetime-local" {...form.register('deadline_local', { onChange: () => form.setValue('deadline_offset', '') })} /></label>
           <OffsetChoice local={values.deadline_local} zone={values.time_zone} label="截止时间" value={values.deadline_offset} onChange={(value) => form.setValue('deadline_offset', value)} />
         </>}
-        {isEvent && <CalendarLinks owner={owner} applicationId={values.application_id} interviewId={values.interview_id}
+        {isEvent && !values.learning_task_id && <CalendarLinks owner={owner} applicationId={values.application_id} interviewId={values.interview_id}
           allowInterview={values.kind === 'INTERVIEW' || values.kind === 'EXAM'}
           onApplication={(value) => { form.setValue('application_id', value); form.setValue('interview_id', '') }}
           onInterview={(value) => form.setValue('interview_id', value)} />}

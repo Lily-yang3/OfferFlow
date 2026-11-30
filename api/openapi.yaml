@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: OfferFlow local business API
-  version: 0.3.0
-  description: Cookie sessions, owned applications, immutable materials and transactional calendar. AI, reminders and learning tasks are not implemented.
+  version: 0.4.0
+  description: Cookie sessions, owned applications, immutable materials and question answers, manual learning tasks, transactional calendar and persisted-data overview. No AI, uploads or reminders. Private local JMX metrics are not HTTP API endpoints.
 servers:
   - url: /api
 security:
@@ -83,6 +83,7 @@ paths:
       parameters:
         - {name: q, in: query, schema: {type: string, maxLength: 100}}
         - {name: stage, in: query, schema: {$ref: '#/components/schemas/Stage'}}
+        - {name: follow_up_by, in: query, schema: {type: string, format: date}, description: Inclusive date cutoff, all stages; null dates excluded. A follow-up marker does not indicate whether contact occurred.}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
       responses:
@@ -319,6 +320,21 @@ paths:
   /calendar/events:
     parameters:
       - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: calendarAgenda
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date-time}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date-time}}
+        - {name: interviews_only, in: query, schema: {type: boolean, default: false}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Active events overlapping [from,to), at most 62 days, ordered by starts_at and id ascending. Optional interview/exam filter. Cursor pagination never silently truncates; an edited schedule may move across pages, so refresh after edits.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CalendarEventPage'}
+        default: {$ref: '#/components/responses/Error'}
     post:
       operationId: createCalendarEvent
       parameters:
@@ -454,6 +470,213 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Availability'}
         default: {$ref: '#/components/responses/Error'}
+  /learning/questions:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: learningQuestions
+      parameters:
+        - {name: application, in: query, schema: {type: string, format: uuid}}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Owned question/source summaries, newest created_at and id first; search is literal substring
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuestionPage'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createLearningQuestion
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuestionInput'}
+      responses:
+        '201':
+          description: Immutable original question, answer and source. Completed/cancelled rounds may be referenced; owner and parent application must match. Idempotent replay returns original id.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Created'}
+        default: {$ref: '#/components/responses/Error'}
+  /learning/questions/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {$ref: '#/components/parameters/ApplicationId'}
+    get:
+      operationId: learningQuestion
+      responses:
+        '200':
+          description: Original answer is never replaced by revisions or labelled as an AI recommendation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Question'}
+        default: {$ref: '#/components/responses/Error'}
+  /learning/questions/{id}/answers:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {$ref: '#/components/parameters/ApplicationId'}
+    get:
+      operationId: learningAnswers
+      parameters:
+        - {$ref: '#/components/parameters/RevisionBefore'}
+        - {$ref: '#/components/parameters/HistoryLimit'}
+      responses:
+        '200':
+          description: Append-only user revisions, newest first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerPage'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addLearningAnswer
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnswerInput'}
+      responses:
+        '201':
+          description: Appends revision version+1 after CAS. Same-key replay resolves before changed-version checks; its hash includes the question id.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Created'}
+        default: {$ref: '#/components/responses/Error'}
+  /learning/questions/{id}/answers/{answer}:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {name: answer, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: learningAnswer
+      responses:
+        '200':
+          description: One immutable owned revision
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerRevision'}
+        default: {$ref: '#/components/responses/Error'}
+  /learning/tasks:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: learningTasks
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [OPEN, PENDING, IN_PROGRESS, COMPLETED, CANCELLED]}}
+        - {name: application, in: query, schema: {type: string, format: uuid}}
+        - {name: question, in: query, schema: {type: string, format: uuid}}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Owned tasks, newest created_at/id first. OPEN means PENDING or IN_PROGRESS. Booking times are joined from calendar, completion totals from immutable facts.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningTaskPage'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createLearningTask
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskInput'}
+      responses:
+        '201':
+          description: Creates a manual PENDING task with immutable source links; question/application ownership and consistency checked. No event created implicitly.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Created'}
+        default: {$ref: '#/components/responses/Error'}
+  /learning/tasks/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {$ref: '#/components/parameters/ApplicationId'}
+    get:
+      operationId: learningTask
+      responses:
+        '200':
+          description: Owned task and its current calendar booking, if any
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningTask'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: editLearningTask
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EditTask'}
+      responses:
+        '200':
+          description: Versioned title/notes edit; does not rewrite sources, completion facts or the separate event title
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningTask'}
+        default: {$ref: '#/components/responses/Error'}
+  /learning/tasks/{id}/status:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {$ref: '#/components/parameters/ApplicationId'}
+    patch:
+      operationId: changeLearningTaskStatus
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeTaskStatus'}
+      responses:
+        '200':
+          description: CAS under shared calendar lock. Entering COMPLETED appends a user-reported fact, not mastery. Identical same-status calls at current version add no fact; changed completion metadata returns 409. Reopening retains history. Cancellation atomically cancels active booking; completion does not cancel or move planned time.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningTask'}
+        default: {$ref: '#/components/responses/Error'}
+  /learning/tasks/{id}/completions:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {$ref: '#/components/parameters/ApplicationId'}
+    get:
+      operationId: learningCompletions
+      parameters:
+        - {$ref: '#/components/parameters/RevisionBefore'}
+        - {$ref: '#/components/parameters/HistoryLimit'}
+      responses:
+        '200':
+          description: Immutable user-reported completion facts, task_version descending; cancelled tasks must reopen before completion
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompletionPage'}
+        default: {$ref: '#/components/responses/Error'}
+  /overview:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: overview
+      responses:
+        '200':
+          description: Repeatable-read snapshot over all owned persisted records, not a loaded page. Today uses the stored IANA timezone; upcoming interviews/exams overlap [generated_at, local-date+7-days midnight). Follow-ups include all stages with date <= local today; tasks count only OPEN. Current stage distribution is not historical conversion or a prediction.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Overview'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: OFFERFLOW_SESSION}
@@ -468,6 +691,8 @@ components:
       schema: {type: string, format: uuid}
     Cursor: {name: cursor, in: query, schema: {type: string, maxLength: 200}}
     Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    RevisionBefore: {name: before, in: query, schema: {type: integer, minimum: 1}}
+    HistoryLimit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
   responses:
     Error:
       description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 409 conflict, 503 temporary dependency failure
@@ -669,6 +894,7 @@ components:
         time_zone: {type: string, maxLength: 64, description: IANA region ID or UTC}
         application_id: {type: [string, 'null'], format: uuid}
         interview_id: {type: [string, 'null'], format: uuid, description: Requires the same owned application and INTERVIEW or EXAM kind. One active booking per planned round.}
+        learning_task_id: {type: [string, 'null'], format: uuid, description: PREPARATION only, owned OPEN task and same application (including null). One active booking per task; no interview link.}
         deadline_at: {type: [string, 'null'], format: date-time, description: PREPARATION only; end must not exceed this instant. Preparation requires explicit availability coverage. External fixed events do not.}
         notes: {type: [string, 'null'], maxLength: 2000}
     EditEvent:
@@ -681,7 +907,7 @@ components:
     CalendarEvent:
       type: object
       additionalProperties: false
-      required: [id, title, kind, status, starts_at, ends_at, time_zone, application_id, interview_id, deadline_at, notes, version, created_at, updated_at]
+      required: [id, title, kind, status, starts_at, ends_at, time_zone, application_id, interview_id, deadline_at, notes, version, created_at, updated_at, learning_task_id]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -692,6 +918,7 @@ components:
         time_zone: {type: string}
         application_id: {type: [string, 'null'], format: uuid}
         interview_id: {type: [string, 'null'], format: uuid}
+        learning_task_id: {type: [string, 'null'], format: uuid}
         deadline_at: {type: [string, 'null'], format: date-time}
         notes: {type: [string, 'null']}
         version: {type: integer, minimum: 0}
@@ -735,3 +962,175 @@ components:
         settings: {$ref: '#/components/schemas/CalendarSettings'}
         events: {type: array, items: {$ref: '#/components/schemas/CalendarEvent'}}
         availability: {type: array, items: {$ref: '#/components/schemas/Availability'}}
+    CalendarEventPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/CalendarEvent'}}
+        next_cursor: {type: [string, 'null']}
+    QuestionInput:
+      type: object
+      additionalProperties: false
+      required: [question, original_answer]
+      properties:
+        question: {type: string, minLength: 1, maxLength: 2000}
+        original_answer: {type: string, maxLength: 20000, description: Original verbatim text; empty explicitly means not recorded}
+        source: {type: [string, 'null'], maxLength: 2000}
+        application_id: {type: [string, 'null'], format: uuid}
+        interview_id: {type: [string, 'null'], format: uuid}
+    QuestionSummary:
+      type: object
+      additionalProperties: false
+      required: [id, question, source, application_id, interview_id, version, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        question: {type: string}
+        source: {type: [string, 'null']}
+        application_id: {type: [string, 'null'], format: uuid}
+        interview_id: {type: [string, 'null'], format: uuid}
+        version: {type: integer, minimum: 0}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    Question:
+      type: object
+      additionalProperties: false
+      required: [id, question, original_answer, source, application_id, interview_id, version, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        question: {type: string}
+        original_answer: {type: string}
+        source: {type: [string, 'null']}
+        application_id: {type: [string, 'null'], format: uuid}
+        interview_id: {type: [string, 'null'], format: uuid}
+        version: {type: integer, minimum: 0}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    QuestionPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/QuestionSummary'}}
+        next_cursor: {type: [string, 'null']}
+    AnswerInput:
+      type: object
+      additionalProperties: false
+      required: [answer, version]
+      properties:
+        answer: {type: string, minLength: 1, maxLength: 20000}
+        notes: {type: [string, 'null'], maxLength: 2000}
+        version: {type: integer, minimum: 0}
+    AnswerRevision:
+      type: object
+      additionalProperties: false
+      required: [id, revision, answer, notes, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        answer: {type: string}
+        notes: {type: [string, 'null']}
+        created_at: {type: string, format: date-time}
+    AnswerPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_before]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/AnswerRevision'}}
+        next_before: {type: [integer, 'null'], minimum: 1}
+    TaskStatus: {type: string, enum: [PENDING, IN_PROGRESS, COMPLETED, CANCELLED]}
+    TaskInput:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 160}
+        notes: {type: [string, 'null'], maxLength: 2000}
+        application_id: {type: [string, 'null'], format: uuid}
+        question_id: {type: [string, 'null'], format: uuid}
+    EditTask:
+      type: object
+      additionalProperties: false
+      required: [title, version]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 160}
+        notes: {type: [string, 'null'], maxLength: 2000}
+        version: {type: integer, minimum: 0}
+    ChangeTaskStatus:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status: {$ref: '#/components/schemas/TaskStatus'}
+        version: {type: integer, minimum: 0}
+        actual_minutes: {type: [integer, 'null'], minimum: 1, maximum: 10080}
+        completion_notes: {type: [string, 'null'], maxLength: 2000}
+    LearningTask:
+      type: object
+      additionalProperties: false
+      required: [id, title, notes, application_id, question_id, status, version, created_at, updated_at, calendar_event_id, scheduled_start, scheduled_end, scheduled_time_zone, completion_count, last_completed_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        notes: {type: [string, 'null']}
+        application_id: {type: [string, 'null'], format: uuid}
+        question_id: {type: [string, 'null'], format: uuid}
+        status: {$ref: '#/components/schemas/TaskStatus'}
+        version: {type: integer, minimum: 0}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        calendar_event_id: {type: [string, 'null'], format: uuid}
+        scheduled_start: {type: [string, 'null'], format: date-time}
+        scheduled_end: {type: [string, 'null'], format: date-time}
+        scheduled_time_zone: {type: [string, 'null']}
+        completion_count: {type: integer, minimum: 0}
+        last_completed_at: {type: [string, 'null'], format: date-time}
+    LearningTaskPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/LearningTask'}}
+        next_cursor: {type: [string, 'null']}
+    Completion:
+      type: object
+      additionalProperties: false
+      required: [task_version, actual_minutes, notes, completed_at]
+      properties:
+        task_version: {type: integer, minimum: 1}
+        actual_minutes: {type: [integer, 'null'], minimum: 1, maximum: 10080}
+        notes: {type: [string, 'null']}
+        completed_at: {type: string, format: date-time}
+    CompletionPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_before]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Completion'}}
+        next_before: {type: [integer, 'null'], minimum: 1}
+    Overview:
+      type: object
+      additionalProperties: false
+      required: [generated_at, time_zone, time_zone_confirmed, date, today_start, today_end, upcoming_end, total_applications, stages, today_events, upcoming_interviews, follow_ups, open_tasks]
+      properties:
+        generated_at: {type: string, format: date-time}
+        time_zone: {type: string}
+        time_zone_confirmed: {type: boolean}
+        date: {type: string, format: date}
+        today_start: {type: string, format: date-time}
+        today_end: {type: string, format: date-time}
+        upcoming_end: {type: string, format: date-time}
+        total_applications: {type: integer, minimum: 0}
+        stages:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [stage, count]
+            properties:
+              stage: {$ref: '#/components/schemas/Stage'}
+              count: {type: integer, minimum: 0}
+        today_events: {type: integer, minimum: 0}
+        upcoming_interviews: {type: integer, minimum: 0}
+        follow_ups: {type: integer, minimum: 0}
+        open_tasks: {type: integer, minimum: 0}

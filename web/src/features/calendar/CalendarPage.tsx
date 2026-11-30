@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { User } from '../../api/client'
 import { ApiError } from '../../api/client'
 import { calendarApi, eventKinds } from '../../api/calendar'
+import { learningApi } from '../../api/learning'
 import type { Availability, CalendarEvent, CalendarSettings } from '../../api/calendar'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
@@ -39,11 +40,25 @@ export function CalendarPage() {
     queryFn: ({ signal }) => calendarApi.list(user.id, days[0].start, days[7].start, signal),
   })
   const eventId = params.get('event')
+  const taskId = params.get('task')
+  const requestedTask = useQuery({
+    queryKey: ['learning-task', user.id, taskId],
+    enabled: () => isCurrentUser(user.id) && Boolean(taskId && z.uuid().safeParse(taskId).success),
+    queryFn: ({ signal }) => learningApi.task(user.id, taskId!, signal),
+  })
   const requestedEvent = useQuery({
     queryKey: ['calendar-event', user.id, eventId],
     enabled: () => isCurrentUser(user.id) && Boolean(eventId && z.uuid().safeParse(eventId).success),
     queryFn: ({ signal }) => calendarApi.event(user.id, eventId!, signal),
   })
+  useEffect(() => {
+    if (!settings.data?.time_zone_confirmed || !requestedTask.data || !taskId || eventId) return
+    const task = requestedTask.data
+    if (task.calendar_event_id) { setParams({ event: task.calendar_event_id }, { replace: true }); return }
+    if (task.status !== 'PENDING' && task.status !== 'IN_PROGRESS') return
+    setEditor({ kind: 'event', learningTaskId: task.id, taskTitle: task.title, applicationId: task.application_id ?? undefined })
+    setParams({}, { replace: true })
+  }, [requestedTask.data, taskId, eventId, settings.data, setParams])
   useEffect(() => {
     if (!requestedEvent.data || !eventId) return
     setEditor({ kind: 'event', record: requestedEvent.data })
@@ -58,7 +73,7 @@ export function CalendarPage() {
     setEditor({ kind: 'event', applicationId, interviewId: interviewId ?? undefined })
     setParams({}, { replace: true })
   }, [params, setParams, settings.data])
-  const invalidLink = ['event', 'application', 'interview'].some((name) => params.has(name) && !z.uuid().safeParse(params.get(name)).success)
+  const invalidLink = ['event', 'application', 'interview', 'task'].some((name) => params.has(name) && !z.uuid().safeParse(params.get(name)).success)
   const events = calendar.data?.events.filter((event) => showCancelled || event.status === 'SCHEDULED') ?? []
   const windows = calendar.data?.availability ?? []
   const confirmed = settings.data?.time_zone_confirmed === true
@@ -92,7 +107,11 @@ export function CalendarPage() {
     {invalidLink && <ErrorNotice error={new Error('日历链接中的记录编号无效，请从投递详情或日历重新进入。')} />}
     {eventId && !invalidLink && requestedEvent.isPending && <Loading text="正在读取预约…" />}
     <ErrorNotice error={requestedEvent.error} onRetry={() => { void requestedEvent.refetch() }} />
-    {editor && <CalendarEditor key={`${editor.kind}-${editor.record?.id ?? 'new'}-${editor.kind === 'event' ? editor.interviewId ?? '' : ''}`}
+    {taskId && !invalidLink && requestedTask.isPending && <Loading text="正在读取待安排的学习任务…" />}
+    <ErrorNotice error={requestedTask.error} onRetry={() => { void requestedTask.refetch() }} />
+    {taskId && requestedTask.data && !requestedTask.data.calendar_event_id && ['COMPLETED', 'CANCELLED'].includes(requestedTask.data.status) &&
+      <p className="copy-hint">此任务已结束，请先<Link to={`/learning/tasks/${taskId}`}>重新开始任务</Link>，再安排准备时间。</p>}
+    {editor && <CalendarEditor key={`${editor.kind}-${editor.record?.id ?? 'new'}-${editor.kind === 'event' ? editor.interviewId ?? editor.learningTaskId ?? '' : ''}`}
       editor={editor} owner={user.id} date={selectedDay ?? today} zone={zone} onSaved={onSaved} onClose={() => setEditor(null)} />}
     <div className="calendar-toolbar">
       <div className="calendar-navigation" role="group" aria-label="选择日历周">
@@ -146,6 +165,7 @@ function EventCard({ event, zone, date, onEdit }: { event: CalendarEvent; zone: 
     <p><time dateTime={event.starts_at}>{formatRange(event.starts_at, event.ends_at, zone)}</time></p>
     {localDate(event.starts_at, zone) !== date && <p className="field-hint">跨日继续</p>}
     {event.application_id && <Link className="event-link" to={`/applications/${event.application_id}`}>查看关联投递{event.interview_id ? '与轮次' : ''} →</Link>}
+    {event.learning_task_id && <Link className="event-link" to={`/learning/tasks/${event.learning_task_id}`}>查看学习任务 →</Link>}
   </article>
 }
 

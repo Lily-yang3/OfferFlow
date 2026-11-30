@@ -257,7 +257,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["calendarAgenda"];
         put?: never;
         post: operations["createCalendarEvent"];
         delete?: never;
@@ -363,6 +363,190 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["cancelAvailability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning/questions": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["learningQuestions"];
+        put?: never;
+        post: operations["createLearningQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning/questions/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get: operations["learningQuestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning/questions/{id}/answers": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get: operations["learningAnswers"];
+        put?: never;
+        post: operations["addLearningAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning/questions/{id}/answers/{answer}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                answer: string;
+            };
+            cookie?: never;
+        };
+        get: operations["learningAnswer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning/tasks": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["learningTasks"];
+        put?: never;
+        post: operations["createLearningTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get: operations["learningTask"];
+        put: operations["editLearningTask"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning/tasks/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["changeLearningTaskStatus"];
+        trace?: never;
+    };
+    "/learning/tasks/{id}/completions": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get: operations["learningCompletions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/overview": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["overview"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -545,6 +729,11 @@ export interface components {
              */
             interview_id?: string | null;
             /**
+             * Format: uuid
+             * @description PREPARATION only
+             */
+            learning_task_id?: string | null;
+            /**
              * Format: date-time
              * @description PREPARATION only; end must not exceed this instant. Preparation requires explicit availability coverage. External fixed events do not.
              */
@@ -570,6 +759,8 @@ export interface components {
             application_id: string | null;
             /** Format: uuid */
             interview_id: string | null;
+            /** Format: uuid */
+            learning_task_id: string | null;
             /** Format: date-time */
             deadline_at: string | null;
             notes: string | null;
@@ -612,6 +803,158 @@ export interface components {
             events: components["schemas"]["CalendarEvent"][];
             availability: components["schemas"]["Availability"][];
         };
+        CalendarEventPage: {
+            items: components["schemas"]["CalendarEvent"][];
+            next_cursor: string | null;
+        };
+        QuestionInput: {
+            question: string;
+            /** @description Original verbatim text; empty explicitly means not recorded */
+            original_answer: string;
+            source?: string | null;
+            /** Format: uuid */
+            application_id?: string | null;
+            /** Format: uuid */
+            interview_id?: string | null;
+        };
+        QuestionSummary: {
+            /** Format: uuid */
+            id: string;
+            question: string;
+            source: string | null;
+            /** Format: uuid */
+            application_id: string | null;
+            /** Format: uuid */
+            interview_id: string | null;
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Question: {
+            /** Format: uuid */
+            id: string;
+            question: string;
+            original_answer: string;
+            source: string | null;
+            /** Format: uuid */
+            application_id: string | null;
+            /** Format: uuid */
+            interview_id: string | null;
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        QuestionPage: {
+            items: components["schemas"]["QuestionSummary"][];
+            next_cursor: string | null;
+        };
+        AnswerInput: {
+            answer: string;
+            notes?: string | null;
+            version: number;
+        };
+        AnswerRevision: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            answer: string;
+            notes: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AnswerPage: {
+            items: components["schemas"]["AnswerRevision"][];
+            next_before: number | null;
+        };
+        /** @enum {string} */
+        TaskStatus: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+        TaskInput: {
+            title: string;
+            notes?: string | null;
+            /** Format: uuid */
+            application_id?: string | null;
+            /** Format: uuid */
+            question_id?: string | null;
+        };
+        EditTask: {
+            title: string;
+            notes?: string | null;
+            version: number;
+        };
+        ChangeTaskStatus: {
+            status: components["schemas"]["TaskStatus"];
+            version: number;
+            actual_minutes?: number | null;
+            completion_notes?: string | null;
+        };
+        LearningTask: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            notes: string | null;
+            /** Format: uuid */
+            application_id: string | null;
+            /** Format: uuid */
+            question_id: string | null;
+            status: components["schemas"]["TaskStatus"];
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            calendar_event_id: string | null;
+            /** Format: date-time */
+            scheduled_start: string | null;
+            /** Format: date-time */
+            scheduled_end: string | null;
+            scheduled_time_zone: string | null;
+            completion_count: number;
+            /** Format: date-time */
+            last_completed_at: string | null;
+        };
+        LearningTaskPage: {
+            items: components["schemas"]["LearningTask"][];
+            next_cursor: string | null;
+        };
+        Completion: {
+            task_version: number;
+            actual_minutes: number | null;
+            notes: string | null;
+            /** Format: date-time */
+            completed_at: string;
+        };
+        CompletionPage: {
+            items: components["schemas"]["Completion"][];
+            next_before: number | null;
+        };
+        Overview: {
+            /** Format: date-time */
+            generated_at: string;
+            time_zone: string;
+            time_zone_confirmed: boolean;
+            /** Format: date */
+            date: string;
+            /** Format: date-time */
+            today_start: string;
+            /** Format: date-time */
+            today_end: string;
+            /** Format: date-time */
+            upcoming_end: string;
+            total_applications: number;
+            stages: {
+                stage: components["schemas"]["Stage"];
+                count: number;
+            }[];
+            today_events: number;
+            upcoming_interviews: number;
+            follow_ups: number;
+            open_tasks: number;
+        };
     };
     responses: {
         /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 409 conflict, 503 temporary dependency failure */
@@ -632,6 +975,8 @@ export interface components {
         ExpectedUser: string;
         Cursor: string;
         Limit: number;
+        RevisionBefore: number;
+        HistoryLimit: number;
     };
     requestBodies: never;
     headers: never;
@@ -768,6 +1113,8 @@ export interface operations {
             query?: {
                 q?: string;
                 stage?: components["schemas"]["Stage"];
+                /** @description Inclusive date cutoff */
+                follow_up_by?: string;
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -1201,6 +1548,36 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    calendarAgenda: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                interviews_only?: boolean;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active events overlapping [from,to), at most 62 days, ordered by starts_at and id ascending. Optional interview/exam filter. Cursor pagination never silently truncates; an edited schedule may move across pages, so refresh after edits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEventPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     createCalendarEvent: {
         parameters: {
             query?: never;
@@ -1432,6 +1809,381 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Availability"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    learningQuestions: {
+        parameters: {
+            query?: {
+                application?: string;
+                q?: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned question/source summaries, newest created_at and id first; search is literal substring */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createLearningQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionInput"];
+            };
+        };
+        responses: {
+            /** @description Immutable original question, answer and source. Completed/cancelled rounds may be referenced; owner and parent application must match. Idempotent replay returns original id. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    learningQuestion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Original answer is never replaced by revisions or labelled as an AI recommendation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    learningAnswers: {
+        parameters: {
+            query?: {
+                before?: components["parameters"]["RevisionBefore"];
+                limit?: components["parameters"]["HistoryLimit"];
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Append-only user revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addLearningAnswer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerInput"];
+            };
+        };
+        responses: {
+            /** @description Appends revision version+1 after CAS. Same-key replay resolves before changed-version checks; its hash includes the question id. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    learningAnswer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                answer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One immutable owned revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerRevision"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    learningTasks: {
+        parameters: {
+            query?: {
+                status?: "OPEN" | "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+                application?: string;
+                question?: string;
+                q?: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned tasks, newest created_at/id first. OPEN means PENDING or IN_PROGRESS. Booking times are joined from calendar, completion totals from immutable facts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningTaskPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createLearningTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description Creates a manual PENDING task with immutable source links; question/application ownership and consistency checked. No event created implicitly. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    learningTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned task and its current calendar booking, if any */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    editLearningTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditTask"];
+            };
+        };
+        responses: {
+            /** @description Versioned title/notes edit; does not rewrite sources, completion facts or the separate event title */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    changeLearningTaskStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeTaskStatus"];
+            };
+        };
+        responses: {
+            /** @description CAS under shared calendar lock. Entering COMPLETED appends a user-reported fact, not mastery. Identical same-status calls at current version add no fact; changed completion metadata returns 409. Reopening retains history. Cancellation atomically cancels active booking; completion does not cancel or move planned time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    learningCompletions: {
+        parameters: {
+            query?: {
+                before?: components["parameters"]["RevisionBefore"];
+                limit?: components["parameters"]["HistoryLimit"];
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Immutable user-reported completion facts, task_version descending; cancelled tasks must reopen before completion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompletionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    overview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Repeatable-read snapshot over all owned persisted records, not a loaded page. Today uses the stored IANA timezone; upcoming interviews/exams overlap [generated_at, local-date+7-days midnight). Follow-ups include all stages with date <= local today; tasks count only OPEN. Current stage distribution is not historical conversion or a prediction. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
                 };
             };
             default: components["responses"]["Error"];

@@ -66,6 +66,7 @@ class BusinessApiIT {
 	@Autowired PlatformTransactionManager transactions;
 	@MockitoSpyBean ApplicationMapper applications;
 	@MockitoSpyBean CalendarMapper calendar;
+	@MockitoSpyBean dev.offerflow.learning.LearningMapper learning;
 	Client alice;
 	Client bob;
 
@@ -613,12 +614,12 @@ class BusinessApiIT {
 		var start = OffsetDateTime.parse("2026-12-01T09:00:00Z");
 		var end = start.plusHours(1);
 		assertThatThrownBy(() -> calendarService.createEvent(alice.id, UUID.randomUUID(),
-			new CalendarModels.EventInput(" ", CalendarModels.Kind.OTHER, start, end, "UTC", null, null, null, null)))
+			new CalendarModels.EventInput(" ", CalendarModels.Kind.OTHER, start, end, "UTC", null, null, null, null, null)))
 			.isInstanceOf(jakarta.validation.ConstraintViolationException.class);
 		var window = calendarService.createWindow(alice.id, UUID.randomUUID(), new CalendarModels.WindowInput("Available", start, end, "UTC"));
 		var transaction = new TransactionTemplate(transactions);
 		transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-		var preparation = new CalendarModels.EventInput("Preparation", CalendarModels.Kind.PREPARATION, start, end, "UTC", null, null, null, null);
+		var preparation = new CalendarModels.EventInput("Preparation", CalendarModels.Kind.PREPARATION, start, end, "UTC", null, null, null, null, null);
 		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			transaction.executeWithoutResult(status -> {
 				assertThat(db.queryForObject("SELECT COUNT(*) FROM availability_windows WHERE owner_id = ? AND status = 'SCHEDULED'", Long.class, alice.id.toString())).isEqualTo(1);
@@ -643,6 +644,281 @@ class BusinessApiIT {
 		}
 		assertThat(count("calendar_events", alice.id)).isEqualTo(1);
 		assertThat(calendarRevision(alice)).isEqualTo(4);
+	}
+
+	@Test
+	void learningQuestionsKeepOriginalAnswersAndAppendIdempotentOwnedRevisions() throws Exception {
+		var application = create(alice, "Question source");
+		var round = body(alice.write("POST", "/api/applications/" + application + "/interviews",
+			Map.of("round_name", "Completed source round", "status", "COMPLETED", "version", 0), null)).get("id").asString();
+		var input = Map.of("question", "  Explain isolation?\n", "original_answer", "  Synthetic wrong answer\n\n",
+			"source", "Synthetic round notes", "application_id", application, "interview_id", round);
+		var key = UUID.randomUUID().toString();
+		var response = alice.write("POST", "/api/learning/questions", input, key);
+		assertStatus(response, 201);
+		var id = body(response).get("id").asString();
+		assertThat(body(alice.write("POST", "/api/learning/questions", input, key))).isEqualTo(body(response));
+		var path = "/api/learning/questions/" + id;
+		var revisionKey = UUID.randomUUID().toString();
+		var first = Map.of("version", 0, "answer", "  First user revision\n", "notes", "Not a model answer");
+		var answer = alice.write("POST", path + "/answers", first, revisionKey);
+		assertStatus(answer, 201);
+		assertStatus(alice.write("POST", path + "/answers", Map.of("version", 1, "answer", "Second revision"), UUID.randomUUID().toString()), 201);
+		assertThat(body(alice.write("POST", path + "/answers", first, revisionKey))).isEqualTo(body(answer));
+		assertStatus(alice.write("POST", path + "/answers", Map.of("version", 2, "answer", "Changed same key"), revisionKey), 409);
+		var original = body(alice.get(path));
+		assertThat(original.get("original_answer").asString()).isEqualTo(input.get("original_answer"));
+		assertThat(original.get("question").asString()).isEqualTo(input.get("question"));
+		assertThat(original.get("version").asLong()).isEqualTo(2);
+		var page = body(alice.get(path + "/answers?limit=1"));
+		assertThat(page.get("items").size()).isEqualTo(1);
+		assertThat(page.get("next_before").asLong()).isEqualTo(2);
+		var older = body(alice.get(path + "/answers?limit=1&before=2"));
+		assertThat(older.get("items").get(0).get("answer").asString()).isEqualTo(first.get("answer"));
+		assertThat(older.get("next_before").isNull()).isTrue();
+		for (var suffix : List.of("", "/answers", "/answers/" + body(answer).get("id").asString())) {
+			assertStatus(bob.get(path + suffix), 404);
+		}
+		assertStatus(bob.write("POST", path + "/answers", Map.of("version", 2, "answer", "Foreign"), UUID.randomUUID().toString()), 404);
+		assertStatus(bob.write("POST", "/api/learning/questions", input, UUID.randomUUID().toString()), 404);
+		assertThat(body(bob.get("/api/learning/questions")).get("items").size()).isZero();
+	}
+
+	@Test
+	void learningQuestionSourcesAndSchemaRejectCrossApplicationAndFakeAiFields() throws Exception {
+		var first = create(alice, "First source");
+		var second = create(alice, "Second source");
+		var round = body(alice.write("POST", "/api/applications/" + first + "/interviews",
+			Map.of("round_name", "Source round", "status", "PLANNED", "version", 0), null)).get("id").asString();
+		assertStatus(alice.write("POST", "/api/learning/questions", Map.of("question", "Q", "original_answer", "",
+			"application_id", second, "interview_id", round), UUID.randomUUID().toString()), 404);
+		assertStatus(alice.write("POST", "/api/learning/questions", Map.of("question", "Q", "original_answer", "", "interview_id", round), UUID.randomUUID().toString()), 400);
+		assertStatus(alice.write("POST", "/api/learning/questions", Map.of("question", "Q", "original_answer", "", "ai_suggestion", true), UUID.randomUUID().toString()), 400);
+		assertStatus(alice.write("POST", "/api/learning/tasks", Map.of("title", "Task", "status", "COMPLETED"), UUID.randomUUID().toString()), 400);
+		assertStatus(alice.write("POST", "/api/learning/tasks", Map.of("title", "Task", "owner_id", bob.id), UUID.randomUUID().toString()), 400);
+		var question = createQuestion(alice, first);
+		assertStatus(alice.write("POST", "/api/learning/tasks", Map.of("title", "Task", "question_id", question, "application_id", second), UUID.randomUUID().toString()), 400);
+		assertStatus(bob.write("POST", "/api/learning/tasks", Map.of("title", "Task", "question_id", question), UUID.randomUUID().toString()), 404);
+		assertThatThrownBy(() -> db.update("INSERT INTO learning_tasks (id,owner_id,title,question_id,created_at,updated_at) VALUES (?,?,?, ?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+			UUID.randomUUID().toString(), bob.id.toString(), "Foreign FK probe", question)).isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void learningCompletionIsAppendOnlyRepeatSafeAndReopeningRetainsHistory() throws Exception {
+		var task = createTask(alice, Map.of("title", "Repeat practice", "notes", "Original plan"));
+		var path = "/api/learning/tasks/" + task;
+		var completed = alice.write("PATCH", path + "/status", Map.of("status", "COMPLETED", "version", 0, "actual_minutes", 30, "completion_notes", "First practice"), null);
+		assertStatus(completed, 200);
+		assertThat(body(completed).get("completion_count").asLong()).isEqualTo(1);
+		assertStatus(alice.write("PATCH", path + "/status", Map.of("status", "COMPLETED", "version", 0), null), 409);
+		var replay = Map.of("status", "COMPLETED", "version", 1, "actual_minutes", 30, "completion_notes", "First practice");
+		assertStatus(alice.write("PATCH", path + "/status", replay, null), 200);
+		assertStatus(alice.write("PATCH", path + "/status", Map.of("status", "COMPLETED", "version", 1, "actual_minutes", 99), null), 409);
+		assertThat(body(alice.get(path + "/completions")).get("items").size()).isEqualTo(1);
+		assertStatus(alice.write("PUT", path, Map.of("title", "Edited title", "version", 1), null), 200);
+		assertStatus(alice.write("PATCH", path + "/status", Map.of("status", "IN_PROGRESS", "version", 2), null), 200);
+		assertStatus(alice.write("PATCH", path + "/status", Map.of("status", "COMPLETED", "version", 3, "actual_minutes", 20), null), 200);
+		var facts = body(alice.get(path + "/completions?limit=1"));
+		assertThat(facts.get("next_before").asLong()).isEqualTo(4);
+		assertThat(facts.get("items").get(0).get("actual_minutes").asInt()).isEqualTo(20);
+		var earlier = body(alice.get(path + "/completions?before=4"));
+		assertThat(earlier.get("items").size()).isEqualTo(1);
+		assertThat(earlier.get("items").get(0).get("notes").asString()).isEqualTo("First practice");
+		assertThat(body(alice.get(path)).get("completion_count").asLong()).isEqualTo(2);
+		assertThat(body(alice.get("/api/learning/tasks?status=OPEN")).get("items").size()).isZero();
+		for (var suffix : List.of("", "/completions")) assertStatus(bob.get(path + suffix), 404);
+		assertStatus(bob.write("PUT", path, Map.of("title", "Foreign edit", "version", 4), null), 404);
+		assertStatus(bob.write("PATCH", path + "/status", Map.of("status", "CANCELLED", "version", 4), null), 404);
+	}
+
+	@Test
+	void learningCreationAndCompletionFailuresRollbackClaimsStateAndFacts() throws Exception {
+		var key = UUID.randomUUID().toString();
+		var input = Map.of("title", "Rollback task");
+		doThrow(new DataIntegrityViolationException("synthetic-task-failure")).when(learning).insertTask(eq(alice.id), any(), any(), any());
+		assertStatus(alice.write("POST", "/api/learning/tasks", input, key), 500);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM learning_tasks WHERE owner_id=?", Long.class, alice.id.toString())).isZero();
+		assertThat(count("idempotency_records", alice.id)).isZero();
+		reset(learning);
+		var created = alice.write("POST", "/api/learning/tasks", input, key);
+		assertStatus(created, 201);
+		var id = body(created).get("id").asString();
+		doThrow(new DataIntegrityViolationException("synthetic-completion-failure")).when(learning).insertCompletion(eq(alice.id), any(), anyLong(), any(), any());
+		var failed = alice.write("PATCH", "/api/learning/tasks/" + id + "/status", Map.of("status", "COMPLETED", "version", 0), null);
+		assertStatus(failed, 500);
+		assertThat(failed.body()).doesNotContain("synthetic-completion-failure", "INSERT");
+		var current = body(alice.get("/api/learning/tasks/" + id));
+		assertThat(current.get("version").asLong()).isZero();
+		assertThat(current.get("status").asString()).isEqualTo("PENDING");
+		assertThat(current.get("completion_count").asLong()).isZero();
+		reset(learning);
+		assertStatus(alice.write("PATCH", "/api/learning/tasks/" + id + "/status", Map.of("status", "COMPLETED", "version", 0), null), 200);
+	}
+
+	@Test
+	void learningTaskBookingUsesCalendarRulesAndReflectsRescheduleCancellationAndRollback() throws Exception {
+		var application = create(alice, "Preparation role");
+		var question = createQuestion(alice, application);
+		var task = createTask(alice, Map.of("title", "Practice", "application_id", application, "question_id", question));
+		var path = "/api/learning/tasks/" + task;
+		var input = event("PREPARATION", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC");
+		input.put("learning_task_id", task); input.put("application_id", application);
+		var uncovered = alice.write("POST", "/api/calendar/events", input, UUID.randomUUID().toString());
+		assertStatus(uncovered, 409);
+		assertThat(body(uncovered).get("code").asString()).isEqualTo("OUTSIDE_AVAILABILITY");
+		assertStatus(alice.write("POST", "/api/calendar/availability", window("2026-12-01T09:00:00Z", "2026-12-01T12:00:00Z"), UUID.randomUUID().toString()), 201);
+		var event = createEvent(alice, input);
+		var before = body(alice.get(path));
+		assertThat(before.get("calendar_event_id").asString()).isEqualTo(event);
+		assertThat(before.get("completion_count").asLong()).isZero();
+		input.put("starts_at", "2026-12-01T10:00:00Z"); input.put("ends_at", "2026-12-01T11:00:00Z");
+		var duplicate = alice.write("POST", "/api/calendar/events", input, UUID.randomUUID().toString());
+		assertStatus(duplicate, 409);
+		assertThat(body(duplicate).get("code").asString()).isEqualTo("TASK_ALREADY_SCHEDULED");
+		assertStatus(alice.write("PUT", "/api/calendar/events/" + event, Map.of("event", input, "version", 0), null), 200);
+		assertThat(body(alice.get(path)).get("scheduled_start").asString()).isEqualTo(input.get("starts_at"));
+		doThrow(new DataIntegrityViolationException("synthetic-task-cancel-failure")).when(calendar).advance(alice.id);
+		assertStatus(alice.write("PATCH", path + "/status", Map.of("status", "CANCELLED", "version", 0), null), 500);
+		assertThat(body(alice.get(path)).get("status").asString()).isEqualTo("PENDING");
+		assertThat(body(alice.get("/api/calendar/events/" + event)).get("status").asString()).isEqualTo("SCHEDULED");
+		assertThat(calendarRevision(alice)).isEqualTo(3);
+		reset(calendar);
+		assertStatus(alice.write("PATCH", path + "/status", Map.of("status", "CANCELLED", "version", 0), null), 200);
+		assertThat(body(alice.get(path)).get("calendar_event_id").isNull()).isTrue();
+		assertThat(body(alice.get("/api/calendar/events/" + event)).get("status").asString()).isEqualTo("CANCELLED");
+		assertThat(calendarRevision(alice)).isEqualTo(4);
+		assertStatus(alice.write("POST", "/api/calendar/events", input, UUID.randomUUID().toString()), 409);
+		assertStatus(bob.write("POST", "/api/calendar/events", input, UUID.randomUUID().toString()), 404);
+	}
+
+	@RepeatedTest(3)
+	void learningConcurrentCancelAndBookingNeverLeaveACancelledTaskWithAnActiveEvent() throws Exception {
+		var task = createTask(alice, Map.of("title", "Cancel/booking race"));
+		assertStatus(alice.write("POST", "/api/calendar/availability", window("2026-12-01T09:00:00Z", "2026-12-01T11:00:00Z"), UUID.randomUUID().toString()), 201);
+		var input = event("PREPARATION", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC");
+		input.put("learning_task_id", task);
+		var token = alice.token();
+		var responses = concurrent(
+			() -> alice.writeWithToken("POST", "/api/calendar/events", json.writeValueAsString(input), UUID.randomUUID().toString(), token),
+			() -> alice.writeWithToken("PATCH", "/api/learning/tasks/" + task + "/status", "{\"status\":\"CANCELLED\",\"version\":0}", null, token));
+		assertStatus(responses.getLast(), 200);
+		assertThat(responses.getFirst().statusCode()).isIn(201, 409);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM calendar_events WHERE owner_id=? AND status='SCHEDULED'", Long.class, alice.id.toString())).isZero();
+	}
+
+	@Test
+	void learningConcurrentAnswersAndCompletionsHaveOneVersionWinnerAndOneFact() throws Exception {
+		var question = createQuestion(alice, null);
+		var task = createTask(alice, Map.of("title", "Concurrent completion"));
+		var token = alice.token();
+		var answers = concurrent(
+			() -> alice.writeWithToken("POST", "/api/learning/questions/" + question + "/answers", "{\"version\":0,\"answer\":\"First\"}", UUID.randomUUID().toString(), token),
+			() -> alice.writeWithToken("POST", "/api/learning/questions/" + question + "/answers", "{\"version\":0,\"answer\":\"Second\"}", UUID.randomUUID().toString(), token));
+		assertThat(answers.stream().map(HttpResponse::statusCode)).containsExactlyInAnyOrder(201, 409);
+		var completions = concurrent(
+			() -> alice.writeWithToken("PATCH", "/api/learning/tasks/" + task + "/status", "{\"status\":\"COMPLETED\",\"version\":0}", null, token),
+			() -> alice.writeWithToken("PATCH", "/api/learning/tasks/" + task + "/status", "{\"status\":\"COMPLETED\",\"version\":0}", null, token));
+		assertThat(completions.stream().map(HttpResponse::statusCode)).containsExactlyInAnyOrder(200, 409);
+		assertThat(body(alice.get("/api/learning/questions/" + question + "/answers")).get("items").size()).isEqualTo(1);
+		assertThat(body(alice.get("/api/learning/tasks/" + task + "/completions")).get("items").size()).isEqualTo(1);
+	}
+
+	@Test
+	void overviewCountsAllAuthorizedRecordsAndEveryFilteredPageMatchesItsDefinition() throws Exception {
+		for (var index = 0; index < 105; index++) {
+			db.update("INSERT INTO applications (id,owner_id,company_name,job_title,stage,follow_up_date,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+				UUID.randomUUID().toString(), alice.id.toString(), "Synthetic count " + index, "Role", index < 100 ? "SAVED" : "OFFER",
+				index < 73 ? "2026-01-01" : "2026-01-02", java.sql.Timestamp.from(NOW), java.sql.Timestamp.from(NOW));
+		}
+		for (var index = 0; index < 61; index++) {
+			db.update("INSERT INTO learning_tasks (id,owner_id,title,status,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+				UUID.randomUUID().toString(), alice.id.toString(), "Synthetic task " + index, index < 58 ? "PENDING" : "CANCELLED",
+				java.sql.Timestamp.from(NOW), java.sql.Timestamp.from(NOW));
+		}
+		create(bob, "Foreign excluded");
+		createTask(bob, Map.of("title", "Foreign excluded task"));
+		var result = body(alice.get("/api/overview"));
+		assertThat(result.get("total_applications").asLong()).isEqualTo(105);
+		assertThat(result.get("follow_ups").asLong()).isEqualTo(73);
+		assertThat(result.get("open_tasks").asLong()).isEqualTo(58);
+		assertThat(result.get("stages").get(0).get("count").asLong()).isEqualTo(100);
+		assertThat(result.get("stages").get(3).get("count").asLong()).isEqualTo(5);
+		assertThat(allIds(alice, "/api/applications?follow_up_by=2026-01-01")).hasSize(73).doesNotHaveDuplicates();
+		assertThat(allIds(alice, "/api/learning/tasks?status=OPEN")).hasSize(58).doesNotHaveDuplicates();
+		assertThat(body(bob.get("/api/overview")).get("total_applications").asLong()).isEqualTo(1);
+		assertThat(body(alice.get("/api/learning/tasks?q=Synthetic%25")).get("items").size()).isZero();
+		assertStatus(alice.get("/api/learning/tasks?status=BOGUS"), 400);
+		assertStatus(alice.get("/api/learning/questions?cursor=not-valid"), 400);
+	}
+
+	@Test
+	void overviewUsesLocalDaysCountsCrossDayOnceAndExcludesCancelledEndedOrOutOfRangeInterviews() throws Exception {
+		assertStatus(alice.write("PUT", "/api/calendar/settings", Map.of("time_zone", "Asia/Shanghai", "revision", 0), null), 200);
+		var spanning = createEvent(alice, event("COURSE", "2025-12-31T15:00:00Z", "2025-12-31T17:00:00Z", "UTC"));
+		createEvent(alice, event("INTERVIEW", "2026-01-01T11:00:00Z", "2026-01-01T13:00:00Z", "UTC"));
+		createEvent(alice, event("EXAM", "2026-01-07T14:00:00Z", "2026-01-07T15:00:00Z", "UTC"));
+		createEvent(alice, event("INTERVIEW", "2026-01-07T16:00:00Z", "2026-01-07T17:00:00Z", "UTC"));
+		var cancelled = createEvent(alice, event("INTERVIEW", "2026-01-02T12:00:00Z", "2026-01-02T13:00:00Z", "UTC"));
+		assertStatus(alice.write("POST", "/api/calendar/events/" + cancelled + "/cancel", Map.of("version", 0), null), 200);
+		var result = body(alice.get("/api/overview"));
+		assertThat(result.get("date").asString()).isEqualTo("2026-01-01");
+		assertThat(result.get("today_start").asString()).isEqualTo("2025-12-31T16:00:00Z");
+		assertThat(result.get("today_events").asLong()).isEqualTo(2);
+		assertThat(result.get("upcoming_interviews").asLong()).isEqualTo(2);
+		var today = "/api/calendar/events?from=" + encode(result.get("today_start").asString()) + "&to=" + encode(result.get("today_end").asString()) + "&limit=1";
+		assertThat(allIds(alice, today)).hasSize(2).contains(spanning);
+		var upcoming = "/api/calendar/events?from=" + encode(result.get("generated_at").asString()) + "&to=" + encode(result.get("upcoming_end").asString()) + "&interviews_only=true";
+		assertThat(allIds(alice, upcoming)).hasSize(2).doesNotContain(spanning, cancelled);
+		assertThat(allIds(bob, upcoming)).isEmpty();
+	}
+
+	@Test
+	void observabilityMetricsStayLocalAndRequestIdsMatchSanitizedErrors() throws Exception {
+		var rejected = alice.get("/api/learning/tasks?status=invalid-private-filter");
+		assertStatus(rejected, 400);
+		assertThat(body(rejected).get("request_id").asString()).isEqualTo(rejected.headers().firstValue("X-Request-Id").orElseThrow());
+		assertThat(rejected.body()).doesNotContain("invalid-private-filter", "SQL", "password");
+		for (var path : List.of("/api/metrics", "/api/env", "/api/logfile", "/api/configprops", "/actuator/metrics")) {
+			assertThat(alice.get(path).statusCode()).isIn(403, 404);
+		}
+		var server = java.lang.management.ManagementFactory.getPlatformMBeanServer();
+		var beans = server.queryNames(new javax.management.ObjectName("org.springframework.boot:type=Endpoint,name=Metrics,*"), null);
+		assertThat(beans).isNotEmpty();
+		var measured = false;
+		for (var bean : beans) {
+			var names = String.valueOf(server.invoke(bean, "listNames", new Object[0], new String[0]));
+			if (names.contains("offerflow.http.requests")) measured = true;
+		}
+		assertThat(measured).isTrue();
+	}
+
+	private String createQuestion(Client client, String application) throws Exception {
+		var input = new java.util.HashMap<String, Object>(Map.of("question", "Synthetic question", "original_answer", ""));
+		if (application != null) input.put("application_id", application);
+		var response = client.write("POST", "/api/learning/questions", input, UUID.randomUUID().toString());
+		assertStatus(response, 201);
+		return body(response).get("id").asString();
+	}
+
+	private String createTask(Client client, Map<String, Object> input) throws Exception {
+		var response = client.write("POST", "/api/learning/tasks", input, UUID.randomUUID().toString());
+		assertStatus(response, 201);
+		return body(response).get("id").asString();
+	}
+
+	private List<String> allIds(Client client, String path) throws Exception {
+		var ids = new ArrayList<String>();
+		String cursor = null;
+		var pages = 0;
+		do {
+			var response = client.get(path + (cursor == null ? "" : "&cursor=" + encode(cursor)));
+			assertStatus(response, 200);
+			var page = body(response);
+			for (var item : page.get("items")) ids.add(item.get("id").asString());
+			cursor = page.get("next_cursor").isNull() ? null : page.get("next_cursor").asString();
+			assertThat(++pages).isLessThan(20);
+		} while (cursor != null);
+		return ids;
 	}
 
 	private Map<String, Object> event(String kind, String start, String end, String zone) {

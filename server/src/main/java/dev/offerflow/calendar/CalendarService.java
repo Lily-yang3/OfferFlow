@@ -4,12 +4,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 import tools.jackson.databind.json.JsonMapper;
@@ -19,7 +21,12 @@ import dev.offerflow.applications.ApplicationModels.InterviewInput;
 import dev.offerflow.applications.ApplicationModels.InterviewStatus;
 import dev.offerflow.applications.ApplicationModels.InterviewView;
 import dev.offerflow.common.AppException;
+import dev.offerflow.common.IdempotencyMapper;
+import dev.offerflow.common.ListQuery;
+import dev.offerflow.common.ListQuery.Page;
+import dev.offerflow.common.PageCursor;
 import dev.offerflow.common.RequestHash;
+import dev.offerflow.learning.LearningModels.TaskStatus;
 import dev.offerflow.calendar.CalendarModels.*;
 
 @Service
@@ -30,12 +37,14 @@ public class CalendarService {
 	private final ApplicationMapper applications;
 	private final Clock clock;
 	private final JsonMapper json;
+	private final IdempotencyMapper idempotency;
 
-	public CalendarService(CalendarMapper mapper, ApplicationMapper applications, Clock clock, JsonMapper json) {
+	public CalendarService(CalendarMapper mapper, ApplicationMapper applications, Clock clock, JsonMapper json, IdempotencyMapper idempotency) {
 		this.mapper = mapper;
 		this.applications = applications;
 		this.clock = clock;
 		this.json = json;
+		this.idempotency = idempotency;
 	}
 
 	@Transactional(readOnly = true)
@@ -50,6 +59,13 @@ public class CalendarService {
 		CalendarRules.queryRange(from, to);
 		var settings = settings(owner);
 		return new CalendarView(settings, bounded(mapper.events(owner, from, to)), bounded(mapper.windows(owner, from, to)));
+	}
+
+	@Transactional(readOnly = true)
+	public Page<Event> agenda(UUID owner, Instant from, Instant to, boolean interviewsOnly, String cursor, int limit) {
+		CalendarRules.queryRange(from, to);
+		return ListQuery.page(mapper.agenda(owner, from, to, interviewsOnly, PageCursor.decode(cursor), limit + 1),
+			limit, row -> new PageCursor(row.startsAt(), row.id()));
 	}
 
 	@Transactional(readOnly = true)
@@ -85,7 +101,7 @@ public class CalendarService {
 		if (replay != null) return replay;
 		var now = clock.instant();
 		var event = checkedEvent(owner, UUID.randomUUID(), input, 0, now, now, null);
-		mapper.claim(owner, "CREATE_CALENDAR_EVENT", key, hash, event.id(), now);
+		idempotency.claim(owner, "CREATE_CALENDAR_EVENT", key, hash, event.id(), now);
 		mapper.insertEvent(owner, event);
 		advance(owner);
 		return new Created(event.id());
@@ -122,7 +138,7 @@ public class CalendarService {
 		if (replay != null) return replay;
 		var now = clock.instant();
 		var window = checkedWindow(UUID.randomUUID(), input, 0, now, now);
-		mapper.claim(owner, "CREATE_AVAILABILITY", key, hash, window.id(), now);
+		idempotency.claim(owner, "CREATE_AVAILABILITY", key, hash, window.id(), now);
 		mapper.insertWindow(owner, window);
 		advance(owner);
 		return new Created(window.id());
@@ -173,6 +189,22 @@ public class CalendarService {
 		return applications.findInterview(owner, application, id);
 	}
 
+	// The caller's transaction must outlive this lock through its related resource write.
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockForRelatedWrite(@NotNull UUID owner) {
+		lock(owner);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void cancelTaskBooking(@NotNull UUID owner, @NotNull UUID task) {
+		lock(owner);
+		var booking = mapper.forTask(owner, task);
+		if (booking != null) {
+			if (mapper.cancelEvent(owner, booking.id(), booking.version(), clock.instant()) != 1) throw AppException.conflict();
+			advance(owner);
+		}
+	}
+
 	private Event checkedEvent(UUID owner, UUID id, EventInput input, long version, Instant created, Instant now, UUID exclude) {
 		var interval = CalendarRules.interval(input.startsAt(), input.endsAt(), input.timeZone());
 		if (input.applicationId() != null && applications.findOwned(owner, input.applicationId()) == null) throw AppException.notFound();
@@ -190,6 +222,23 @@ public class CalendarService {
 				throw eventConflict("INTERVIEW_ALREADY_SCHEDULED", "该轮次已有预约，请修改已有日程。", booking);
 			}
 		}
+		if (input.learningTaskId() != null) {
+			if (input.kind() != Kind.PREPARATION || input.interviewId() != null) {
+				throw CalendarRules.invalid("INVALID_TASK_LINK", "学习任务只能关联自主准备日程，不能同时关联面试轮次。");
+			}
+			var task = mapper.taskLink(owner, input.learningTaskId());
+			if (task == null) throw AppException.notFound();
+			if (!Objects.equals(task.applicationId(), input.applicationId())) {
+				throw CalendarRules.invalid("INVALID_TASK_LINK", "日程需与学习任务使用相同的关联投递。");
+			}
+			if (task.status() != TaskStatus.PENDING && task.status() != TaskStatus.IN_PROGRESS) {
+				throw new AppException(HttpStatus.CONFLICT, "TASK_NOT_ACTIVE", "任务已完成或取消；如需再次安排，请先重新开始任务。");
+			}
+			var booking = mapper.forTask(owner, input.learningTaskId());
+			if (booking != null && !booking.id().equals(exclude)) {
+				throw eventConflict("TASK_ALREADY_SCHEDULED", "该任务已有准备日程，请修改原日程。", booking);
+			}
+		}
 		var conflict = mapper.conflict(owner, interval.start(), interval.end(), exclude);
 		if (conflict != null) throw eventConflict("CALENDAR_CONFLICT", "时间与已有日程重叠，请调整后重试。", conflict);
 		if (input.kind() == Kind.PREPARATION) {
@@ -200,7 +249,7 @@ public class CalendarService {
 		}
 		return new Event(id, input.title(), input.kind(), Status.SCHEDULED, interval.start(), interval.end(), input.timeZone(),
 			input.applicationId(), input.interviewId(), input.deadlineAt() == null ? null : input.deadlineAt().toInstant(),
-			input.notes(), version, created, now);
+			input.notes(), version, created, now, input.learningTaskId());
 	}
 
 	private Window checkedWindow(UUID id, WindowInput input, long version, Instant created, Instant now) {
@@ -235,7 +284,7 @@ public class CalendarService {
 	}
 
 	private Created replay(UUID owner, String operation, UUID key, String hash) {
-		var previous = mapper.replay(owner, operation, key);
+		var previous = idempotency.replay(owner, operation, key);
 		if (previous == null) return null;
 		if (!previous.requestHash().equals(hash)) {
 			throw new AppException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "同一提交编号不能用于不同内容。");

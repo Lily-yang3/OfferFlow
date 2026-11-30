@@ -5,17 +5,20 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Function;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.common.AppException;
+import dev.offerflow.common.IdempotencyMapper;
+import dev.offerflow.common.ListQuery;
+import dev.offerflow.common.ListQuery.Page;
 import dev.offerflow.common.PageCursor;
 import dev.offerflow.common.RequestHash;
 import dev.offerflow.calendar.CalendarService;
 import dev.offerflow.applications.ApplicationModels.*;
+import static dev.offerflow.common.ListQuery.page;
 
 @Service
 @Transactional
@@ -24,12 +27,14 @@ public class ApplicationService {
 	private final Clock clock;
 	private final JsonMapper json;
 	private final CalendarService calendar;
+	private final IdempotencyMapper idempotency;
 
-	public ApplicationService(ApplicationMapper mapper, Clock clock, JsonMapper json, CalendarService calendar) {
+	public ApplicationService(ApplicationMapper mapper, Clock clock, JsonMapper json, CalendarService calendar, IdempotencyMapper idempotency) {
 		this.mapper = mapper;
 		this.clock = clock;
 		this.json = json;
 		this.calendar = calendar;
+		this.idempotency = idempotency;
 	}
 
 	@Transactional(readOnly = true)
@@ -40,10 +45,9 @@ public class ApplicationService {
 	}
 
 	@Transactional(readOnly = true)
-	public Page<ApplicationView> list(UUID owner, Stage stage, String query, String cursor, int limit) {
-		var search = query == null || query.isBlank() ? null : "%" + query.strip()
-			.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-		return page(mapper.list(owner, stage, search, PageCursor.decode(cursor), limit + 1), limit,
+	public Page<ApplicationView> list(UUID owner, Stage stage, String query, LocalDate followUpBy, String cursor, int limit) {
+		checkFollowUpDate(followUpBy);
+		return page(mapper.list(owner, stage, ListQuery.search(query), followUpBy, PageCursor.decode(cursor), limit + 1), limit,
 			row -> new PageCursor(row.createdAt(), row.id()));
 	}
 
@@ -53,10 +57,10 @@ public class ApplicationService {
 		var now = clock.instant();
 		var hash = RequestHash.of(json, input);
 		try {
-			mapper.claim(owner, key, hash, id, now);
+			idempotency.claim(owner, "CREATE_APPLICATION", key, hash, id, now);
 		} catch (DuplicateKeyException duplicate) {
 			// A locking read sees the committed winner even under REPEATABLE READ.
-			var previous = mapper.replay(owner, key);
+			var previous = idempotency.replay(owner, "CREATE_APPLICATION", key);
 			if (previous == null) throw new IllegalStateException("Missing committed idempotency record.", duplicate);
 			if (!previous.requestHash().equals(hash)) {
 				throw new AppException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "同一提交编号不能用于不同内容。");
@@ -160,8 +164,4 @@ public class ApplicationService {
 		}
 	}
 
-	private static <T> Page<T> page(List<T> rows, int limit, Function<T, PageCursor> cursor) {
-		var items = List.copyOf(rows.subList(0, Math.min(limit, rows.size())));
-		return new Page<>(items, rows.size() > limit ? cursor.apply(items.getLast()).encode() : null);
-	}
 }
