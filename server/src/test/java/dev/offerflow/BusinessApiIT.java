@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.applications.ApplicationMapper;
+import dev.offerflow.applications.ApplicationModels.Stage;
 import dev.offerflow.auth.UserMapper;
 import dev.offerflow.calendar.CalendarMapper;
 import dev.offerflow.calendar.CalendarService;
@@ -109,7 +110,7 @@ class BusinessApiIT {
 		var authenticatedCookie = "OFFERFLOW_SESSION=" + alice.sessionCookie();
 		var authenticatedCsrf = alice.token();
 		try (var replay = HttpClient.newHttpClient()) {
-			assertStatus(rawSessionWrite(replay, authenticatedCookie, authenticatedCsrf, alice.id, application, "APPLIED", 0), 200);
+			assertStatus(rawSessionWrite(replay, authenticatedCookie, authenticatedCsrf, alice.id, application, Stage.SUBMITTED, 0), 200);
 			assertRevokedSession(replay, "OFFERFLOW_SESSION=" + alice.beforeLogin, alice.beforeLoginCsrf, application);
 			assertStatus(replay.send(request("/api/applications/" + application).header("Cookie", authenticatedCookie).GET().build(),
 				HttpResponse.BodyHandlers.ofString()), 200);
@@ -129,7 +130,7 @@ class BusinessApiIT {
 			assertStatus(alice.login(alice.username, alice.password), 200);
 			var currentCookie = "OFFERFLOW_SESSION=" + alice.sessionCookie();
 			assertThat(currentCookie.equals(authenticatedCookie)).as("A new login does not restore the logged-out token").isFalse();
-			assertStatus(rawSessionWrite(replay, currentCookie, alice.token(), alice.id, application, "OFFER", 1), 200);
+			assertStatus(rawSessionWrite(replay, currentCookie, alice.token(), alice.id, application, Stage.OFFER, 1), 200);
 			var stillRevoked = replay.send(request("/api/applications/" + application).header("Cookie", authenticatedCookie).GET().build(),
 				HttpResponse.BodyHandlers.ofString());
 			assertStatus(stillRevoked, 401);
@@ -147,7 +148,7 @@ class BusinessApiIT {
 		assertStatus(deniedRead, 401);
 		assertThat(body(deniedRead).get("code").asString()).isEqualTo("UNAUTHENTICATED");
 		assertThat(deniedRead.body()).doesNotContain("Session replay sentinel", "company_name", "job_title");
-		var deniedWrite = rawSessionWrite(replay, cookie, csrf, alice.id, application, "OFFER", 1);
+		var deniedWrite = rawSessionWrite(replay, cookie, csrf, alice.id, application, Stage.OFFER, 1);
 		assertStatus(deniedWrite, 403);
 		assertThat(body(deniedWrite).get("code").asString()).isEqualTo("CSRF_INVALID");
 
@@ -159,7 +160,7 @@ class BusinessApiIT {
 			.orElseThrow(() -> new AssertionError("Replaying a revoked token must establish a new anonymous session"));
 		assertThat(anonymousCookie.equals(cookie)).as("CSRF bootstrap does not revive the revoked session").isFalse();
 		var anonymousWrite = rawSessionWrite(replay, anonymousCookie, body(bootstrap).get("token").asString(),
-			alice.id, application, "OFFER", 1);
+			alice.id, application, Stage.OFFER, 1);
 		assertStatus(anonymousWrite, 401);
 		assertThat(body(anonymousWrite).get("code").asString()).isEqualTo("UNAUTHENTICATED");
 		assertThat(db.queryForMap("SELECT stage, version, updated_at FROM applications WHERE id = ? AND owner_id = ?",
@@ -168,7 +169,7 @@ class BusinessApiIT {
 	}
 
 	private HttpResponse<String> rawSessionWrite(HttpClient replay, String cookie, String csrf, UUID owner,
-			String application, String stage, long version) throws Exception {
+			String application, Stage stage, long version) throws Exception {
 		return replay.send(request("/api/applications/" + application).header("Cookie", cookie)
 			.header("X-CSRF-TOKEN", csrf).header("X-Expected-User", owner.toString()).header("Content-Type", "application/json")
 			.method("PATCH", HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("stage", stage, "version", version)))).build(),
