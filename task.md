@@ -824,3 +824,21 @@ T-23 仅部分完成，80 个设计的最低证据分配（12 单元 / 63 集成
 当前本机预览为 `http://127.0.0.1:4187/`，API 8087、专用 MySQL 33077；`node scripts/local.mjs status` 实测 manager running、database healthy、API/proxy UP。浏览器独立 profile 与进程已清理，预览保持运行。依赖和数据均在本工作区，原演示端口/容器与主工作副本未操作。
 
 环境为 Node 24.14.0、已有 Chrome、MySQL 8.4 和 JDK 25.0.4 编译目标 release 21；未补做实际 JDK 21、实体手机或自然 30 分钟会话过期验证。总览列表是各请求读取的当前记录，不承诺跨分页冻结快照；完成与预约是不同事实。上传、素材/Worker、Agent/模型/运行页、模型质量实验和公网部署仍未开始。本批无需新增下载授权；后续任何新下载、外部模型或发布仍需相应确认。
+
+## 17. 2026-11-30 认证原始会话重放补强
+
+在第二批验收之后扩充已有 `BusinessApiIT#sessionRotatesProtectsWritesAndIsInvalidAfterLogout`，先固定测试为 `1bd8067` 并直接审查真实安全链和测试，再执行认证单元及实际 HTTP/MySQL。首跑认证单元 3/3，通过；HTTP 0/1：正向对照误用了不存在的 APPLIED 阶段，真实接口正确返回 400。按实际 `Stage.SUBMITTED` 修正并将辅助函数参数改为生产枚举，固定为 `9526eb1`，复查后认证单元 **3/3**、扩展后的 HTTP 场景 **1/1** 通过，无跳过。未发现或修复生产认证缺陷，没有改变会话策略。
+
+没有 CookieManager 的独立客户端显式发送保存的登录前/注销前原始 Cookie。两种旧 Cookie 的受保护读取均为 401 UNAUTHENTICATED，不能读取合成投递。携带原先有效 CSRF 的原始重放写入为 403 CSRF_INVALID，**不单独拿这个结果证明会话失效**：同步器 CSRF 随会话失效，随后以旧 Cookie 请求 CSRF 接口，必须得到不同的匿名会话；显式使用该匿名 Cookie 和匹配的新 CSRF 的写入为 401 UNAUTHENTICATED。这个匿名续接步骤没有冒充仍在发送旧 Cookie。拒绝前后投递阶段、版本、更新时间和行数一致；有效当前 Cookie/CSRF 正向写入成功，重新登录不会恢复已注销令牌。
+
+证据目录 `.cache/verification/auth-replay/` 保留两轮日志、JUnit 报告压缩件、自审及执行记录。断言不会打印 Cookie/CSRF/密码；认证 Cookie 和属性比较只报告布尔结果。实际命令在 README 所述 Maven 环境和 `server/` 下执行：
+
+```bash
+../.cache/maven/wrapper/dists/apache-maven-3.10.1/987df3ef/bin/mvn \
+  --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
+  -Dmaven.repo.local="$PWD/../.cache/m2" -Dtest=SecurityConfigurationTest \
+  '-Dit.test=BusinessApiIT#sessionRotatesProtectsWritesAndIsInvalidAfterLogout' \
+  test failsafe:integration-test failsafe:verify
+```
+
+未执行 package/repackage，正在提供预览的 JAR 哈希保持不变。此为一个既有集成方法的补强，不增加 80 系统注册表的已执行数量，不涉及自然 30 分钟过期或实际 JDK 21 验证。
