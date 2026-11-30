@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { api, stages } from '../api/client'
 import type { User } from '../api/client'
@@ -17,7 +17,15 @@ const sections: { id: Section; name: string; count: keyof Pick<Overview, 'today_
   { id: 'followups', name: '到期跟进标记', count: 'follow_ups' }, { id: 'tasks', name: '未完成学习任务', count: 'open_tasks' },
 ]
 
+function recordsQueryKey(owner: string, section: Section, data: Overview) {
+  if (section === 'tasks') return ['learning-tasks', owner, 'OPEN', '', '', ''] as const
+  if (section === 'followups') return ['applications', owner, '', '', data.date] as const
+  return ['calendar-agenda', owner, section === 'today' ? data.today_start : data.generated_at,
+    section === 'today' ? data.today_end : data.upcoming_end, section === 'upcoming'] as const
+}
+
 export function OverviewPage() {
+  const queries = useQueryClient()
   const user = useOutletContext<User>()
   const [params] = useSearchParams()
   const section = sections.find((item) => item.id === (params.get('section') ?? 'today'))
@@ -26,13 +34,19 @@ export function OverviewPage() {
     queryFn: ({ signal }) => overviewApi.overview(user.id, signal), refetchInterval: 60_000,
   })
   const data = overview.data
+  const recordsKey = data && section ? recordsQueryKey(user.id, section.id, data) : null
+  const recordsFetching = useIsFetching({ queryKey: recordsKey ?? ['overview-records', user.id], exact: true })
+  const refresh = () => {
+    void overview.refetch()
+    if (recordsKey) void queries.invalidateQueries({ queryKey: recordsKey, exact: true })
+  }
   return <main className="page overview-page">
     <div className="page-heading"><div><span className="section-label">求职有序，成长有据</span><h1>我的总览</h1>
       <p className="muted">来自你的完整已保存记录，而不是看板当前加载的第一页。</p></div>
       <div className="form-actions"><Link className="button button--plain" to="/applications/new">＋ 新增投递</Link>
-        <button className="button" disabled={overview.isFetching} onClick={() => { void overview.refetch() }}>刷新总览</button></div></div>
+        <button className="button" disabled={overview.isFetching || recordsFetching > 0} onClick={refresh}>刷新总览</button></div></div>
     {overview.isFetching && <Loading text="正在更新总览…" />}
-    <ErrorNotice error={overview.error} onRetry={() => { void overview.refetch() }} />
+    <ErrorNotice error={overview.error} onRetry={refresh} />
     {data && !overview.isError && <>
       <section className="overview-intro"><div><span className="section-label">今天 · {data.date}</span>
         <h2>把注意力，留给下一步</h2><p>全部 {data.total_applications} 条投递 · {data.open_tasks} 项待继续的学习任务</p></div>
@@ -65,22 +79,22 @@ export function OverviewPage() {
 
 function OverviewRecords({ owner, section, data }: { owner: string; section: Section; data: Overview }) {
   const eventsSection = section === 'today' || section === 'upcoming'
-  const from = section === 'today' ? data.today_start : data.generated_at
-  const to = section === 'today' ? data.today_end : data.upcoming_end
+  const from = section === 'upcoming' ? data.generated_at : data.today_start
+  const to = section === 'upcoming' ? data.upcoming_end : data.today_end
   const events = useInfiniteQuery({
-    queryKey: ['calendar-agenda', owner, from, to, section === 'upcoming'], initialPageParam: '',
+    queryKey: recordsQueryKey(owner, section === 'upcoming' ? 'upcoming' : 'today', data), initialPageParam: '',
     enabled: () => isCurrentUser(owner) && eventsSection,
     queryFn: ({ pageParam, signal }) => calendarApi.agenda(owner, from, to, section === 'upcoming', pageParam, signal),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
   const applications = useInfiniteQuery({
-    queryKey: ['applications', owner, '', '', data.date], initialPageParam: '',
+    queryKey: recordsQueryKey(owner, 'followups', data), initialPageParam: '',
     enabled: () => isCurrentUser(owner) && section === 'followups',
     queryFn: ({ pageParam, signal }) => api.applications(owner, '', '', pageParam, signal, data.date),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
   const tasks = useInfiniteQuery({
-    queryKey: ['learning-tasks', owner, 'OPEN', '', '', ''], initialPageParam: '',
+    queryKey: recordsQueryKey(owner, 'tasks', data), initialPageParam: '',
     enabled: () => isCurrentUser(owner) && section === 'tasks',
     queryFn: ({ pageParam, signal }) => learningApi.tasks(owner, 'OPEN', '', '', '', pageParam, signal),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
