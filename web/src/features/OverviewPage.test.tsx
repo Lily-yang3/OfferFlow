@@ -68,6 +68,77 @@ describe('persisted-data overview', () => {
     expect(screen.queryByRole('link', { name: '未完成学习任务 58 条，查看记录' })).not.toBeInTheDocument()
   })
 
+  it('refreshes the visible stable-predicate task list without replacing keys or clearing unrelated cache', async () => {
+    let tasks = [learningTask]
+    const added = { ...learningTask, id: '88888888-8888-4888-8888-888888888888', title: '刷新后新增的合成任务' }
+    queryClient.setQueryData(['calendar-settings', user.id], { retained: true })
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === '/api/overview') return Response.json({ ...overview, open_tasks: tasks.length })
+      if (path === '/api/learning/tasks?status=OPEN') return Response.json({ items: tasks, next_cursor: null })
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount('/overview?section=tasks')
+    await screen.findByRole('link', { name: learningTask.title })
+    const original = queryClient.getQueryCache().findAll({ queryKey: ['learning-tasks', user.id] }).map((query) => query.queryHash)
+    tasks = [learningTask, added]
+    await events.click(screen.getByRole('button', { name: '刷新总览' }))
+    expect(await screen.findByRole('link', { name: added.title })).toBeVisible()
+    expect(screen.getByRole('link', { name: '未完成学习任务 2 条，查看记录' })).toBeVisible()
+    expect(queryClient.getQueryCache().findAll({ queryKey: ['learning-tasks', user.id] }).map((query) => query.queryHash)).toEqual(original)
+    expect(queryClient.getQueryData(['calendar-settings', user.id])).toEqual({ retained: true })
+  })
+
+  it('shows a list refresh failure instead of stale rows and can retry that list', async () => {
+    let calls = 0
+    const added = { ...learningTask, title: '恢复后读取的合成任务' }
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === '/api/overview') return Response.json({ ...overview, open_tasks: 1 })
+      if (path === '/api/learning/tasks?status=OPEN') {
+        calls++
+        return calls === 2 ? apiError(503, 'DEPENDENCY_UNAVAILABLE', '任务列表暂不可用。')
+          : Response.json({ items: [calls === 1 ? learningTask : added], next_cursor: null })
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount('/overview?section=tasks')
+    await screen.findByRole('link', { name: learningTask.title })
+    await events.click(screen.getByRole('button', { name: '刷新总览' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('任务列表暂不可用')
+    expect(screen.queryByRole('link', { name: learningTask.title })).not.toBeInTheDocument()
+    await events.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByRole('link', { name: added.title })).toBeVisible()
+  })
+
+  it('does not restore the old owner list when a refresh completes after an account switch', async () => {
+    const other = { ...user, id: '99999999-9999-4999-8999-999999999999', username: 'demo-b', display_name: '合成账号 B' }
+    const otherTask = { ...learningTask, title: '另一账号自己的任务' }
+    let finishOld!: (response: Response) => void
+    const oldResponse = new Promise<Response>((resolve) => { finishOld = resolve })
+    let oldCalls = 0
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      const owner = new Headers(init?.headers).get('X-Expected-User')
+      if (path === '/api/overview') return Response.json({ ...overview, open_tasks: 1 })
+      if (path === '/api/learning/tasks?status=OPEN') {
+        if (owner === other.id) return Response.json({ items: [otherTask], next_cursor: null })
+        return ++oldCalls === 1 ? Response.json({ items: [learningTask], next_cursor: null }) : oldResponse
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount('/overview?section=tasks')
+    await screen.findByRole('link', { name: learningTask.title })
+    await events.click(screen.getByRole('button', { name: '刷新总览' }))
+    await waitFor(() => expect(oldCalls).toBe(2))
+    await act(async () => { setSession(other) })
+    await screen.findByRole('link', { name: otherTask.title })
+    await act(async () => { finishOld(Response.json({ items: [learningTask], next_cursor: null })); await oldResponse })
+    expect(screen.getByRole('link', { name: otherTask.title })).toBeVisible()
+    expect(screen.queryByRole('link', { name: learningTask.title })).not.toBeInTheDocument()
+    expect(queryClient.getQueryCache().findAll({ predicate: (query) => query.queryKey[1] === user.id })).toHaveLength(0)
+  })
+
   it('does not retain private overview data after an expired session', async () => {
     vi.stubGlobal('fetch', vi.fn(async (path: string) => {
       if (path === '/api/overview') return apiError(401, 'UNAUTHENTICATED', '登录已失效。')
