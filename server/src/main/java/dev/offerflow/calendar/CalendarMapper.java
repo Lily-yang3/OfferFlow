@@ -18,24 +18,29 @@ public interface CalendarMapper {
 	String WINDOW_COLUMNS = "id, title, starts_at, ends_at, time_zone, status, version, created_at, updated_at";
 
 	@Select("""
-		SELECT COALESCE(c.revision, 0) AS revision, u.time_zone, COALESCE(c.time_zone_confirmed, FALSE) AS time_zone_confirmed
+		SELECT COALESCE(c.revision, 0) AS revision, COALESCE(c.time_zone, u.time_zone) AS time_zone,
+		COALESCE(c.time_zone_confirmed, FALSE) AS time_zone_confirmed
 		FROM users u LEFT JOIN calendar_state c ON c.owner_id = u.id WHERE u.id = #{owner}
 		""")
 	Settings settings(UUID owner);
 
-	@Insert("INSERT INTO calendar_state (owner_id) VALUES (#{owner}) ON DUPLICATE KEY UPDATE owner_id = #{owner}")
+	@Insert("""
+		INSERT INTO calendar_state (owner_id, time_zone)
+		SELECT id, time_zone FROM users WHERE id = #{owner}
+		ON DUPLICATE KEY UPDATE owner_id = #{owner}
+		""")
 	void ensureState(UUID owner);
 
 	@Select("""
-		SELECT c.revision, u.time_zone, c.time_zone_confirmed FROM calendar_state c
-		JOIN users u ON u.id = c.owner_id WHERE c.owner_id = #{owner} FOR UPDATE
+		SELECT revision, time_zone, time_zone_confirmed
+		FROM calendar_state WHERE owner_id = #{owner} FOR UPDATE
 		""")
 	Settings lock(UUID owner);
 
 	@Update("UPDATE calendar_state SET revision = revision + 1 WHERE owner_id = #{owner}")
 	int advance(UUID owner);
 
-	@Update("UPDATE users SET time_zone = #{zone} WHERE id = #{owner}")
+	@Update("UPDATE calendar_state SET time_zone = #{zone} WHERE owner_id = #{owner}")
 	void timeZone(@Param("owner") UUID owner, @Param("zone") String zone);
 
 	@Update("UPDATE calendar_state SET time_zone_confirmed = TRUE WHERE owner_id = #{owner}")

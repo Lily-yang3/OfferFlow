@@ -145,7 +145,7 @@ node --test scripts/local.test.mjs
   -Dmaven.repo.local="$PWD/../.cache/m2" verify
 ```
 
-Surefire 负责 `*Test`，Failsafe 负责 `*IT`。集成测试启动实际 HTTP、独立 Cookie 与 MySQL，验证归属、CSRF、幂等/占用竞争、版本冲突与真实事务回滚；故障注入只替换指定失败写入，不把数据库替换成 Mock。升级实验先在新合成库应用未变的 V1、保存六条投递及快照/轮次，再应用 V2 并核对前后内容；保留实验库名到 `server/target/upgrade-schema.txt`。不打印密码、不清空日常库、不自动拉取 Testcontainers/Ryuk。
+Surefire 负责 `*Test`，Failsafe 负责 `*IT`。集成测试启动实际 HTTP、独立 Cookie 与 MySQL，验证归属、CSRF、幂等/占用竞争、版本冲突与真实事务回滚；故障注入只替换指定失败写入，不把数据库替换成 Mock。升级实验先在新合成库应用未变的 V1、保存六条投递及快照/轮次和 UTC/非 UTC 两种旧设置，再应用 V2/V3 并核对前后内容；保留实验库名到 `server/target/upgrade-schema.txt`。不打印密码、不清空日常库、不自动拉取 Testcontainers/Ryuk。构建完成后再启动预览，不要让 Maven repackage 与读取同一 JAR 的启动过程并行。
 
 报告分别在 `server/target/surefire-reports/`、`server/target/failsafe-reports/`；前端构建在 `web/dist/`。实际执行结果、审查摘要及浏览器证据统一登记在 `task.md`，这些命令本身不是通过证据。
 

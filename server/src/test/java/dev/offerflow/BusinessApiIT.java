@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -412,7 +413,7 @@ class BusinessApiIT {
 		assertThat(calendarRevision(alice)).isEqualTo(4);
 	}
 
-	@Test
+	@RepeatedTest(8)
 	void concurrentOverlappingBookingsHaveExactlyOneWinnerAndOneCommittedRevision() throws Exception {
 		var token = alice.token();
 		var input = json.writeValueAsString(event("INTERVIEW", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z", "UTC"));
@@ -563,7 +564,7 @@ class BusinessApiIT {
 		assertThat(calendarRevision(alice)).isEqualTo(3);
 	}
 
-	@Test
+	@RepeatedTest(8)
 	void concurrentPreparationAndWindowRemovalCannotCommitAnUncoveredPreparation() throws Exception {
 		var response = alice.write("POST", "/api/calendar/availability", window("2026-12-01T09:00:00Z", "2026-12-01T11:00:00Z"), UUID.randomUUID().toString());
 		assertStatus(response, 201);
@@ -580,6 +581,22 @@ class BusinessApiIT {
 		assertThat(body(alice.get("/api/calendar/availability/" + id)).get("status").asString())
 			.isEqualTo(preparationWon ? "SCHEDULED" : "CANCELLED");
 		assertThat(calendarRevision(alice)).isEqualTo(2);
+	}
+
+	@RepeatedTest(8)
+	void concurrentFirstTimezoneConfirmationsSerializeWithoutLockingTheUserRowExclusively() throws Exception {
+		var token = alice.token();
+		var responses = concurrent(
+			() -> alice.writeWithToken("PUT", "/api/calendar/settings", "{\"time_zone\":\"Asia/Shanghai\",\"revision\":0}", null, token),
+			() -> alice.writeWithToken("PUT", "/api/calendar/settings", "{\"time_zone\":\"America/New_York\",\"revision\":0}", null, token));
+		assertThat(responses.stream().map(HttpResponse::statusCode).toList()).containsExactlyInAnyOrder(200, 409);
+		var winner = body(responses.stream().filter(response -> response.statusCode() == 200).findFirst().orElseThrow()).get("time_zone").asString();
+		assertThat(body(alice.get("/api/auth/me")).get("time_zone").asString()).isEqualTo(winner);
+		assertThat(calendarRevision(alice)).isEqualTo(1);
+		assertStatus(alice.write("POST", "/api/auth/logout", null, null), 204);
+		var login = alice.login(alice.username, alice.password);
+		assertStatus(login, 200);
+		assertThat(body(login).get("time_zone").asString()).isEqualTo(winner);
 	}
 
 	@Test

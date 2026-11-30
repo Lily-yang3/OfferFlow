@@ -34,6 +34,8 @@ class CalendarMigrationIT {
 		var db = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
 		var owner = UUID.randomUUID().toString();
 		db.update("INSERT INTO users (id, username, password_hash, display_name, time_zone, created_at) VALUES (?, 'legacy-synthetic', 'unused-synthetic-hash', 'Synthetic legacy user', 'UTC', '2026-01-01')", owner);
+		var otherZone = UUID.randomUUID().toString();
+		db.update("INSERT INTO users (id, username, password_hash, display_name, time_zone, created_at) VALUES (?, 'legacy-other-zone', 'unused-synthetic-hash', 'Other legacy zone', 'America/New_York', '2026-01-01')", otherZone);
 		for (var number = 0; number < 6; number++) {
 			var id = UUID.randomUUID().toString();
 			var jd = UUID.randomUUID().toString();
@@ -47,10 +49,12 @@ class CalendarMigrationIT {
 		var before = snapshot(db);
 		var checksum = db.queryForObject("SELECT checksum FROM flyway_schema_history WHERE version = '1'", Integer.class);
 		var upgraded = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").cleanDisabled(true).load();
-		assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
+		assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(2);
 		assertThat(snapshot(db)).isEqualTo(before);
 		assertThat(db.queryForObject("SELECT checksum FROM flyway_schema_history WHERE version = '1'", Integer.class)).isEqualTo(checksum);
 		assertThat(db.queryForObject("SELECT time_zone FROM users WHERE id = ?", String.class, owner)).isEqualTo("UTC");
+		assertThat(db.queryForObject("SELECT time_zone FROM calendar_state WHERE owner_id = ?", String.class, owner)).isEqualTo("UTC");
+		assertThat(db.queryForObject("SELECT time_zone FROM calendar_state WHERE owner_id = ?", String.class, otherZone)).isEqualTo("America/New_York");
 		assertThat(db.queryForObject("SELECT revision FROM calendar_state WHERE owner_id = ?", Long.class, owner)).isZero();
 		assertThat(db.queryForObject("SELECT time_zone_confirmed FROM calendar_state WHERE owner_id = ?", Boolean.class, owner)).isFalse();
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM calendar_events", Long.class)).isZero();

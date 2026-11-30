@@ -83,10 +83,10 @@ T-01 只安装 React/TypeScript/Vite、Spring Boot Web/Validation/Actuator 和�
 
 | 表组 | 关键字段与关系 |
 |---|---|
-| `users`、会话存储 | 登录信息、时区、角色；密码强哈希，会话可失效 |
+| `users`、会话存储 | 登录信息、初始/旧时区、角色；密码强哈希，会话可失效 |
 | `applications`、`interviews` | owner_id、岗位、阶段、轮次、version、关联资料版本 |
 | `resume_versions`、`jd_snapshots` | owner_id、asset_id、内容版本、创建时间，追加而非覆盖 |
-| `calendar_state`、`calendar_events` | 每用户 revision 行；事件开始/结束、类型、版本 |
+| `calendar_state`、`calendar_events` | 每用户 revision、显示时区与确认状态；事件开始/结束、类型、版本 |
 | `assets`、`asset_versions` | owner_id、面试归属、私有对象键、类型、摘要、状态 |
 | `evidence_items` | 资源与版本、模态、定位信息、提取器版本、派生内容引用 |
 | `processing_jobs`、`job_steps` | 输入快照、阶段、attempt、租约、领取代次、结果引用 |
@@ -192,10 +192,10 @@ SSE 按运行保存有限的递增序号与阶段事件。重连先取当前快�
 ### 4.5 T-05 与可用性修订
 
 - `GET /calendar` 按 `[from,to)` 读取同一事务快照（设置、含已取消的事件、有效准备窗口），范围最多 62 天、每类 500 条，超限明确失败而不静默截断。前端首批按周请求。
-- `GET/PUT /calendar/settings` 保存显式确认的 IANA 显示时区，用日历 revision 防止覆盖。V2 保留所有用户的原 `users.time_zone`；已有用户的确认标记为 false，新用户惰性建立状态行。`/auth/me` 从当前数据库读显示设置，不依赖登录时缓存的旧时区。
+- `GET/PUT /calendar/settings` 保存显式确认的 IANA 显示时区，用日历 revision 防止覆盖。V2/V3 原样继承 `users.time_zone`，权威显示时区保存在 `calendar_state`；旧字段只作初始值，已有用户的确认标记为 false，新用户惰性建立状态行。登录和 `/auth/me` 都读取日历显示设置，不依赖登录时缓存的旧时区。
 - `POST /calendar/events`、`GET/PUT /calendar/events/{id}`、`POST /calendar/events/{id}/cancel` 管理正式事件；对应 `/calendar/availability` 路径管理准备窗口。创建返回原 id 的幂等重放，修改/取消检查资源 version，所有实际变化递增日历 revision。
 - V2 新建 `calendar_state`、`calendar_events`、`availability_windows`，只增加 interviews 的归属关联唯一键，不改写 V1。外键约束 `(owner,application,interview)` 一致，生成列唯一键保证一轮一条有效预约。轮次视图通过 JOIN 读取预约，轮次表不保存另一份时间。
-- 所有日历写入先建立/锁定 owner 的 `calendar_state`，持锁后检查关联、版本、冲突、窗口与期限，再写记录与修订。CalendarService 是手动及后续学习/AI 写入的统一入口；取消轮次也经此入口，避免竞态留下孤立有效预约。无网络/模型/提醒发送处于事务持锁区。
+- 所有日历写入先建立/锁定 owner 的 `calendar_state`，持锁后以 current read 检查关联、版本、冲突、窗口与期限，再写记录与修订。锁查询只锁 state，禁止 JOIN FOR UPDATE 独占 users，避免与建 state 的外键 S 锁构成反向等待；V3 为此追加显示时区列，不改已应用迁移。CalendarService 是手动及后续学习/AI 写入的统一入口；取消轮次也经此入口，避免竞态留下孤立有效预约。无网络/模型/提醒发送处于事务持锁区。
 - 写入接收带明确偏移的时间与 IANA 区域，Java ZoneRules 验证偏移，拒绝 DST 缺失时间，重复时间由用户选择具体偏移。UTC 持久化到 DATETIME(6)，纯日期仍为 DATE。前端用已有 Intl 的候选偏移回查，不让 Date 自动规范化错误时间。
 - 准备窗口不占用忙碌事件，不约束面试/笔试/课程。只有 PREPARATION 类型要求窗口联合覆盖并检查可选 deadline；它是自主准备日程，不创建 T-06 学习任务。缩短/移除窗口若使已排准备失去覆盖，整个事务回滚。
 - phase 0 的健康 UI 有完成时间、前台有界轮询、聚焦/网络/503 后失效重查。登录区保留原密码字符，并将输入错误、服务不可用、CSRF 失效和会话到期区分；本批没有延长会话、弱化认证或前端内置密码。

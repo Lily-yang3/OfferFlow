@@ -685,3 +685,15 @@ CR-M1-006：2026-11-20 19:25:04（UTC+08:00），直接复查定位包含块、�
 - `local-unit-r1.log`：Node 内建 runner，配置解析、保护原端口、已占用端口不误停，**3/3 通过**。
 - `frontend-unit-r1.log`：**36/39 通过，3 个失败**，不删除首轮日志。其中健康测试重复返回同一个已消费的 Response；两个日历页面测试在填会话缓存之后才前移模拟时钟，意外触发未配置的 `/auth/me` 重查。均为本批测试夹具缺陷，不是排版证据或真实服务通过。
 - 修订只让每次模拟 fetch 返回独立 Response，并先固定时钟再创建缓存。逐项复查后重跑失败的两个测试文件，原有“返回页面重新健康检查”“首次需确认时区”“零点结束不跨入次日”等断言不变；未加默认成功响应掩盖未知请求。
+
+### 13.5 真实集成首轮失败与 CR-CALENDAR-002
+
+前端修订重跑 `frontend-unit-r2-focused.log` **17/17 通过**；其余 22 个前端用例在首轮通过。TypeScript 与前端生产构建通过（`frontend-build-r1.log`），离线 JAR 打包通过（`backend-package-r1.log`，该次仅打包，明确跳过重复单元）。
+
+已安装 Docker 用 `open -a Docker` 启动后 180 秒内未就绪；改用其支持的 `docker desktop start --timeout 90` 成功。确认原镜像本地存在，再由新入口以 `--pull never` 启动专用 `offerflow-3b4e95de9115-mysql-1` / 33077，准备独立 `offerflow_test`。原容器仍为 exited，未启动或改写原演示库；配置在当前工作区生成，0600 且被 Git 忽略。
+
+`backend-verify-r1.log`：单元再次 **32/32**，真实 HTTP/数据库集成 **30/32**；并发重叠与准备/窗口移除两个场景出现 **503 而非应有的 409**。专用 MySQL 的锁诊断确认根因：`ensureState` 外键检查持有 users 的 S 锁等待 calendar_state；另一个请求已持 calendar_state，却因 JOIN FOR UPDATE 请求 users 的 X 锁，形成反向等待。没有把 503 纳入“可接受竞争结果”，也没有加自动重试掩盖它。
+
+修订：用追加 **V3** 将日历显示时区的权威值放入同一 `calendar_state`，锁查询不再 JOIN/独占 users；`users.time_zone` 只保留旧初始化值，认证和用户视图读取日历设置并兼容尚无 state 的用户。迁移原样继承 UTC 与非 UTC 设置，不改已应用的 V1/V2。为三个并发边界各保留 8 次独立重复，新增登录后时区一致性与两种旧时区升级校验。该修订和新增断言须先自审复查、单元，再重跑真实集成。
+
+另一次预览启动曾与 Maven repackage 同时执行，产生运行时类加载失败（`.cache/local/api.log`）；本批后续将严格串行构建完成后再启动，而非把构建产物改写视为独立操作。先保留该失败，待串行启动确认。
