@@ -2,8 +2,13 @@ package dev.offerflow.auth;
 
 import java.time.Instant;
 import java.util.UUID;
+import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import dev.offerflow.common.ApiErrors;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -26,5 +31,23 @@ class SecurityConfigurationTest {
 			assertThatThrownBy(() -> service.loadUserByUsername(value)).isInstanceOf(UsernameNotFoundException.class);
 		}
 		verifyNoInteractions(users);
+	}
+
+	@Test
+	void anExpiredSessionWithAnExpectedUserIsNotAnAccountSwitch() throws Exception {
+		var errors = mock(ApiErrors.Writer.class);
+		var chain = mock(FilterChain.class);
+		var request = new MockHttpServletRequest();
+		var response = new MockHttpServletResponse();
+		request.addHeader("X-Expected-User", UUID.randomUUID().toString());
+		SecurityContextHolder.clearContext();
+		try {
+			new ExpectedUserFilter(errors).doFilter(request, response, chain);
+			verify(errors).error(request, response, 401, "UNAUTHENTICATED", "登录已失效，请重新登录。");
+			verifyNoMoreInteractions(errors);
+			verifyNoInteractions(chain);
+		} finally {
+			SecurityContextHolder.clearContext();
+		}
 	}
 }

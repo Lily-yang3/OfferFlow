@@ -88,7 +88,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path?: never;
@@ -107,7 +107,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -128,7 +128,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -149,7 +149,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -170,7 +170,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -191,7 +191,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -213,7 +213,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path?: never;
@@ -232,7 +232,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path?: never;
@@ -251,7 +251,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path?: never;
@@ -270,7 +270,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -291,7 +291,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -312,7 +312,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path?: never;
@@ -331,7 +331,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -352,7 +352,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -628,7 +628,7 @@ export interface components {
         ApplicationId: string;
         CsrfHeader: string;
         IdempotencyKey: string;
-        /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+        /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
         ExpectedUser: string;
         Cursor: string;
         Limit: number;
@@ -745,7 +745,7 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path?: never;
@@ -772,7 +772,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
             };
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path?: never;
@@ -796,7 +796,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
                 "Idempotency-Key": string;
@@ -826,7 +826,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -852,7 +852,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -883,7 +883,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -917,7 +917,7 @@ export interface operations {
                 limit?: number;
             };
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -943,7 +943,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -977,7 +977,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
             };
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -1003,7 +1003,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -1037,7 +1037,7 @@ export interface operations {
                 limit?: number;
             };
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -1063,7 +1063,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -1090,7 +1090,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -1125,7 +1125,7 @@ export interface operations {
                 to: string;
             };
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path?: never;
@@ -1149,7 +1149,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path?: never;
@@ -1173,7 +1173,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -1205,7 +1205,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
@@ -1235,7 +1235,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -1261,7 +1261,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -1292,7 +1292,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -1323,7 +1323,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
@@ -1353,7 +1353,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
             };
             path: {
@@ -1379,7 +1379,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -1410,7 +1410,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
                 "X-Expected-User"?: components["parameters"]["ExpectedUser"];
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };

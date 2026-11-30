@@ -22,8 +22,11 @@ final class ExpectedUserFilter extends OncePerRequestFilter {
 			var authentication = SecurityContextHolder.getContext().getAuthentication();
 			// This is only a stale-tab precondition; resource ownership always comes from the session.
 			if (authentication == null || !authentication.isAuthenticated()
-					|| !(authentication.getPrincipal() instanceof UserPrincipal user)
-					|| !user.id().toString().equalsIgnoreCase(expected)) {
+					|| !(authentication.getPrincipal() instanceof UserPrincipal user)) {
+				errors.error(request, response, 401, "UNAUTHENTICATED", "登录已失效，请重新登录。");
+				return;
+			}
+			if (!user.id().toString().equalsIgnoreCase(expected)) {
 				errors.error(request, response, 401, "SESSION_CHANGED", "当前账号已变化，请重新确认登录状态。");
 				return;
 			}

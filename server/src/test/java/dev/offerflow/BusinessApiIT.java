@@ -104,6 +104,15 @@ class BusinessApiIT {
 		assertThat(count("applications", alice.id)).isZero();
 		assertStatus(alice.write("POST", "/api/auth/logout", null, null), 204);
 		assertStatus(alice.get("/api/auth/me"), 401);
+		var expiredRead = alice.send("GET", "/api/applications", null, Map.of("X-Expected-User", alice.id.toString()));
+		assertStatus(expiredRead, 401);
+		assertThat(body(expiredRead).get("code").asString()).isEqualTo("UNAUTHENTICATED");
+		var expiredWrite = alice.send("POST", "/api/applications", json.writeValueAsString(input("Expired tab")), Map.of(
+			"Content-Type", "application/json", "X-Expected-User", alice.id.toString(),
+			"X-CSRF-TOKEN", alice.token(), "Idempotency-Key", UUID.randomUUID().toString()));
+		assertStatus(expiredWrite, 401);
+		assertThat(body(expiredWrite).get("code").asString()).isEqualTo("UNAUTHENTICATED");
+		assertThat(count("applications", alice.id)).isZero();
 	}
 
 	@Test
