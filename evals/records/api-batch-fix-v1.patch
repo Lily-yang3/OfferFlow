@@ -1,0 +1,15 @@
+--- a/evals/prepare.mjs
++++ b/evals/prepare.mjs
+@@ -3 +3 @@
+-import { CONTRACT_VERSION, ContractError, location, sha256, validateFixture } from './contracts.mjs'
++import { CONTRACT_VERSION, ContractError, location, sha256, validateDesignLinks, validateFixture, validateFixtures } from './contracts.mjs'
+@@ -42,2 +42,7 @@
+-  // Validate every conversion before creating any output; a late bad fixture must not leave a usable partial batch.
+-  const prepared = foundation.fixtureEntries.map(({ value, location: where }) => ({ fixture: value, input: toRunInput(value, where) }))
++  // Recheck the batch as well as each conversion before writing, including API callers.
++  const fixtures = validateFixtures(foundation.fixtureEntries)
++  validateDesignLinks(foundation.links, foundation.registry, fixtures)
++  const prepared = foundation.fixtureEntries.map(({ value, location: where }) => {
++    const fixture = structuredClone(value)
++    return { fixture, input: toRunInput(fixture, where) }
++  })

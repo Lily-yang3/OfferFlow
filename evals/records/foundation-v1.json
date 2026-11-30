@@ -1,0 +1,137 @@
+{
+  "schema_version": "offerflow-eval-record/1",
+  "experiment_id": "T23-offline-foundation-2026-11-30-v1",
+  "purpose": "Validate narrow offline data contracts and safe synthetic smoke preparation; not application or model evaluation",
+  "baseline_commit": "59a7825d48ddc828812a0b3118e0708bf1cca2b2",
+  "source_state": "New evals/ files, reviewed and run before the containing local commit; exact executable and test content identities below",
+  "runtime": { "node": "v24.14.0", "platform": "darwin", "arch": "arm64" },
+  "task_mapping": {
+    "T-23": "Bounded foundation: preserved historical fixtures/protocol, honest design registry, narrow validation, allowlisted input/control/gold preparation, reproducible records",
+    "T-25": "Preparatory loader-style checks only; no mapped application tests or system runner",
+    "T-24_T-26_T-27": "Not executed; no collected 40-scene quality dataset and no system/model evaluation",
+    "T-31_through_T-35": "Conditional enhancements, excluded from baseline prerequisites"
+  },
+  "source_identity": [
+    { "file": "evals/contracts.mjs", "sha256": "c7a047def8bd722fda8e7689053d96b3e0ba255f1c44c31df18dba5fcc0cc074" },
+    { "file": "evals/prepare.mjs", "sha256": "764c88598619df239d2939308a92522aca84d0988e14147609a43c9f058d03e8" },
+    { "file": "evals/cli.mjs", "sha256": "a83e63b5c6ebab737404a4c2e7c361dd0f58b1228b8a6418505d6571cb17cbaf" },
+    { "file": "evals/foundation.test.mjs", "sha256": "451ed705d6735a3406674909f98f92b7cf1991052002433a2b36e0e6a3dae6c0" }
+  ],
+  "data_identity": [
+    { "file": "evals/protocol.md", "sha256": "4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5", "state": "unchanged unfrozen handoff" },
+    { "file": "evals/deterministic-cases.v1.jsonl", "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48", "state": "unchanged 80 not_run designs" },
+    { "file": "evals/legacy/0.1.0/case.schema.json", "sha256": "42e7e123688374811e5477ad59047f513b8612584791abd497bffc34a3c4e89b", "state": "unchanged historical schema; not a runtime schema engine" },
+    { "file": "evals/legacy/0.1.0/cases.example.jsonl", "sha256": "b39e4ea14abbb07942dadb4cb07e3b52f79e8075682cd2fd5167a512bcb54d17", "state": "unchanged eight smoke-only text fixtures" },
+    { "file": "evals/records/preparation-2026-11-30.json", "sha256": "1ebcea10732711d83535839370be76a06e3656580564e530c87b5d931e885910", "state": "unchanged historical structural check; not current validation" },
+    { "file": "evals/design-links.v1.json", "sha256": "ea18bbb964bbd180daa78ea1fb03d80a583067975ee680de2f6207b6880654c7", "state": "17 proposed design links, not executed application mappings" }
+  ],
+  "review": {
+    "id": "CR-EVAL-001",
+    "method": "Direct implementation-author self-review; not independent approval",
+    "scope": "All authored code/tests, data contracts, input/gold boundary, CLI failure behavior and byte-preserved handoff",
+    "finding_recorded_at": "2026-11-30T03:57:31Z",
+    "finding": {
+      "id": "EVAL-001",
+      "severity": "blocking",
+      "location": "evals/prepare.mjs: prepareFiles",
+      "defect": "Individual fixture revalidation did not reject an empty API batch or duplicate control-only IDs; it could emit a misleading successful batch",
+      "fix": "Revalidate the whole fixture batch and design links before any output; snapshot fixtures before asynchronous writes",
+      "pre_fix_prepare_sha256": "c6de3b1d16a6f43201b0333562170780925f38bd9115e5c87ece460dbb3f6b15",
+      "pre_fix_git_blob": "97c1e877ca4ddff04dcc534da2ace91a408f4331",
+      "portable_fix_patch": "evals/records/api-batch-fix-v1.patch",
+      "patch_sha256": "1ee0a3727c7439d4db1acd946615eb38efa7035cd30a1dbcc78876e1f80232b6",
+      "patch_check": "git apply --check --reverse --unidiff-zero evals/records/api-batch-fix-v1.patch exited 0; reverse only in a disposable copy to reconstruct the pre-fix source"
+    },
+    "fix_re_reviewed_at": "2026-11-30T03:58:20Z",
+    "gate": "Passed for the exact source_identity above before any unit test execution",
+    "open_blocking_findings": 0
+  },
+  "executions": [
+    {
+      "kind": "contract_validation",
+      "command": "node evals/cli.mjs validate",
+      "started_at": "2026-11-30T03:58:40.025Z",
+      "finished_at": "2026-11-30T03:58:40.034Z",
+      "exit_code": 0,
+      "report": "evals/records/contract-validation-v1.json",
+      "report_sha256": "25a6f72f51d6cae7a84dac27538388a860530600fec37924c3275b5e6780f2e0",
+      "registry_designs": 80,
+      "registry_not_run": 80,
+      "legacy_smoke_records": 8
+    },
+    {
+      "kind": "reviewed_unit_and_cli_regression",
+      "command": "node --test --test-reporter=tap evals/foundation.test.mjs",
+      "finished_at": "2026-11-30T03:58:40Z",
+      "exit_code": 0,
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "duration_ms": 223.391,
+      "units": { "registry_and_legacy_contracts": 5, "safe_synthetic_input_adapter": 3, "offline_cli_and_preparation_boundary": 4 }
+    },
+    {
+      "kind": "retrospective_pre_fix_regression",
+      "purpose": "Demonstrate the actual reviewed defect after the fixed version passed its gate; not an initial-suite failure",
+      "setup": "Copied evals/ locally to .cache/eval-pre-fix-replay/evals and replaced only prepare.mjs using the exact preserved pre-fix Git blob; hash matched",
+      "command": "node --test --test-reporter=tap --test-name-pattern='creates no output for foreign state' .cache/eval-pre-fix-replay/evals/foundation.test.mjs",
+      "finished_at": "2026-11-30T03:59:34Z",
+      "exit_code": 1,
+      "tests": 1,
+      "passed": 0,
+      "failed": 1,
+      "skipped": 0,
+      "duration_ms": 42.416125,
+      "actual_error": { "name": "AssertionError", "code": "ERR_ASSERTION", "message": "Missing expected rejection.", "assertion": "evals/foundation.test.mjs:269, duplicate SMOKE-006 control-only record" },
+      "interpretation": "Expected red result: original prepareFiles incorrectly resolved instead of rejecting the duplicate batch"
+    },
+    {
+      "kind": "fixed_regression_rerun",
+      "command": "node --test --test-reporter=tap --test-name-pattern='creates no output for foreign state' evals/foundation.test.mjs",
+      "started_at": "2026-11-30T04:00:35Z",
+      "finished_at": "2026-11-30T04:00:35Z",
+      "exit_code": 0,
+      "tests": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "duration_ms": 42.174417,
+      "interpretation": "Same reviewed test now rejects foreign state, duplicate IDs, empty batches and broken links before creating output; this is a repeat, not an additional system scene"
+    }
+  ],
+  "cli_subprocess_evidence": {
+    "executed_by": "offline CLI and preparation boundary suite in evals/foundation.test.mjs",
+    "temporary_inputs": "Generated synthetic files under .cache/eval-foundation-test-<random>; removed in finally blocks",
+    "observed_rejections": [
+      { "case": "malformed JSON on physical line 2", "exit_code": 1, "stderr": "<temporary-file>:2 $: malformed JSON", "stdout_empty": true },
+      { "case": "unsupported fixture schema_version during prepare", "exit_code": 1, "field": "schema_version", "output_created": false },
+      { "case": "unsupported CLI option", "exit_code": 1 },
+      { "case": "existing preparation directory", "exit_code": 1, "error": "EEXIST", "existing_manifest_unchanged": true }
+    ],
+    "valid_preparation": { "exit_code": 0, "run_inputs": 4, "control_only_cases": 4, "control_records": 8, "gold_records": 8, "output_hashes_verified": true, "file_mode": "0600 on tested macOS host" }
+  },
+  "preservation_and_scope": {
+    "all_five_handoff_files_byte_equal": true,
+    "initial_whitespace_check": "git diff --cached --check exited 2 for the two original Markdown hard-break lines in evals/protocol.md; preserved rather than altering the input hash",
+    "record_format_fix": "A contextual fix patch also triggered two trailing-space warnings on its blank context markers; replaced it with a verified zero-context patch, without changing executable code",
+    "authored_whitespace_check": "git diff --cached --check -- evals ':!evals/protocol.md' exited 0 before unit tests",
+    "protected_paths_unchanged": ["web/", "server/", "scripts/", "task.md", "prd.md", "design.md", "README.md"],
+    "dependencies_downloaded": 0,
+    "services_started": 0,
+    "database_operations": 0,
+    "model_calls": 0,
+    "application_tests_executed": 0,
+    "quality_scenes_executed": 0,
+    "real_media_collected": 0,
+    "pushes_or_prs": 0
+  },
+  "outcome": "Bounded T-23 offline foundation verified; no claim that T-23 as a whole, T-24/T-25/T-26/T-27, or the product is complete",
+  "remaining": [
+    "Application adapters with authenticated UUID/ownership/version/confirmation binding and actual source/CR/test-selector/result mappings",
+    "System tests at each registry design's minimum evidence level; all 80 remain not_run",
+    "Authorized, annotated 40-scene quality data, real media, frozen protocol and denominators, scoring and independent input/gold access isolation",
+    "Coordinator reconciliation of root documents during integration; no conditional enhancements added as prerequisites"
+  ]
+}

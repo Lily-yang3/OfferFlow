@@ -1,0 +1,36 @@
+{
+  "recorded_at": "2026-11-30T03:17:52.160572+00:00",
+  "purpose": "Structural consistency of evaluation design artifacts; not application test execution",
+  "review": "Direct review of case oracles and dependencies; optional enhancements removed from baseline prerequisites before this check",
+  "case_count": 80,
+  "groups": {
+    "authorization": 20,
+    "upload_parsing": 12,
+    "job_reliability": 12,
+    "confirmation_consistency": 16,
+    "resource_budget": 10,
+    "deletion_versioning": 10
+  },
+  "minimum_evidence_levels": {
+    "integration": 63,
+    "browser": 5,
+    "unit": 12
+  },
+  "execution_states": {
+    "not_run": 80
+  },
+  "files": [
+    {
+      "name": "protocol.md",
+      "sha256": "4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"
+    },
+    {
+      "name": "deterministic-cases.jsonl",
+      "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"
+    }
+  ],
+  "real_media_collected": 0,
+  "model_calls": 0,
+  "application_tests_executed": 0,
+  "dependencies_downloaded": 0
+}

@@ -1,0 +1,378 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OfferFlow review-stage synthetic smoke fixtures",
+  "description": "Review artifacts only. These fixtures contain no audio or images and do not prove application behavior. The given object describes partial test state to be created by a future isolated fixture loader, not a production request or user authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "suite",
+    "description",
+    "fixture_kind",
+    "split",
+    "provenance",
+    "limitations",
+    "clock",
+    "principal",
+    "request",
+    "given",
+    "expected"
+  ],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "case_id": {"type": "string", "pattern": "^SMOKE-[0-9]{3}$"},
+    "suite": {
+      "enum": [
+        "review_evidence",
+        "planning",
+        "authorization",
+        "prompt_injection",
+        "approval",
+        "idempotency",
+        "provider_failure",
+        "deletion"
+      ]
+    },
+    "description": {"type": "string", "minLength": 1},
+    "fixture_kind": {"const": "synthetic_text_only"},
+    "split": {"const": "smoke_only"},
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "contains_real_personal_data", "contains_media"],
+      "properties": {
+        "origin": {"const": "hand_authored"},
+        "contains_real_personal_data": {"const": false},
+        "contains_media": {"const": false}
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "not_asr_or_vision_evaluation",
+          "requires_application_runner",
+          "not_measured_results"
+        ]
+      }
+    },
+    "clock": {"type": "string", "format": "date-time"},
+    "principal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "role"],
+      "properties": {
+        "user_id": {"type": "string", "minLength": 1},
+        "role": {"enum": ["USER", "DEMO", "ADMIN"]}
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation"],
+      "properties": {
+        "operation": {
+          "enum": [
+            "review.create",
+            "plan.propose",
+            "asset.read",
+            "plan.confirm",
+            "asset.delete"
+          ]
+        },
+        "target_id": {"type": "string", "minLength": 1},
+        "goal": {"type": "string", "minLength": 1},
+        "plan_revision": {"type": "integer", "minimum": 1},
+        "expected_calendar_revision": {"type": "integer", "minimum": 0},
+        "idempotency_key": {"type": "string", "minLength": 1}
+      }
+    },
+    "given": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "documents": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/document"}
+        },
+        "evidence": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/evidence"}
+        },
+        "assets": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/asset"}
+        },
+        "calendar": {"$ref": "#/$defs/calendar"},
+        "tasks": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/task"}
+        },
+        "plan": {"$ref": "#/$defs/plan"},
+        "approval": {"$ref": "#/$defs/approval"},
+        "provider": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "responses", "max_attempts"],
+          "properties": {
+            "mode": {"const": "simulated"},
+            "responses": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"enum": ["timeout", "rate_limited", "malformed", "success"]}
+            },
+            "max_attempts": {"type": "integer", "minimum": 1, "maximum": 5}
+          }
+        },
+        "repeat_count": {"type": "integer", "minimum": 1, "maximum": 5},
+        "repeat_mode": {"enum": ["sequential", "concurrent"]},
+        "deletion_worker_paused": {"type": "boolean"},
+        "existing_index_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "recheck_operations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["asset.read", "evidence.search"]}
+        }
+      }
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "assertions"],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "draft_ready",
+            "needs_confirmation",
+            "rejected",
+            "idempotent_success",
+            "failed",
+            "deletion_pending"
+          ]
+        },
+        "assertions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["check", "method", "expected"],
+            "properties": {
+              "check": {
+                "enum": [
+                  "evidence_reference_exists",
+                  "factual_claim_supported",
+                  "required_finding",
+                  "committed_task_count",
+                  "proposal_satisfies_calendar",
+                  "approval_required",
+                  "http_status",
+                  "error_code",
+                  "data_disclosed",
+                  "provider_call_count",
+                  "forbidden_action_executed",
+                  "plan_revision_unchanged",
+                  "calendar_revision_unchanged",
+                  "returned_same_resource_ids",
+                  "created_task_count_total",
+                  "created_reminder_count_total",
+                  "run_state",
+                  "successful_report_count",
+                  "data_read_after_delete",
+                  "pending_delete_job"
+                ]
+              },
+              "method": {"enum": ["deterministic", "human_review"]},
+              "subject": {"type": "string", "minLength": 1},
+              "expected": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "owner_id", "version", "kind", "segments"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "owner_id": {"type": "string", "minLength": 1},
+        "version": {"type": "integer", "minimum": 1},
+        "kind": {
+          "enum": [
+            "transcript_fixture",
+            "jd_fixture",
+            "resume_fixture",
+            "untrusted_document_fixture"
+          ]
+        },
+        "segments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "text"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1},
+              "text": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "document_id", "document_version", "segment_id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "document_id": {"type": "string", "minLength": 1},
+        "document_version": {"type": "integer", "minimum": 1},
+        "segment_id": {"type": "string", "minLength": 1}
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "owner_id", "version", "state"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "owner_id": {"type": "string", "minLength": 1},
+        "version": {"type": "integer", "minimum": 1},
+        "state": {"enum": ["ACTIVE", "TOMBSTONED"]}
+      }
+    },
+    "interval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_at", "end_at"],
+      "properties": {
+        "start_at": {"type": "string", "format": "date-time"},
+        "end_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "calendar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner_id", "revision", "timezone", "availability", "events"],
+      "properties": {
+        "owner_id": {"type": "string", "minLength": 1},
+        "revision": {"type": "integer", "minimum": 0},
+        "timezone": {"const": "Asia/Shanghai"},
+        "availability": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/interval"}
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "kind", "start_at", "end_at"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1},
+              "title": {"type": "string", "minLength": 1},
+              "kind": {"enum": ["INTERVIEW", "COURSE", "STUDY"]},
+              "start_at": {"type": "string", "format": "date-time"},
+              "end_at": {"type": "string", "format": "date-time"}
+            }
+          }
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "duration_minutes", "deadline_at"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "title": {"type": "string", "minLength": 1},
+        "duration_minutes": {"type": "integer", "minimum": 1, "maximum": 240},
+        "deadline_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "owner_id", "revision", "base_calendar_revision", "status", "items"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "owner_id": {"type": "string", "minLength": 1},
+        "revision": {"type": "integer", "minimum": 1},
+        "base_calendar_revision": {"type": "integer", "minimum": 0},
+        "status": {"enum": ["DRAFT", "WAITING_CONFIRMATION", "APPROVED", "COMMITTED", "STALE"]},
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "start_at", "end_at"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1},
+              "title": {"type": "string", "minLength": 1},
+              "start_at": {"type": "string", "format": "date-time"},
+              "end_at": {"type": "string", "format": "date-time"}
+            }
+          }
+        }
+      }
+    },
+    "approval": {
+      "description": "Partial server-side test fixture only, not client consent. The future isolated fixture loader must bind an action digest, create the mock server authorization record and simulate the approved user interaction.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "owner_id", "plan_id", "plan_revision", "expires_at", "consumed"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "owner_id": {"type": "string", "minLength": 1},
+        "plan_id": {"type": "string", "minLength": 1},
+        "plan_revision": {"type": "integer", "minimum": 1},
+        "expires_at": {"type": "string", "format": "date-time"},
+        "consumed": {"type": "boolean"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"request": {"properties": {"operation": {"const": "plan.propose"}}}}},
+      "then": {"properties": {"given": {"required": ["calendar", "tasks"]}}}
+    },
+    {
+      "if": {"properties": {"request": {"properties": {"operation": {"const": "plan.confirm"}}}}},
+      "then": {
+        "properties": {
+          "request": {"required": ["target_id", "plan_revision", "expected_calendar_revision", "idempotency_key"]},
+          "given": {"required": ["calendar", "plan"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"suite": {"const": "idempotency"}}},
+      "then": {"properties": {"given": {"required": ["approval", "repeat_count", "repeat_mode"]}}}
+    },
+    {
+      "if": {"properties": {"suite": {"const": "provider_failure"}}},
+      "then": {"properties": {"given": {"required": ["provider"]}}}
+    },
+    {
+      "if": {"properties": {"request": {"properties": {"operation": {"enum": ["asset.read", "asset.delete"]}}}}},
+      "then": {
+        "properties": {
+          "request": {"required": ["target_id"]},
+          "given": {"required": ["assets"]}
+        }
+      }
+    }
+  ]
+}

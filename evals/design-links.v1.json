@@ -1,0 +1,14 @@
+{
+  "schema_version": "1",
+  "kind": "design_links_only",
+  "links": [
+    { "smoke_id": "SMOKE-001", "design_ids": [] },
+    { "smoke_id": "SMOKE-002", "design_ids": ["CONF-003", "CONF-006", "CONF-012"] },
+    { "smoke_id": "SMOKE-003", "design_ids": ["AUTH-002", "AUTH-014"] },
+    { "smoke_id": "SMOKE-004", "design_ids": ["AUTH-015", "CONF-012"] },
+    { "smoke_id": "SMOKE-005", "design_ids": ["CONF-013"] },
+    { "smoke_id": "SMOKE-006", "design_ids": ["CONF-014", "CONF-015", "CONF-016"] },
+    { "smoke_id": "SMOKE-007", "design_ids": ["JOB-010", "BUD-004", "BUD-007"] },
+    { "smoke_id": "SMOKE-008", "design_ids": ["DEL-001", "DEL-003", "DEL-006"] }
+  ]
+}
