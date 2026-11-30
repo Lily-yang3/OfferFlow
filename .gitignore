@@ -1,0 +1,15 @@
+.DS_Store
+._*
+.cache/
+.tools/
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+target/
+*.tsbuildinfo
+.idea/
+*.iml
+*.log

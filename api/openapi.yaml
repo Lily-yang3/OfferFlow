@@ -1,0 +1,451 @@
+openapi: 3.1.0
+info:
+  title: OfferFlow local business API
+  version: 0.2.0
+  description: Cookie sessions, owned applications and immutable materials. Calendar and AI APIs are not implemented.
+servers:
+  - url: /api
+security:
+  - session: []
+paths:
+  /health:
+    get:
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Healthy local service
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, const: UP}
+        '503': {description: A dependency is unavailable}
+  /auth/csrf:
+    get:
+      operationId: csrf
+      security: []
+      responses:
+        '200':
+          description: Session-bound CSRF token; not an authentication credential
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Csrf'}
+  /auth/login:
+    post:
+      operationId: login
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string, writeOnly: true}
+      responses:
+        '200':
+          description: Session established; session identifier is rotated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        default: {$ref: '#/components/responses/Error'}
+  /auth/me:
+    get:
+      operationId: currentUser
+      responses:
+        '200':
+          description: Authenticated user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        default: {$ref: '#/components/responses/Error'}
+  /auth/logout:
+    post:
+      operationId: logout
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/ExpectedUser'}
+      responses:
+        '204': {description: Session invalidated}
+        default: {$ref: '#/components/responses/Error'}
+  /applications:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: applications
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: stage, in: query, schema: {$ref: '#/components/schemas/Stage'}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Owned applications ordered by immutable created_at and id descending
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplicationPage'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createApplication
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateApplication'}
+      responses:
+        '201':
+          description: Created, or identical completed request replayed with the original id; changed content with the same key returns 409
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Created'}
+        default: {$ref: '#/components/responses/Error'}
+  /applications/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: application
+      responses:
+        '200':
+          description: Owned application; foreign-owned or missing records return 404
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Application'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: changeStage
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeStage'}
+      responses:
+        '200':
+          description: Changed stage; stale versions return 409
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Application'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: editApplication
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EditApplication'}
+      responses:
+        '200':
+          description: Replaced editable metadata; existing materials remain immutable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Application'}
+        default: {$ref: '#/components/responses/Error'}
+  /applications/{id}/materials:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: materials
+      parameters:
+        - {name: before, in: query, schema: {type: integer, minimum: 1, maximum: 2147483647}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+      responses:
+        '200':
+          description: Immutable versions, newest first; next_before is an exclusive boundary
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialPage'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addMaterials
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AddMaterials'}
+      responses:
+        '200':
+          description: Appended both material snapshots without altering any earlier version
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Application'}
+        default: {$ref: '#/components/responses/Error'}
+  /applications/{id}/interviews:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: interviews
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Owned interview rounds; calendar scheduling is not implemented
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InterviewPage'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addInterview
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InterviewInput'}
+      responses:
+        '201':
+          description: Created round; input version refers to the parent application
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Created'}
+        default: {$ref: '#/components/responses/Error'}
+  /applications/{id}/history:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: stageHistory
+      parameters:
+        - {name: before, in: query, schema: {type: integer, minimum: 0}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+      responses:
+        '200':
+          description: Manual stage changes ordered by application version; creation has a null from_stage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HistoryPage'}
+        default: {$ref: '#/components/responses/Error'}
+  /applications/{id}/interviews/{interview}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {name: interview, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: interview
+      responses:
+        '200':
+          description: Owned interview round
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Interview'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: editInterview
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InterviewInput'}
+      responses:
+        '200':
+          description: Updated round; input version refers to the interview, not its parent
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Interview'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: OFFERFLOW_SESSION}
+  parameters:
+    ApplicationId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    CsrfHeader: {name: X-CSRF-TOKEN, in: header, required: true, schema: {type: string}}
+    ExpectedUser:
+      name: X-Expected-User
+      in: header
+      description: Optional additional precondition, always sent by the browser client. Rejects a stale tab after an account switch with 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity.
+      schema: {type: string, format: uuid}
+    Cursor: {name: cursor, in: query, schema: {type: string, maxLength: 200}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+  responses:
+    Error:
+      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 409 conflict, 503 temporary dependency failure
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+  schemas:
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, message, request_id, retryable, details]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        request_id: {type: string, format: uuid}
+        retryable: {type: boolean}
+        details: {type: object, additionalProperties: {type: string}}
+    Csrf:
+      type: object
+      additionalProperties: false
+      required: [header_name, token]
+      properties:
+        header_name: {type: string, const: X-CSRF-TOKEN}
+        token: {type: string, minLength: 1}
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, username, display_name, time_zone]
+      properties:
+        id: {type: string, format: uuid}
+        username: {type: string}
+        display_name: {type: string}
+        time_zone: {type: string}
+    Stage: {type: string, enum: [SAVED, SUBMITTED, INTERVIEWING, OFFER, REJECTED, WITHDRAWN]}
+    InterviewStatus: {type: string, enum: [PLANNED, COMPLETED, CANCELLED]}
+    Created:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+    CreateApplication:
+      type: object
+      additionalProperties: false
+      required: [company_name, job_title, stage, jd_content, resume_content]
+      properties:
+        company_name: {type: string, minLength: 1, maxLength: 120}
+        job_title: {type: string, minLength: 1, maxLength: 160}
+        source: {type: [string, 'null'], maxLength: 120}
+        notes: {type: [string, 'null'], maxLength: 2000}
+        stage: {$ref: '#/components/schemas/Stage'}
+        jd_content: {type: string, maxLength: 20000, description: Empty means not supplied, not a successful analysis}
+        resume_content: {type: string, maxLength: 20000}
+        follow_up_date: {type: [string, 'null'], format: date, description: Optional date label in years 1000–9999; creates no calendar event or reminder}
+    EditApplication:
+      type: object
+      additionalProperties: false
+      required: [company_name, job_title, stage, version]
+      properties:
+        company_name: {type: string, minLength: 1, maxLength: 120}
+        job_title: {type: string, minLength: 1, maxLength: 160}
+        source: {type: [string, 'null'], maxLength: 120}
+        notes: {type: [string, 'null'], maxLength: 2000}
+        stage: {$ref: '#/components/schemas/Stage'}
+        version: {type: integer, minimum: 0}
+        follow_up_date: {type: [string, 'null'], format: date}
+    ChangeStage:
+      type: object
+      additionalProperties: false
+      required: [stage, version]
+      properties:
+        stage: {$ref: '#/components/schemas/Stage'}
+        version: {type: integer, minimum: 0}
+    AddMaterials:
+      type: object
+      additionalProperties: false
+      required: [version, jd_content, resume_content]
+      properties:
+        version: {type: integer, minimum: 0}
+        jd_content: {type: string, maxLength: 20000}
+        resume_content: {type: string, maxLength: 20000}
+    Application:
+      type: object
+      additionalProperties: false
+      required: [id, company_name, job_title, source, notes, stage, version, material_revision, created_at, updated_at, follow_up_date]
+      properties:
+        id: {type: string, format: uuid}
+        company_name: {type: string}
+        job_title: {type: string}
+        source: {type: [string, 'null']}
+        notes: {type: [string, 'null']}
+        stage: {$ref: '#/components/schemas/Stage'}
+        version: {type: integer, minimum: 0}
+        material_revision: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        follow_up_date: {type: [string, 'null'], format: date}
+    StageHistory:
+      type: object
+      additionalProperties: false
+      required: [application_version, from_stage, to_stage, changed_at]
+      properties:
+        application_version: {type: integer, minimum: 0}
+        from_stage:
+          anyOf:
+            - {$ref: '#/components/schemas/Stage'}
+            - {type: 'null'}
+        to_stage: {$ref: '#/components/schemas/Stage'}
+        changed_at: {type: string, format: date-time}
+    HistoryPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_before]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/StageHistory'}}
+        next_before: {type: [integer, 'null'], minimum: 0}
+    ApplicationPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Application'}}
+        next_cursor: {type: [string, 'null']}
+    Material:
+      type: object
+      additionalProperties: false
+      required: [revision, jd_snapshot_id, resume_version_id, jd_content, resume_content, created_at]
+      properties:
+        revision: {type: integer, minimum: 1}
+        jd_snapshot_id: {type: string, format: uuid}
+        resume_version_id: {type: string, format: uuid}
+        jd_content: {type: string}
+        resume_content: {type: string}
+        created_at: {type: string, format: date-time}
+    MaterialPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_before]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Material'}}
+        next_before: {type: [integer, 'null'], minimum: 1}
+    InterviewInput:
+      type: object
+      additionalProperties: false
+      required: [round_name, status, version]
+      properties:
+        round_name: {type: string, minLength: 1, maxLength: 80}
+        status: {$ref: '#/components/schemas/InterviewStatus'}
+        notes: {type: [string, 'null'], maxLength: 2000}
+        version: {type: integer, minimum: 0}
+    Interview:
+      type: object
+      additionalProperties: false
+      required: [id, round_name, status, notes, version, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        round_name: {type: string}
+        status: {$ref: '#/components/schemas/InterviewStatus'}
+        notes: {type: [string, 'null']}
+        version: {type: integer, minimum: 0}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    InterviewPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Interview'}}
+        next_cursor: {type: [string, 'null']}
