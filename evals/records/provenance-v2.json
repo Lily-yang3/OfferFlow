@@ -1,0 +1,97 @@
+{
+  "schema_version": "offerflow-eval-record/1",
+  "experiment_id": "T23-provenance-correction-2026-11-30-v2",
+  "purpose": "Correct the existing offline preparation API's provenance binding; no application or model evaluation",
+  "baseline_commit": "28bd825f8507c2349a9a02d6d5293c5b443410bd",
+  "source_state": "Reviewed uncommitted correction to evals/; the containing commit preserves this exact source identity",
+  "runtime": { "node": "v24.14.0", "platform": "darwin", "arch": "arm64" },
+  "source_identity": [
+    { "file": "evals/contracts.mjs", "sha256": "239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757" },
+    { "file": "evals/prepare.mjs", "sha256": "55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef" },
+    { "file": "evals/cli.mjs", "sha256": "a83e63b5c6ebab737404a4c2e7c361dd0f58b1228b8a6418505d6571cb17cbaf" },
+    { "file": "evals/foundation.test.mjs", "sha256": "8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b" }
+  ],
+  "input_identity": [
+    { "file": "evals/deterministic-cases.v1.jsonl", "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48" },
+    { "file": "evals/legacy/0.1.0/cases.example.jsonl", "sha256": "b39e4ea14abbb07942dadb4cb07e3b52f79e8075682cd2fd5167a512bcb54d17" },
+    { "file": "evals/design-links.v1.json", "sha256": "ea18bbb964bbd180daa78ea1fb03d80a583067975ee680de2f6207b6880654c7" }
+  ],
+  "review": {
+    "id": "CR-EVAL-002",
+    "finding_origin": "Coordinator direct review of the exported API boundary",
+    "method": "Implementation-author direct review of the correction, regression tests and unchanged CLI call site",
+    "reviewed_at": "2026-11-30T04:15:04Z",
+    "defect": "A schema-valid request.goal edit after loadFoundation passed validation but retained the original source hash; identities were also read from mutable caller state after awaits",
+    "fix": "Privately retain a load-time snapshot, compare the complete prepared snapshot against it before output, and write identities from that same detached batch",
+    "policy": "Reject modified or reconstructed loader results; deliberate edits must be saved to a new input file and reloaded",
+    "gate": "Passed for source_identity above before either current-source tests or the isolated baseline diagnostic",
+    "open_blocking_findings": 0
+  },
+  "executions": [
+    {
+      "kind": "reviewed_foundation_regression",
+      "command": "node --test --test-reporter=tap evals/foundation.test.mjs",
+      "started_at": "2026-11-30T04:16:00Z",
+      "finished_at": "2026-11-30T04:16:00Z",
+      "exit_code": 0,
+      "tests": 14, "passed": 14, "failed": 0, "skipped": 0, "cancelled": 0,
+      "units": { "registry_and_legacy_contracts": 5, "safe_synthetic_input_adapter": 3, "offline_cli_and_preparation_boundary": 6 },
+      "duration_ms": 263.284625
+    },
+    {
+      "kind": "preserved_baseline_red_replay",
+      "setup": "Copied evals/ to .cache/eval-provenance-replay/evals; restored only contracts.mjs and prepare.mjs with git show 28bd825:evals/<file>; kept the newly reviewed tests",
+      "baseline_source_identity": {
+        "contracts.mjs": "c7a047def8bd722fda8e7689053d96b3e0ba255f1c44c31df18dba5fcc0cc074",
+        "prepare.mjs": "764c88598619df239d2939308a92522aca84d0988e14147609a43c9f058d03e8"
+      },
+      "command": "node --test --test-reporter=tap --test-name-pattern='schema-valid API edits|keeps provenance' .cache/eval-provenance-replay/evals/foundation.test.mjs",
+      "started_at": "2026-11-30T04:16:00Z",
+      "finished_at": "2026-11-30T04:16:00Z",
+      "exit_code": 1,
+      "tests": 2, "passed": 0, "failed": 2, "skipped": 0,
+      "duration_ms": 62.568125,
+      "observations": [
+        { "mutation": "Schema-valid request.goal = 'A different synthetic request' after loading", "error": "ERR_ASSERTION: Missing expected rejection.", "assertion": "evals/foundation.test.mjs:268" },
+        { "mutation": "identities[1].sha256 changed during the first filesystem await", "error": "ERR_ASSERTION: manifest source identities differ", "actual_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "expected_sha256": "b39e4ea14abbb07942dadb4cb07e3b52f79e8075682cd2fd5167a512bcb54d17", "assertion": "evals/foundation.test.mjs:298" }
+      ],
+      "interpretation": "Expected diagnostic failures on the preserved old implementation, run after the new review gate; not failures hidden from the current-source results"
+    },
+    {
+      "kind": "fixed_targeted_rerun",
+      "command": "node --test --test-reporter=tap --test-name-pattern='schema-valid API edits|keeps provenance|writes separate private inputs' evals/foundation.test.mjs",
+      "started_at": "2026-11-30T04:16:50Z",
+      "finished_at": "2026-11-30T04:16:50Z",
+      "exit_code": 0,
+      "tests": 3, "passed": 3, "failed": 0, "skipped": 0,
+      "duration_ms": 120.763458,
+      "verified": [
+        "Schema-valid payload edits and pre-call identity edits reject before creating a directory",
+        "Caller payload/identity edits during awaits do not affect emitted inputs or manifest sources",
+        "An intentionally edited JSONL file loaded afresh is accepted and its actual byte hash is recorded",
+        "Reloading that same edited file reproduces every emitted input/control/gold file byte-for-byte",
+        "Normal CLI preparation still emits four inputs and eight control/gold records with correct source/output hashes and overwrite rejection"
+      ]
+    }
+  ],
+  "reproduction": {
+    "manifest_source_binding": "verified_load_snapshot",
+    "steps": [
+      "Retain the actual source files named by manifest.sources and the runner source version recorded by the CLI",
+      "Verify source file SHA-256 values; for a deliberate change, write a new synthetic JSONL file rather than editing the loaded API object",
+      "Call loadFoundation with those file paths, then prepareFiles on that original unchanged result, or use the CLI prepare command with matching --registry/--fixtures/--links",
+      "Use a new output directory and compare the input/control/gold bytes or manifest.files hashes"
+    ],
+    "boundary": "Source paths describe locations at load time. This enforces data/hash consistency, not trusted identity, consent, material licensing or model isolation."
+  },
+  "preservation": {
+    "previous_commit_and_records": "28bd825 and all existing v1 records retained unchanged",
+    "registry_statuses": { "not_run": 80 },
+    "legacy_smoke_fixtures": 8,
+    "application_tests_executed": 0,
+    "quality_scenes_executed": 0,
+    "model_calls": 0,
+    "downloads_or_services": 0
+  },
+  "outcome": "Bounded provenance correction verified; full T-23 and later application/system/model evaluation remain separate"
+}

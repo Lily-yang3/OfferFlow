@@ -244,6 +244,7 @@ describe('offline CLI and preparation boundary', () => {
       if (process.platform !== 'win32') assert.equal(statSync(join(output, 'inputs', name)).mode & 0o777, 0o600)
     }
     const manifestBefore = readFileSync(join(output, 'manifest.json'), 'utf8')
+    assert.deepEqual(JSON.parse(manifestBefore).sources, (await loadFoundation()).identities)
     for (const identity of JSON.parse(manifestBefore).files) {
       const content = readFileSync(join(output, identity.file))
       assert.equal(identity.bytes, content.byteLength)
@@ -253,6 +254,49 @@ describe('offline CLI and preparation boundary', () => {
     assert.equal(repeated.status, 1)
     assert.match(repeated.stderr, /EEXIST/)
     assert.equal(readFileSync(join(output, 'manifest.json'), 'utf8'), manifestBefore)
+  }))
+
+  it('rejects schema-valid API edits without output and replays edits loaded from actual files', async () => withTemp(async (directory) => {
+    for (const mutate of [
+      (data) => { data.fixtureEntries[0].value.request.goal = 'A different synthetic request' },
+      (data) => { data.identities[1].sha256 = '0'.repeat(64) },
+    ]) {
+      const data = await loadFoundation()
+      mutate(data)
+      validateFixture(data.fixtureEntries[0].value)
+      const output = join(directory, 'not-created')
+      await assert.rejects(() => prepareFiles(data, output), /loaded data or source identities changed/)
+      assert.equal(existsSync(output), false)
+    }
+
+    const changed = clone(fixtures)
+    changed[0].request.goal = 'A different synthetic request'
+    const source = join(directory, 'changed.jsonl')
+    writeFileSync(source, `${changed.map((fixture) => JSON.stringify(fixture)).join('\n')}\n`)
+    const paths = { ...defaults, fixtures: source }
+    const output = join(directory, 'changed')
+    await prepareFiles(await loadFoundation(paths), output)
+    const manifest = JSON.parse(readFileSync(join(output, 'manifest.json'), 'utf8'))
+    assert.equal(manifest.sources[1].sha256, createHash('sha256').update(readFileSync(source)).digest('hex'))
+    assert.equal(JSON.parse(readFileSync(join(output, 'inputs/SMOKE-001.json'), 'utf8')).user_request, changed[0].request.goal)
+    const replay = join(directory, 'replay')
+    await prepareFiles(await loadFoundation(paths), replay)
+    for (const { file } of manifest.files) assert.deepEqual(readFileSync(join(output, file)), readFileSync(join(replay, file)), file)
+  }))
+
+  it('keeps provenance and inputs fixed across preparation awaits', async () => withTemp(async (directory) => {
+    const data = await loadFoundation()
+    const originalSources = clone(data.identities)
+    const originalInput = toRunInput(data.fixtures[0])
+    const output = join(directory, 'prepared')
+    const pending = prepareFiles(data, output)
+    // The call has reached its first filesystem await; no timer or filesystem mock is needed.
+    data.identities[1].sha256 = '0'.repeat(64)
+    data.fixtureEntries[0].value.request.goal = 'A later synthetic request'
+    await pending
+    const manifest = JSON.parse(readFileSync(join(output, 'manifest.json'), 'utf8'))
+    assert.deepEqual(manifest.sources, originalSources)
+    assert.deepEqual(JSON.parse(readFileSync(join(output, 'inputs/SMOKE-001.json'), 'utf8')), originalInput)
   }))
 
   it('creates no output for foreign state, duplicate control-only IDs, empty API batches or broken links', async () => withTemp(async (directory) => {

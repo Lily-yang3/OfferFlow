@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 export const CONTRACT_VERSION = 'offerflow-eval-foundation/1'
 export const groups = Object.freeze({
@@ -16,6 +17,9 @@ export const defaults = Object.freeze({
   fixtures: fileURLToPath(new URL('./legacy/0.1.0/cases.example.jsonl', import.meta.url)),
   links: fileURLToPath(new URL('./design-links.v1.json', import.meta.url)),
 })
+
+// Caller-editable source hashes must not certify caller-edited fixture data.
+const loadedSnapshots = new WeakMap()
 
 export class ContractError extends Error {
   constructor(location, reason) {
@@ -353,6 +357,12 @@ export function validateDesignLinks(value, registry, fixtures, file = '<design-l
 
 export const sha256 = (content) => createHash('sha256').update(content).digest('hex')
 
+export function verifyLoadedSnapshot(foundation, snapshot) {
+  const loaded = loadedSnapshots.get(foundation)
+  requireValue(loaded !== undefined, location('<foundation>'), 'prepareFiles requires the original loadFoundation result')
+  requireValue(isDeepStrictEqual(snapshot, loaded), location('<foundation>'), 'loaded data or source identities changed; save edited inputs and reload with loadFoundation')
+}
+
 export async function readSource(file) {
   let content
   try {
@@ -385,5 +395,7 @@ export async function loadFoundation(paths = defaults) {
     fail(location(paths.links), 'malformed JSON')
   }
   validateDesignLinks(links, registry, fixtures, paths.links)
-  return { registry, fixtures, fixtureEntries, links, identities: [registryFile.identity, fixtureFile.identity, linksFile.identity] }
+  const foundation = { registry, fixtures, fixtureEntries, links, identities: [registryFile.identity, fixtureFile.identity, linksFile.identity] }
+  loadedSnapshots.set(foundation, structuredClone(foundation))
+  return foundation
 }

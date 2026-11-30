@@ -44,10 +44,21 @@ Use a different output directory on each preparation run.
 exports `toRunInput` and `prepareFiles`. Registry v1 is selected by this API/CLI;
 records retain the supplied seven fields, without retrofitting a version into
 historical data. Fixture version must be `0.1.0`; link version must be `1`.
-`prepareFiles` accepts a `loadFoundation` result, rechecks batch IDs/design links,
-and snapshots the fixtures before asynchronous writes. For a new recorded
-experiment, edit a separate local input file and reload it so source hashes refer
-to the actual bytes, rather than mutating the loaded data in memory.
+`prepareFiles` requires an **unchanged, original `loadFoundation` result**. Loading
+privately binds the parsed batch and its source identities. Preparation snapshots
+the whole batch, rechecks contracts and verifies that binding **before creating
+any output**. Even schema-valid in-memory edits fail explicitly; copied/reconstructed
+loader results are not accepted. Identity metadata and payloads use the same
+snapshot, so edits to the caller's objects during filesystem awaits cannot change
+the emitted provenance. The manifest labels this `verified_load_snapshot`.
+
+For a new recorded experiment, edit a separate local input file and reload it.
+The `sources` hashes then identify the actual bytes used, not merely an origin for
+later edits. To reproduce inputs, retain those files and the runner source version
+recorded by the CLI, check their hashes, then rerun `prepare` into a new directory.
+Each emitted file also has a hash in the manifest; unchanged source bytes and
+runner version reproduce the exact input/control/gold bytes. Source file paths
+are locations at load time, not a promise that those paths will never change.
 
 This is a purpose-built **foundation profile**, not a JSON Schema implementation.
 The original schema is historical documentation, not executed or downloaded.
@@ -114,6 +125,8 @@ are preparation measures, not a claim of OS isolation between same-user processe
 
 ## Review, experiments, and integration
 
+### Initial foundation (`28bd825`)
+
 CR-EVAL-001 is a direct self-review of code, tests, contracts and preservation
 boundaries, not an independent review or a trusted automated approval. It found
 that `prepareFiles` originally checked records individually but did not reject
@@ -150,6 +163,23 @@ Measured metadata and the review/failure/fix chronology are in
 inputs and executable sources. Recorded timings describe these tiny offline
 checks, not application performance. No system scenario, quality scene, media
 processing, model call or provider retry was executed.
+
+### Provenance correction
+
+The coordinator identified that valid API edits could retain the original file
+hashes, and that source metadata could change during preparation awaits. CR-EVAL-002
+reviewed the enforced load-time binding and shared snapshot before tests.
+Replaying the two new regressions on preserved commit `28bd825` produced two real
+failures: a missing rejection for the changed request and a changed manifest hash.
+The corrected full suite passed **14/14**; the subsequent selector
+`schema-valid API edits|keeps provenance|writes separate private inputs` passed
+**3/3**, including unchanged CLI preparation.
+
+[provenance-v2.json](records/provenance-v2.json) records the source identities,
+review gate, red/green commands and byte-for-byte replay check. All v1 records
+remain historical and unchanged. To make an intentional data change, write a new
+synthetic JSONL file and reload it; mutating the loaded API result is now rejected,
+not just discouraged by documentation. No application/model test mappings changed.
 
 To continue experiments, retain these versioned records, rerun the commands on
 the reviewed source, and save a new record/version with actual hashes and outcomes.

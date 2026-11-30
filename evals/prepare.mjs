@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { CONTRACT_VERSION, ContractError, location, sha256, validateDesignLinks, validateFixture, validateFixtures } from './contracts.mjs'
+import { CONTRACT_VERSION, ContractError, location, sha256, validateDesignLinks, validateFixture, validateFixtures, verifyLoadedSnapshot } from './contracts.mjs'
 
 export function toRunInput(fixture, where = location('<fixture>')) {
   validateFixture(fixture, where)
@@ -40,12 +40,11 @@ export function toRunInput(fixture, where = location('<fixture>')) {
 
 export async function prepareFiles(foundation, output) {
   // Recheck the batch as well as each conversion before writing, including API callers.
-  const fixtures = validateFixtures(foundation.fixtureEntries)
-  validateDesignLinks(foundation.links, foundation.registry, fixtures)
-  const prepared = foundation.fixtureEntries.map(({ value, location: where }) => {
-    const fixture = structuredClone(value)
-    return { fixture, input: toRunInput(fixture, where) }
-  })
+  const batch = structuredClone(foundation)
+  const fixtures = validateFixtures(batch.fixtureEntries)
+  validateDesignLinks(batch.links, batch.registry, fixtures)
+  const prepared = batch.fixtureEntries.map(({ value: fixture, location: where }) => ({ fixture, input: toRunInput(fixture, where) }))
+  verifyLoadedSnapshot(foundation, batch)
   await mkdir(output, { mode: 0o700 })
   await Promise.all(['inputs', 'control', 'gold'].map((name) => mkdir(join(output, name), { mode: 0o700 })))
   const emitted = []
@@ -70,7 +69,8 @@ export async function prepareFiles(foundation, output) {
   const manifest = {
     schema_version: CONTRACT_VERSION,
     purpose: 'synthetic_smoke_preparation_only',
-    sources: foundation.identities,
+    source_binding: 'verified_load_snapshot',
+    sources: batch.identities,
     cases,
     files: emitted,
     boundary: 'Only inputs/ contains candidate run inputs. Never expose control/, gold/, source fixtures, or this manifest to a model/agent. No application authorization has been established.',
