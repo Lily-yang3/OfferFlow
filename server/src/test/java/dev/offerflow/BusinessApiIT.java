@@ -95,14 +95,25 @@ class BusinessApiIT {
 			assertStatus(response, 401);
 			assertThat(body(response).get("code").asString()).isEqualTo("UNAUTHENTICATED");
 		}
-		assertThat(alice.beforeLogin).isNotEqualTo(alice.sessionCookie());
-		assertThat(alice.loginHeaders.toLowerCase()).contains("httponly", "samesite=lax");
+		assertThat(alice.beforeLogin.equals(alice.sessionCookie())).as("Login rotates the session identifier").isFalse();
+		for (var flag : List.of("httponly", "samesite=lax")) {
+			assertThat(alice.loginHeaders.toLowerCase().contains(flag)).as("Session cookie has %s", flag).isTrue();
+		}
 		assertThat(alice.get("/api/auth/me").body()).doesNotContain("password", "credentials", "authorities");
 		var denied = alice.send("POST", "/api/applications", json.writeValueAsString(input("CSRF probe")), Map.of(
 			"Content-Type", "application/json", "Idempotency-Key", UUID.randomUUID().toString()));
 		assertStatus(denied, 403);
 		assertThat(body(denied).get("code").asString()).isEqualTo("CSRF_INVALID");
 		assertThat(count("applications", alice.id)).isZero();
+		var application = create(alice, "Session replay sentinel");
+		var authenticatedCookie = "OFFERFLOW_SESSION=" + alice.sessionCookie();
+		var authenticatedCsrf = alice.token();
+		try (var replay = HttpClient.newHttpClient()) {
+			assertStatus(rawSessionWrite(replay, authenticatedCookie, authenticatedCsrf, alice.id, application, "APPLIED", 0), 200);
+			assertRevokedSession(replay, "OFFERFLOW_SESSION=" + alice.beforeLogin, alice.beforeLoginCsrf, application);
+			assertStatus(replay.send(request("/api/applications/" + application).header("Cookie", authenticatedCookie).GET().build(),
+				HttpResponse.BodyHandlers.ofString()), 200);
+		}
 		assertStatus(alice.write("POST", "/api/auth/logout", null, null), 204);
 		assertStatus(alice.get("/api/auth/me"), 401);
 		var expiredRead = alice.send("GET", "/api/applications", null, Map.of("X-Expected-User", alice.id.toString()));
@@ -113,7 +124,55 @@ class BusinessApiIT {
 			"X-CSRF-TOKEN", alice.token(), "Idempotency-Key", UUID.randomUUID().toString()));
 		assertStatus(expiredWrite, 401);
 		assertThat(body(expiredWrite).get("code").asString()).isEqualTo("UNAUTHENTICATED");
-		assertThat(count("applications", alice.id)).isZero();
+		try (var replay = HttpClient.newHttpClient()) {
+			assertRevokedSession(replay, authenticatedCookie, authenticatedCsrf, application);
+			assertStatus(alice.login(alice.username, alice.password), 200);
+			var currentCookie = "OFFERFLOW_SESSION=" + alice.sessionCookie();
+			assertThat(currentCookie.equals(authenticatedCookie)).as("A new login does not restore the logged-out token").isFalse();
+			assertStatus(rawSessionWrite(replay, currentCookie, alice.token(), alice.id, application, "OFFER", 1), 200);
+			var stillRevoked = replay.send(request("/api/applications/" + application).header("Cookie", authenticatedCookie).GET().build(),
+				HttpResponse.BodyHandlers.ofString());
+			assertStatus(stillRevoked, 401);
+			assertThat(body(stillRevoked).get("code").asString()).isEqualTo("UNAUTHENTICATED");
+		}
+		assertThat(count("applications", alice.id)).isEqualTo(1);
+		assertThat(body(alice.get("/api/applications/" + application)).get("stage").asString()).isEqualTo("OFFER");
+	}
+
+	private void assertRevokedSession(HttpClient replay, String cookie, String csrf, String application) throws Exception {
+		var before = db.queryForMap("SELECT stage, version, updated_at FROM applications WHERE id = ? AND owner_id = ?",
+			application, alice.id.toString());
+		var deniedRead = replay.send(request("/api/applications/" + application).header("Cookie", cookie).GET().build(),
+			HttpResponse.BodyHandlers.ofString());
+		assertStatus(deniedRead, 401);
+		assertThat(body(deniedRead).get("code").asString()).isEqualTo("UNAUTHENTICATED");
+		assertThat(deniedRead.body()).doesNotContain("Session replay sentinel", "company_name", "job_title");
+		var deniedWrite = rawSessionWrite(replay, cookie, csrf, alice.id, application, "OFFER", 1);
+		assertStatus(deniedWrite, 403);
+		assertThat(body(deniedWrite).get("code").asString()).isEqualTo("CSRF_INVALID");
+
+		// Revocation also invalidates synchronizer CSRF; use a fresh anonymous token to test the auth boundary, not just CSRF.
+		var bootstrap = replay.send(request("/api/auth/csrf").header("Cookie", cookie).GET().build(), HttpResponse.BodyHandlers.ofString());
+		assertThat(bootstrap.statusCode()).as("CSRF bootstrap status").isEqualTo(200);
+		var anonymousCookie = bootstrap.headers().allValues("set-cookie").stream().map(value -> value.split(";", 2)[0])
+			.filter(value -> value.startsWith("OFFERFLOW_SESSION=")).findFirst()
+			.orElseThrow(() -> new AssertionError("Replaying a revoked token must establish a new anonymous session"));
+		assertThat(anonymousCookie.equals(cookie)).as("CSRF bootstrap does not revive the revoked session").isFalse();
+		var anonymousWrite = rawSessionWrite(replay, anonymousCookie, body(bootstrap).get("token").asString(),
+			alice.id, application, "OFFER", 1);
+		assertStatus(anonymousWrite, 401);
+		assertThat(body(anonymousWrite).get("code").asString()).isEqualTo("UNAUTHENTICATED");
+		assertThat(db.queryForMap("SELECT stage, version, updated_at FROM applications WHERE id = ? AND owner_id = ?",
+			application, alice.id.toString())).isEqualTo(before);
+		assertThat(count("applications", alice.id)).isEqualTo(1);
+	}
+
+	private HttpResponse<String> rawSessionWrite(HttpClient replay, String cookie, String csrf, UUID owner,
+			String application, String stage, long version) throws Exception {
+		return replay.send(request("/api/applications/" + application).header("Cookie", cookie)
+			.header("X-CSRF-TOKEN", csrf).header("X-Expected-User", owner.toString()).header("Content-Type", "application/json")
+			.method("PATCH", HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("stage", stage, "version", version)))).build(),
+			HttpResponse.BodyHandlers.ofString());
 	}
 
 	@Test
@@ -979,12 +1038,13 @@ class BusinessApiIT {
 		final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
 		final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).connectTimeout(Duration.ofSeconds(5)).build();
 		final String beforeLogin;
+		final String beforeLoginCsrf;
 		final String loginHeaders;
 
 		Client() throws Exception {
 			try {
 				users.insert(new UserMapper.UserRow(id, username, passwords.encode(password), "Synthetic integration user", "UTC", NOW));
-				token();
+				beforeLoginCsrf = token();
 				beforeLogin = sessionCookie();
 				var response = login(username, password);
 				assertStatus(response, 200);
