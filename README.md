@@ -2,22 +2,24 @@
 
 面向应届生的全栈求职管理与面试成长应用。目标是打通投递、日程、多模态面试复盘、学习计划和人工确认，而不是只有一个聊天接口。
 
-**当前已验收：T-01–T-07 的现有手动业务与 T-08 的 M1 HTTP 基础。** 投递、日历、问题与答案修订、学习任务和完整数据总览可在本机连贯使用。[task.md](task.md) 第 12–15 节保留第一批历史，第 16 节记录第二批直接自审、失败修复和真实验收。提醒发送、上传、Worker、Agent、模型质量评测和线上部署仍未实现；没有启用收费模型或真实个人资料，不把本地基础交付称为完整智能平台。
+**当前已验收：T-01–T-07 的现有手动业务与 T-08 的 M1 HTTP 基础；T-09 仅完成离线可靠性切片。** 投递、日历、问题与答案修订、学习任务和完整数据总览可在本机连贯使用。[task.md](task.md) 第 12–16 节保留手动业务验收，第 20 节记录后台任务核心的专项自审、失败修复与真实数据库证据。真实 RabbitMQ/生产 Worker 接线、提醒发送、上传、Agent、模型质量评测和线上部署尚未完成；没有启用收费模型或真实个人资料，不把本地基础交付称为完整智能平台。
 
 另已并入 **T-23 离线评测基础**，仅覆盖契约校验和合成输入准备，不是系统或模型质量评测完成；整合记录见 task.md 第 14 节。
 
 第二批源码验收点为 `d883e8a`：前端 48、后端 47 个单元及 67 个真实 HTTP/MySQL/升级执行全部通过；真实 Chrome 完成 11 组流程、18 张截图。本批未修改 `evals/`，这些数量不代表其 80 个系统设计或 40 个模型质量场景已经执行。
 
-**当前 Java 基线：开发、编译目标和运行统一为 Java 25。** 2026-12-02 按用户决定替代原 Java 21 目标；旧记录中 JDK 25 / release 21、class major 65 和未测真实 Java 21 的事实保留，但 Java 21 不再是当前发布门禁。迁移与验证记录见 task.md 第 19 节；T-09 候选 `44543d3` 保留待后续验收，不因这次环境迁移而标为完成。
+**当前 Java 基线：开发、编译目标和运行统一为 Java 25。** 2026-12-02 按用户决定替代原 Java 21 目标；旧记录中 JDK 25 / release 21、class major 65 和未测真实 Java 21 的事实保留，但 Java 21 不再是当前发布门禁。迁移与验证记录见 task.md 第 19 节；该迁移本身没有验收 T-09，后续专项结果单独见第 20 节。
 
 迁移验证源码为 `5000417`：6 个脚本单元、62 个后端单元、89 个真实 HTTP/MySQL/升级/子 JVM 执行通过；实际编译 release 25，打包 JAR 的 121 个自有应用类全部 major 69、minor 0。Oracle JDK 25.0.4 上恢复预览后完成 8 组真实 Chrome 检查，原有业务数据摘要一致。继承测试编译错误及浏览器辅助脚本错误的失败、修正和复查记录均保留，不把本轮兼容验证当作 T-09 或真实 broker 验收。
+
+T-09 离线切片验证源码为 `b411ffd`：20 个任务单元执行、44 个真实 MySQL/HTTP/升级执行通过，包含 6 个真实子 JVM 的恢复实验。已修复发布额度耗尽后无法恢复，以及结构化任务日志因重复字段丢失的问题。新 JAR 的 122 个自有类仍全部为 major 69；自有预览恢复，原有 19 张业务表的 216 条记录与已应用迁移校验和不变。发布确认是明确标注的测试边界，不是真实 broker 证据；官方客户端约 3.89 MB 和 RabbitMQ 镜像约 134 MB 两个下载批次均未批准、未下载。
 
 ## 文档与目录
 
 | 路径 | 用途 |
 |---|---|
 | [prd.md](prd.md)、[design.md](design.md)、[task.md](task.md) | 需求、设计、任务与真实验收记录 |
-| `api/openapi.yaml` | 投递、日历、学习与总览 API；生成 `web/src/api/schema.d.ts` |
+| `api/openapi.yaml` | 投递、日历、学习、总览与任务元数据/受控恢复 API；生成 `web/src/api/schema.d.ts` |
 | `web/` | React、TypeScript、React Router、TanStack Query、RHF/Zod |
 | `server/` | Java 25 开发/编译/运行、Spring Boot、Security、MyBatis-Plus、Flyway |
 | `compose.yaml` | 独立、固定摘要的 MySQL 8.4 LTS，仅绑定本机 |
@@ -132,6 +134,14 @@ node scripts/local.mjs stop
 
 HTTP 请求完成事件输出 JSON、服务器生成的 `request_id`、有限业务区域/方法、状态和耗时，不记录请求体、原始请求 URL、Cookie 或凭据。`offerflow.http.requests` 仅使用有限 area/method/outcome 标签；本机 JMX 的 `org.springframework.boot:type=Endpoint,name=Metrics,...` 提供指标入口，HTTP 仍只开放 health，未开启远程 JMX 监听。可用 JDK 的本地 JMX 客户端连接本工作区 API 进程读取；不存在公开 `/api/metrics` 接口。该基础不包含未来 Worker/Agent 追踪与运行页。
 
+## 后台任务：已验证的离线边界
+
+`JobService` 在一个事务内保存输入快照、任务、阶段、首条 Outbox 和幂等记录；执行结果与下一阶段事件同事务提交。Worker 从持久记录恢复 owner，以数据库时间、租约代次、输入版本和终态检查约束发布；处理器和传输等待都在事务外。`WorkerProcessProbe` 只是测试专用子进程入口，当前没有生产消息适配器、常驻派发/消费入口或隐式测试传输回退。
+
+已提供受保护的 `GET /api/jobs/{id}`、`POST /api/jobs/{id}/cancel` 和 `POST /api/jobs/{id}/dispatches/{eventId}/retry`。重试体为 `{"version":当前任务版本}`，沿用 Cookie、CSRF 和 `X-Expected-User`；仅允许仍有效的等待任务恢复当前已耗尽的派发。每次明确操作新增 8 次发布额度，保留原事件和累计次数，追加原子恢复审计；不重置阶段执行预算、不提前越过退避时间、不复活终态。请求成功只表示恢复排队，不表示已经发送或完成。当前没有通用创建任务的 HTTP 入口或任务运行页面。
+
+任务日志用作用域 MDC 单一提供 `request_id/job_id/step_id/event_id`，不能再以 fluent key-value 重复写这些字段；嵌套调用、重复消息和异常路径均恢复调用者上下文。真实生产 JSON 编码器的回归检查会直接暴露编码失败，而非只看被 appender 吞下错误后的 JUnit 汇总。完整 broker、Agent 链路和运行页仍待后续验收。
+
 ## 先审查，再逐单元验证
 
 代码与测试先按 `task.md` 完成审查和阻塞修复，再执行下列命令。修改代码或断言后先复查。没有部署可信 CI 审批门控，不把一行可修改 Markdown 当作独立审批。
@@ -164,7 +174,7 @@ node --test scripts/local.test.mjs
   -Dmaven.repo.local="$PWD/../.cache/m2" verify
 ```
 
-Surefire 负责 `*Test`，Failsafe 负责 `*IT`。集成测试启动实际 HTTP、独立 Cookie 与 MySQL，验证归属、CSRF、幂等/占用竞争、版本冲突与真实事务回滚；故障注入只替换指定失败写入，不把数据库替换成 Mock。升级实验分别验证 V1→V3 和已有 V3→V4，核对旧内容、时间精度与迁移校验和；实验库名保存在 `server/target/upgrade-schema.txt` 和 `learning-upgrade-schema.txt`。HTTP 集成上下文显式启用与生产配置相同的 JMX，避免 SpringBootTest 默认关闭它。升级库均为独立合成库，不打印密码、不清空日常库、不自动拉取 Testcontainers/Ryuk。构建完成后再启动预览，不要让 Maven repackage 与读取同一 JAR 的启动过程并行。
+Surefire 负责 `*Test`，Failsafe 负责 `*IT`。集成测试启动实际 HTTP、独立 Cookie 与 MySQL，验证归属、CSRF、幂等/占用竞争、版本冲突与真实事务回滚；故障注入只替换指定失败写入，不把数据库替换成 Mock。升级实验核对旧内容、时间精度与迁移校验和，已包括 V5→V6 的四种派发状态及重复迁移。HTTP 集成上下文显式启用与生产配置相同的 JMX，避免 SpringBootTest 默认关闭它。升级库均为独立合成库，不打印密码、不清空日常库、不自动拉取 Testcontainers/Ryuk。任务专项的最小命令与分层结果见 task.md 第 20 节；测试传输不能替代真实 RabbitMQ。构建完成后再启动预览，不要让 Maven repackage 与读取同一 JAR 的启动过程并行。
 
 报告分别在 `server/target/surefire-reports/`、`server/target/failsafe-reports/`；前端构建在 `web/dist/`。实际执行结果、审查摘要及浏览器证据统一登记在 `task.md`，这些命令本身不是通过证据。
 

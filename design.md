@@ -2,7 +2,7 @@
 
 版本：1.0  
 更新日期：2026-12-02
-状态：T-01–T-04 的历史记录见 task.md 第 12 节。本批阶段 0 与 T-05 首批日历已在隔离环境验收，自审、失败修复及实测边界见第 13 节。提醒、Worker、学习任务和 Agent 仍为目标设计，不表示整个 M1 完成。
+状态：T-01–T-07 现有手动业务与 T-08 的 M1 HTTP 基础已验收，历史记录见 task.md 第 12–19 节。T-09 仅完成第 20 节的离线可靠性切片；真实队列/生产 Worker 接线、提醒、素材与 Agent 仍未完成。下文同时保留后续目标设计，不以架构图冒充已实现范围。
 
 产品目标以 [prd.md](prd.md) 为准；执行顺序、人工决策和“先审查后逐单元测试”的流程以 [task.md](task.md) 为准。原审阅稿、架构图片和评测格式样例保留，不在此冒充新实现成果。
 
@@ -91,14 +91,14 @@ T-01 只安装 React/TypeScript/Vite、Spring Boot Web/Validation/Actuator 和�
 | `calendar_state`、`calendar_events` | 每用户 revision、显示时区与确认状态；事件开始/结束、类型、版本 |
 | `assets`、`asset_versions` | owner_id、面试归属、私有对象键、类型、摘要、状态 |
 | `evidence_items` | 资源与版本、模态、定位信息、提取器版本、派生内容引用 |
-| `processing_jobs`、`job_steps` | 输入快照、阶段、attempt、租约、领取代次、结果引用 |
+| `job_input_snapshots`、`processing_jobs`、`job_steps` | 持久输入、阶段、attempt、租约、领取代次、结果与检查点 |
 | `agent_runs`、`tool_calls` | 角色、上下文引用、预算、状态、模型版本、工具结果引用 |
 | `review_drafts` | 观察、推断、建议、缺失资料、引用及输入快照 |
 | `plan_drafts`、`plan_items` | revision、基准日历版本、候选动作、来源与假设 |
 | `approvals` | 用户、计划版本、动作摘要、到期时间、消费状态 |
 | `learning_tasks`、问题记录 | 来源草稿项、修订答案、安排、状态和完成事件 |
 | `reminders` | 事件版本、渠道、触发时间、状态 |
-| `outbox_events`、`idempotency_records` | 事件发送状态、幂等键、请求摘要、结果引用 |
+| `outbox_events`、`outbox_recoveries`、`idempotency_records` | 事件发送状态、累计次数与授权额度、追加恢复审计、幂等键与结果引用 |
 | `usage_ledger`、`audit_events`、`deletion_jobs` | 用量预留与结算、操作元数据、清理状态 |
 
 稳定使用统一主键形式，具体形式在核心契约任务中决定；不要暴露可猜测 ID 并把“难猜”作为唯一安全机制。
@@ -148,11 +148,15 @@ T-01 已实现的基础契约为 `GET /api/health`，正常返回 HTTP 200、`{"
 | `POST /api/analyses` | 返回 202、run_id 与状态查询地址 |
 | `GET /api/runs/{id}`、`GET /api/runs/{id}/events` | 权威快照与 SSE 事件 |
 | `POST /api/runs/{id}/retry`、`POST /api/runs/{id}/cancel` | 校验状态后的恢复或取消 |
+| `GET /api/jobs/{id}`、`POST /api/jobs/{id}/cancel` | 已实现的任务元数据与 owner/CAS 取消，不包含输入/结果正文 |
+| `POST /api/jobs/{id}/dispatches/{eventId}/retry` | 已实现的耗尽派发恢复；原事件增加有限额度，不重置执行预算 |
 | `GET/PATCH /api/plans/{id}` | 读取与修订草稿，递增 revision |
 | `POST /api/plans/{id}/confirm` | 确认具体版本，成功或 202 提交中，过期返回 409 |
 | `GET/POST /api/learning/tasks`、`PATCH /api/learning/tasks/{id}` | 列表、创建、修改与完成记录 |
 
 上述表仍包含目标接口。当前实际路径与结构维护在 `api/openapi.yaml`，生成 `web/src/api/schema.d.ts`；日历本批的实际路径见 4.5，素材、运行和计划仍未实现。
+
+任务恢复请求体为 `{"version":当前任务版本}`，返回新的任务快照；使用既有 Cookie/CSRF/expected-user 保护。归属或关联事件不存在返回 404，非法版本返回 400，CAS 或状态不允许返回 409。恢复操作成功不表示任务已发出或已完成；没有通用任务创建 HTTP 入口，内部 `JobService.submit` 留给后续获准业务接入。
 
 写接口接受必要的资源版本和幂等键；分页、排序和筛选使用白名单，不允许客户端提交任意 SQL 条件。
 
@@ -234,6 +238,22 @@ CANCEL_REQUESTED / CANCELLED / EXPIRED
 重试只有一个责任层，避免 SDK、HTTP 客户端、框架和任务各自叠加重试。超时、限流等临时错误有限退避；格式、越权、已删除输入不盲目重试。
 
 供应商已执行但响应丢失可能产生额外费用；不能承诺全链路零重复成本。输出结构修复最多额外一次，仍不合格就失败。
+
+#### 当前 T-09 离线实现与显式派发恢复
+
+2026-12-02 专项验收源码为 `b411ffd`，不是完整 broker 交付。V5 的输入快照、任务、阶段与 Outbox 由同一事务建立，等价输入/处理版本复用原任务；阶段结果及下一事件同事务保存。当前核心状态为 `QUEUED/RUNNING/RETRY_WAIT/COMPLETED/FAILED/CANCELLED/EXPIRED`；上方素材/Agent/等待确认状态机仍为后续目标。
+
+执行锁序为输入快照 → 任务 → 阶段，恢复派发再锁 Outbox。消息全部字段必须匹配持久事件，owner 从持久任务读取；30 秒租约使用数据库时钟，Worker 每 10 秒续租，领取代次、worker、attempt、输入 revision 和终态共同保护结果提交。失联接管不清零执行预算，旧代次迟到结果不能覆盖；取消与完成在同一锁序下竞争。外部处理和等待发送确认均不占用这些业务事务。该机制约束本库有效结果与后续阶段发布，不保证外部执行或费用恰好一次。
+
+首次发布额度为 8。既有缺口是 `outbox_events=FAILED` 后没有重排路径，等价提交也只返回原任务。新增 V6（不改 V1–V5）与受控恢复接口：
+
+- 只接受本人、当前 job version、仍可用的输入及当前等待阶段的已耗尽事件；`QUEUED`/`RETRY_WAIT` 必须和阶段相符。已运行、完成、取消、失效、已耗尽执行预算或过时 attempt 不能重排。
+- `publish_attempts` 始终累计，`publish_limit` 初值 8；每次明确动作只加 8，保留原 event ID/envelope、输入与处理版本。超过可表示的最高完整窗口 `2147483640` 时显式拒绝，不溢出或重置计数。
+- 不绕过阶段的 `next_attempt_at`，不改执行 attempt/maxAttempts；发布退避按新窗口的 1–8 次计算，仍受有限额度约束。没有自动无限续加预算。
+- 同一事务递增 job version 与派发 generation，追加 `outbox_recoveries` 审计并恢复 `PENDING`。审计记录旧累计次数/最后错误、旧 job version、恢复请求 ID 和时间；组合外键绑定 owner/job/event。它保留窗口历史，不伪造 V5 从未记录的逐次完整诊断。
+- 旧 publisher 的迟到确认被代次拒绝；恢复与取消竞争后仍检查权威状态。已在途的重复消息可能抵达，依靠 Worker/DB 栅栏拒绝重复生效，不能把显式恢复当作消息撤回。
+
+`OutboxDispatcher.Transport` 必须显式注入；测试返回的 `CONFIRMED/UNKNOWN/NACKED/UNROUTABLE` 不是 AMQP 实测。`CONFIRMED` 的目标语义是对应发布已确认且没有 mandatory return，不表示消费已完成。`WorkerProcessProbe` 仅在测试源码中提供独立 JVM，当前没有生产适配器或自动常驻派发/消费接线。真实客户端、durable 拓扑、mandatory return 与 confirm 关联、丢确认重发及 broker/worker 重启仍须在下载获准后实现验收；不能以测试传输静默回退。
 
 ### 5.3 确认事务
 
@@ -469,6 +489,8 @@ V4 新增问题原记录、答案修订、人工任务与完成事实表，保�
 ## DES-11：可观测性与告警
 
 2026-11-30 第二批 M1 基础已验收（证据见 task.md 第 16 节）：HTTP 请求重新生成 `request_id`，贯穿响应与作用域 MDC，结束后清理/恢复外层值。JSON 请求完成事件只记录受控业务区域、有限方法、状态、耗时与随机请求编号，不记录请求原始 URL、查询字符串、请求体、Cookie 或凭据。新增 `offerflow.http.requests` 计时器仅用有限的 area/method/outcome 标签；与框架 `http.server.requests` 分别统计安全过滤器在内的请求与 MVC 观测，不能相加冒充两倍流量。通过本机 JVM 的 JMX metrics 端点读取，未启用远程 JMX 监听，HTTP 仍只公开 health；没有新增监控依赖或容器。真实 HTTP 集成显式覆盖 SpringBootTest 默认的 JMX 关闭设置，读取实际 MBean 而不是用 Mock 代替指标入口。尚无运行任务，不生成虚构的 run/trace/provider 字段或提前完成运行页。
+
+2026-12-02 T-09 离线切片补充：任务执行/派发结果使用 `JobLogContext` 的 MDC 提供 request/job/step/event ID，fluent key-value 仅写结果类别等非重复字段；嵌套作用域和异常结束恢复调用者上下文。曾出现 JUnit 数据库断言通过、实际 JSON appender 因重复 `job_id` 丢日志的问题，现用生产编码器直接回归并检查父/子 JVM 原始日志。默认不记录输入或输出正文；没有借此加入虚构的 Agent/provider/完整 trace，也没有完成运行页面或跨真实 broker 链路。
 
 ### 11.1 链路
 
