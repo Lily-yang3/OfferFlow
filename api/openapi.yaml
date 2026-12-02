@@ -894,7 +894,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Asset'}
     Error:
-      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 409 conflict, 413 size limit, 429 bounded transfer capacity, 503 temporary dependency failure
+      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 429 bounded transfer capacity, 503 temporary dependency failure
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ApiError'}
@@ -1305,7 +1305,7 @@ components:
         pages: {type: [integer, 'null'], minimum: 1, maximum: 100}
     Asset:
       type: object
-      required: [id, application_id, interview_id, file_name, declared_content_type, kind, bytes, state, version, created_at, updated_at, upload_expires_at, delete_requested_at, upload_failure, problem, media, verification, cleanup, can_confirm, can_retry, can_download]
+      required: [id, application_id, interview_id, file_name, declared_content_type, kind, bytes, state, version, created_at, updated_at, upload_expires_at, delete_requested_at, upload_failure, problem, media, verification, cleanup, can_confirm, can_retry, can_download, can_recover_upload]
       properties:
         id: {type: string, format: uuid}
         application_id: {type: string, format: uuid}
@@ -1328,6 +1328,7 @@ components:
         can_confirm: {type: boolean}
         can_retry: {type: boolean}
         can_download: {type: boolean}
+        can_recover_upload: {type: boolean}
     AssetPage:
       type: object
       required: [items, next_cursor]

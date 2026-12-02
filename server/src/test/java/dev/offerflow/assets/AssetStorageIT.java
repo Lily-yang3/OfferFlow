@@ -51,12 +51,14 @@ class AssetStorageIT {
 	private RabbitSettings rabbit;
 	private int workerNumber;
 	private boolean routesCreated;
+	private boolean isolatedBoundariesVerified;
 
 	@BeforeAll void boundaries() throws Exception {
 		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_upgrade_assetlive_[a-f0-9]{12}");
 		assertThat(settings.endpoint().toString()).isEqualTo("http://127.0.0.1:9007");
 		assertThat(settings.bucket()).matches("offerflow-asset-it-[a-f0-9]{12}");
 		assertThat(settings.spoolDirectory().toString()).contains("materials-live-2026-12-02");
+		isolatedBoundariesVerified = true;
 		evidence = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "asset-live-evidence-");
 		Files.writeString(Path.of("target/asset-live-evidence-dir.txt"), evidence.toString());
 		rabbit = new RabbitSettings("127.0.0.1", Integer.parseInt(System.getenv("OFFERFLOW_RABBIT_PORT")),
@@ -64,6 +66,8 @@ class AssetStorageIT {
 			System.getenv("OFFERFLOW_RABBIT_VIRTUALHOST"), "offerflow.asset.it." + UUID.randomUUID(),
 			"offerflow.asset.it." + UUID.randomUUID(), "assets");
 		assertThat(rabbit.port()).isEqualTo(56777);
+		Files.writeString(evidence.resolve("isolated-scope.json"), json.writeValueAsString(Map.of("schema",
+			db.queryForObject("SELECT DATABASE()", String.class), "bucket", settings.bucket(), "queue", rabbit.queue(), "exchange", rabbit.exchange())));
 		var versions = control(List.of("docker", "--context", settings.dockerContext(), "run", "--rm", "--pull=never",
 			"--network", "none", "--read-only", settings.inspectorImage(), "dpkg-query", "-W", "ffmpeg", "poppler-utils"));
 		assertThat(versions).contains("7:7.1.5-0+deb13u1", "25.03.0-5+deb13u4");
@@ -96,6 +100,7 @@ class AssetStorageIT {
 	}
 
 	@AfterAll void emptyTestBucket() {
+		if (!isolatedBoundariesVerified) return;
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM assets", Integer.class)).isZero();
 		assertThat(s3.listObjectsV2(b -> b.bucket(settings.bucket())).contents()).isEmpty();
 		s3.deleteBucket(b -> b.bucket(settings.bucket()));
@@ -199,6 +204,33 @@ class AssetStorageIT {
 	}
 	private record Rejection(String name, byte[] bytes, Problem problem) {}
 
+	@Test void anIdleHttpBodyTimesOutAndReleasesItsPrivateSpoolSlot() throws Exception {
+		var fresh = assets.initialize(alice.id, UUID.randomUUID(), new Initialize(alice.application, alice.interview,
+			"idle.pdf", "application/pdf", Kind.PDF, 100));
+		var token = alice.csrf();
+		var cookies = alice.cookies.getCookieStore().getCookies().stream().map(cookie -> cookie.getName() + "=" + cookie.getValue())
+			.collect(java.util.stream.Collectors.joining("; "));
+		long started = System.nanoTime();
+		try (var socket = new Socket("127.0.0.1", port)) {
+			socket.setSoTimeout(25_000);
+			var headers = "PUT " + path(fresh, "content") + "?version=0 HTTP/1.1\r\nHost: 127.0.0.1:" + port
+				+ "\r\nContent-Type: application/octet-stream\r\nContent-Length: 100\r\nX-Expected-User: " + alice.id
+				+ "\r\nX-CSRF-TOKEN: " + token + "\r\nCookie: " + cookies + "\r\nConnection: close\r\n\r\n%";
+			socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII));
+			socket.getOutputStream().flush();
+			socket.getInputStream().readNBytes(1);
+		}
+		var millis = Duration.ofNanos(System.nanoTime() - started).toMillis();
+		assertThat(millis).isLessThan(25_000);
+		until(() -> assets.get(alice.id, fresh.id()).state() == State.UPLOAD_FAILED, Duration.ofSeconds(5));
+		assertThat(assets.get(alice.id, fresh.id()).uploadFailure()).isEqualTo(UploadFailure.READ_FAILED);
+		assertThat(assets.get(alice.id, fresh.id()).canRecoverUpload()).isFalse();
+		var healthy = upload("after-idle.pdf", SyntheticAssets.pdf(1, false, 1));
+		assertThat(healthy.state()).isEqualTo(State.WAITING_CONFIRMATION);
+		Files.writeString(evidence.resolve("http-idle-bound.json"), json.writeValueAsString(Map.of("elapsed_ms", millis,
+			"upper_bound_ms", 25_000, "terminal_upload_state", "UPLOAD_FAILED", "subsequent_upload", "WAITING_CONFIRMATION")));
+	}
+
 	@Test void currentAccessRechecksTheEntireOriginalRatherThanTrustingItsHeadMetadata() throws Exception {
 		var bytes = SyntheticAssets.pdf(1, false, 1);
 		var queued = queue("immutable.pdf", bytes);
@@ -224,7 +256,7 @@ class AssetStorageIT {
 		var release = new CountDownLatch(1);
 		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			var late = executor.submit(() -> {
-				var stream = new InputStream() {
+				java.util.function.Supplier<InputStream> stream = () -> new InputStream() {
 					int offset;
 					@Override public int read() throws IOException { byte[] one = new byte[1]; return read(one, 0, 1) == -1 ? -1 : one[0] & 255; }
 					@Override public int read(byte[] into, int start, int count) throws IOException {
@@ -240,7 +272,7 @@ class AssetStorageIT {
 				};
 				return catchThrowable(() -> s3.putObject(PutObjectRequest.builder().bucket(settings.bucket()).key(staged.objectKey())
 					.ifNoneMatch("*").contentLength((long) bytes.length).metadata(Map.of("sha256", digest.sha256())).build(),
-					RequestBody.fromContentProvider(() -> stream, bytes.length, "application/octet-stream")));
+					RequestBody.fromContentProvider(stream::get, bytes.length, "application/octet-stream")));
 			});
 			try {
 				assertThat(reading.await(15, TimeUnit.SECONDS)).isTrue();
@@ -460,7 +492,8 @@ class AssetStorageIT {
 		final UUID id = UUID.randomUUID();
 		final UUID application = UUID.randomUUID();
 		final UUID interview = UUID.randomUUID();
-		final HttpClient http = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+		final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+		final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies)
 			.connectTimeout(Duration.ofSeconds(5)).build();
 		Client() throws Exception {
 			var username = "asset-" + id;

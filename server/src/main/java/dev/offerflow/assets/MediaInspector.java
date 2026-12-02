@@ -61,7 +61,9 @@ public final class MediaInspector {
 		var pages = integer(line(info.output(), "Pages:"));
 		var media = new Media(Format.PDF, file.digest().sha256(), file.digest().bytes(), null, null, null, pages);
 		check(row, file, media);
-		success(run(file.path(), 65, List.of("pdftoppm", "-r", "18", "-scale-to", "512", "-png", "/input/source", "/work/page")));
+		var rendered = run(file.path(), 65, List.of("pdftoppm", "-r", "18", "-scale-to", "512", "-png", "/input/source", "/work/page"));
+		success(rendered);
+		if (!rendered.output().isBlank()) throw new Rejected(Problem.CORRUPT_MEDIA);
 		return accepted(row, media);
 	}
 
@@ -204,15 +206,25 @@ public final class MediaInspector {
 	private void remove(String name) {
 		try {
 			var command = new ProcessBuilder("docker", "--context", settings.dockerContext(), "rm", "-f", name)
-				.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+				.redirectErrorStream(true).start();
 			if (!command.waitFor(Duration.ofSeconds(10))) {
 				command.destroyForcibly();
 				log.atError().addKeyValue("event", "asset_inspector_cleanup_timeout")
 					.addKeyValue("container", name).log("Check this exact owned inspector container");
+			} else if (command.exitValue() != 0) {
+				var output = new String(command.getInputStream().readNBytes(8192), StandardCharsets.UTF_8);
+				if (!output.contains("No such container")) {
+					log.atError().addKeyValue("event", "asset_inspector_cleanup_failed").addKeyValue("container", name)
+						.log("Docker rejected cleanup of this exact owned inspector container");
+				}
 			}
 		} catch (IOException failure) {
 			log.atError().addKeyValue("event", "asset_inspector_cleanup_failed").addKeyValue("container", name)
 				.log("Docker unavailable while removing this exact owned inspector container");
-		} catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			log.atWarn().addKeyValue("event", "asset_inspector_cleanup_interrupted").addKeyValue("container", name)
+				.log("The inspector also has its own bounded timeout; check this exact container");
+		}
 	}
 }

@@ -18,7 +18,7 @@ const fresh: Asset = {
   file_name: 'synthetic.pdf', declared_content_type: 'application/pdf', kind: 'PDF', bytes: 4, version: 0,
   state: 'WAITING_UPLOAD', created_at: application.created_at, updated_at: application.updated_at,
   upload_expires_at: '2030-01-01T00:00:00Z', delete_requested_at: null, upload_failure: null, problem: null,
-  media: null, verification: null, cleanup: null, can_confirm: false, can_retry: false, can_download: false,
+  media: null, verification: null, cleanup: null, can_confirm: false, can_retry: false, can_download: false, can_recover_upload: false,
 }
 const ready: Asset = { ...fresh, version: 4, state: 'READY', can_download: true,
   media: { format: 'PDF', sha256: 'a'.repeat(64), bytes: 4, duration_millis: null, width: null, height: null, pages: 1 } }
@@ -84,7 +84,7 @@ describe('owned interview originals', () => {
       if (path === '/api/assets' && init?.method === 'POST') { records = records.length ? records : [fresh]; return Response.json(records[0], { status: 201 }) }
       if (path.endsWith('/content?version=0')) {
         writes++
-        records = [{ ...fresh, version: 3, state: 'UPLOAD_FAILED', upload_failure: 'REMOTE_UNKNOWN' }]
+        records = [{ ...fresh, version: 3, state: 'UPLOAD_FAILED', upload_failure: 'REMOTE_UNKNOWN', can_recover_upload: true }]
         throw new TypeError('Synthetic disconnect after upload')
       }
       if (path.endsWith('/recover-upload')) {

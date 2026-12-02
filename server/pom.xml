@@ -129,7 +129,7 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
 				<configuration>
-					<!-- This suite needs its own schema/broker; select it explicitly with -Dit.test=RabbitBrokerIT. -->
+					<!-- External integration suites require dedicated schemas and explicitly selected infrastructure. -->
 					<excludes>
 						<exclude>**/RabbitBrokerIT.java</exclude>
 						<exclude>**/AssetStorageIT.java</exclude>

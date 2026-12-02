@@ -50,5 +50,5 @@ public final class AssetModels {
 	public record View(UUID id, UUID applicationId, UUID interviewId, String fileName, String declaredContentType,
 		Kind kind, long bytes, State state, long version, Instant createdAt, Instant updatedAt, Instant uploadExpiresAt,
 		Instant deleteRequestedAt, UploadFailure uploadFailure, Problem problem, Media media,
-		JobView verification, JobView cleanup, boolean canConfirm, boolean canRetry, boolean canDownload) {}
+		JobView verification, JobView cleanup, boolean canConfirm, boolean canRetry, boolean canDownload, boolean canRecoverUpload) {}
 }

@@ -180,8 +180,6 @@ function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: s
     },
   })
   const media = asset.media
-  const recover = !asset.delete_requested_at && asset.upload_expires_at > new Date().toISOString()
-    && (asset.state === 'UPLOADING' || asset.upload_failure === 'REMOTE_UNKNOWN')
   const job = asset.delete_requested_at ? asset.cleanup : asset.verification
   return <article className={`panel asset-card asset-card--${asset.state.toLowerCase()}`} aria-label={asset.file_name}>
     <div className="asset-card-heading"><div><span className="section-label">{kinds.find((kind) => kind.value === asset.kind)?.label} · {size(asset.bytes)}</span>
@@ -200,7 +198,7 @@ function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: s
       {asset.can_download && <button className="button button--small button--plain" disabled={download.isPending || action.isPending}
         onClick={() => download.mutate()}>{download.isPending ? '正在核对原件…' : '下载已核验原件'}</button>}
       {asset.can_confirm && <button className="button button--small" disabled={action.isPending} onClick={() => action.mutate('complete')}>提交后台核验</button>}
-      {recover && <button className="button button--small button--plain" disabled={action.isPending} onClick={() => action.mutate('recover')}>核对存储回执</button>}
+      {asset.can_recover_upload && <button className="button button--small button--plain" disabled={action.isPending} onClick={() => action.mutate('recover')}>核对存储回执</button>}
       {asset.can_retry && <button className="button button--small button--plain" disabled={action.isPending} onClick={() => action.mutate('retry')}>
         {asset.delete_requested_at ? '重试清理' : '重试处理'}</button>}
       {!asset.delete_requested_at && !confirmDelete && <button className="text-button asset-delete" disabled={action.isPending}

@@ -12,6 +12,7 @@ import java.util.HexFormat;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 import org.springframework.http.HttpStatus;
 import dev.offerflow.common.AppException;
 import dev.offerflow.assets.AssetModels.Digest;
@@ -21,12 +22,22 @@ public final class AssetSpool implements AutoCloseable {
 		private static final long serialVersionUID = 1L;
 		LengthMismatch() { super("Original length differs from its bounded declaration"); }
 	}
+	public static final class TransferTimeout extends IOException {
+		private static final long serialVersionUID = 1L;
+		TransferTimeout() { super("Original transfer exceeded its elapsed-time limit"); }
+	}
 	private final Path directory;
 	private final FileChannel lockChannel;
 	private final FileLock lock;
 	private final Semaphore slots = new Semaphore(2);
+	private final LongSupplier nanoTime;
+	private final long limitNanos;
 
 	public AssetSpool(Path base, String role) throws IOException {
+		this(base, role, System::nanoTime, java.time.Duration.ofMinutes(2).toNanos());
+	}
+	AssetSpool(Path base, String role, LongSupplier nanoTime, long limitNanos) throws IOException {
+		this.nanoTime = nanoTime; this.limitNanos = limitNanos;
 		if (!Set.of("web", "worker").contains(role)) throw new IllegalArgumentException("Unknown spool role");
 		directory = base.resolve(role).toAbsolutePath().normalize();
 		Files.createDirectories(directory, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
@@ -58,11 +69,16 @@ public final class AssetSpool implements AutoCloseable {
 			path = Files.createTempFile(directory, "asset-", ".bin",
 				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
 			var hash = sha256();
+			var started = nanoTime.getAsLong();
 			long count = 0;
 			try (var output = Files.newOutputStream(path)) {
 				var buffer = new byte[64 * 1024];
 				int size;
-				while ((size = input.read(buffer, 0, (int) Math.min(buffer.length, expectedBytes - count + 1))) != -1) {
+				while (true) {
+					if (nanoTime.getAsLong() - started >= limitNanos) throw new TransferTimeout();
+					size = input.read(buffer, 0, (int) Math.min(buffer.length, expectedBytes - count + 1));
+					if (nanoTime.getAsLong() - started >= limitNanos) throw new TransferTimeout();
+					if (size == -1) break;
 					count += size;
 					if (count > expectedBytes) throw new LengthMismatch();
 					hash.update(buffer, 0, size);

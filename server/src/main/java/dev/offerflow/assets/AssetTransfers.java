@@ -28,7 +28,16 @@ public final class AssetTransfers {
 		catch (AssetSpool.LengthMismatch failure) {
 			assets.recordUploadFailure(owner, id, row.uploadToken(), UploadFailure.LENGTH_MISMATCH);
 			throw new AppException(HttpStatus.BAD_REQUEST, "UPLOAD_LENGTH_MISMATCH", "实际文件长度与声明不一致，请删除此项后重新上传。");
-		} catch (IOException | AppException failure) {
+		} catch (AssetSpool.TransferTimeout failure) {
+			assets.recordUploadFailure(owner, id, row.uploadToken(), UploadFailure.READ_FAILED);
+			throw new AppException(HttpStatus.REQUEST_TIMEOUT, "UPLOAD_TIMEOUT", "上传超时，原件未发送到存储。请删除此记录后重新上传。");
+		} catch (AppException failure) {
+			assets.recordUploadFailure(owner, id, row.uploadToken(), UploadFailure.READ_FAILED);
+			if (failure.code().equals("ASSET_TRANSFER_BUSY")) {
+				throw new AppException(HttpStatus.TOO_MANY_REQUESTS, failure.code(), "当前传输名额已用满，本次原件未发送到存储。请等待已有传输完成，删除此记录后重新上传。");
+			}
+			throw failure;
+		} catch (IOException failure) {
 			assets.recordUploadFailure(owner, id, row.uploadToken(), UploadFailure.READ_FAILED);
 			throw failure;
 		}

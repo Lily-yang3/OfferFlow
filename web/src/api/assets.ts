@@ -38,7 +38,7 @@ const asset = z.object({
     bytes: z.int().positive(), duration_millis: z.int().positive().nullable(), width: z.int().positive().nullable(),
     height: z.int().positive().nullable(), pages: z.int().positive().nullable(),
   }).nullable(),
-  verification: job.nullable(), cleanup: job.nullable(), can_confirm: z.boolean(), can_retry: z.boolean(), can_download: z.boolean(),
+  verification: job.nullable(), cleanup: job.nullable(), can_confirm: z.boolean(), can_retry: z.boolean(), can_download: z.boolean(), can_recover_upload: z.boolean(),
 }) satisfies z.ZodType<Asset>
 const page = z.object({ items: z.array(asset), next_cursor: z.string().nullable() }) satisfies z.ZodType<Schemas['AssetPage']>
 

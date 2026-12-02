@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, resetSessionRequests } from './client'
 import { apiError, application, user } from '../test/fixtures'
 import { HEALTH_INVALIDATED } from './health'
+import { assetsApi } from './assets'
 
 afterEach(() => resetSessionRequests())
 
@@ -69,5 +70,23 @@ describe('typed API transport', () => {
       await expect(api.me()).rejects.toMatchObject({ status: 503, code: 'DEPENDENCY_UNAVAILABLE' })
       expect(listener).toHaveBeenCalledOnce()
     } finally { window.removeEventListener(HEALTH_INVALIDATED, listener) }
+  })
+
+  it('discards a binary response when the session changes while its body is still being received', async () => {
+    let respond: (blob: Blob) => void = () => { throw new Error('Binary body has not started') }
+    const response = new Response()
+    const binary = vi.spyOn(response, 'blob').mockImplementation(() => new Promise<Blob>((resolve) => { respond = resolve }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    const pending = assetsApi.original(user.id, application.id)
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.waitFor(() => expect(binary).toHaveBeenCalledOnce())
+    resetSessionRequests()
+    respond(new Blob(['synthetic original']))
+    await rejected
+  })
+
+  it('parses a failed binary endpoint as the normal structured API error, not as a download', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(apiError(503, 'ASSET_STORAGE_UNAVAILABLE', '原件存储暂不可用。')))
+    await expect(assetsApi.original(user.id, application.id)).rejects.toMatchObject({ status: 503, code: 'ASSET_STORAGE_UNAVAILABLE' })
   })
 })

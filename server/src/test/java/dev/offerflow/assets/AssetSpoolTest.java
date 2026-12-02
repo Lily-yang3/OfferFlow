@@ -69,4 +69,20 @@ class AssetSpoolTest {
 		assertThatThrownBy(() -> new AssetSpool(temp, "web")).isInstanceOf(IOException.class);
 		assertThat(Files.readString(outside)).isEqualTo("do not remove");
 	}
+
+	@Test void enforcesElapsedTimeEvenWhenASlowBodyKeepsProducingBytes() throws Exception {
+		var clock = new java.util.concurrent.atomic.AtomicLong();
+		var body = new ByteArrayInputStream(new byte[8]) {
+			@Override public synchronized int read(byte[] b, int off, int len) {
+				clock.addAndGet(5);
+				return super.read(b, off, Math.min(1, len));
+			}
+		};
+		try (var spool = new AssetSpool(temp, "web", clock::get, 10)) {
+			assertThatThrownBy(() -> spool.receive(body, 8)).isInstanceOf(AssetSpool.TransferTimeout.class);
+			try (var files = Files.list(temp.resolve("web"))) {
+				assertThat(files.map(path -> path.getFileName().toString())).containsExactly(".lock");
+			}
+		}
+	}
 }

@@ -1216,6 +1216,7 @@ export interface components {
             can_confirm: boolean;
             can_retry: boolean;
             can_download: boolean;
+            can_recover_upload: boolean;
         };
         AssetPage: {
             items: components["schemas"]["Asset"][];
@@ -1317,7 +1318,7 @@ export interface components {
                 "application/json": components["schemas"]["Asset"];
             };
         };
-        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 409 conflict, 413 size limit, 429 bounded transfer capacity, 503 temporary dependency failure */
+        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 429 bounded transfer capacity, 503 temporary dependency failure */
         Error: {
             headers: {
                 [name: string]: unknown;

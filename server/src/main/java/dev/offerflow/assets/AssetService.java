@@ -292,7 +292,9 @@ public class AssetService {
 		}
 		return new View(row.id(), row.applicationId(), row.interviewId(), row.fileName(), row.declaredContentType(), row.kind(),
 			row.expectedBytes(), state, row.version(), row.createdAt(), row.updatedAt(), row.uploadExpiresAt(), row.deleteRequestedAt(),
-			row.uploadFailure(), problem, media, verification, cleanup, state == State.WAITING_CONFIRMATION, retry, state == State.READY);
+			row.uploadFailure(), problem, media, verification, cleanup, state == State.WAITING_CONFIRMATION, retry, state == State.READY,
+			row.deleteRequestedAt() == null && row.uploadExpiresAt().isAfter(jobMapper.now()) && row.sha256() != null
+				&& (row.uploadState() == UploadState.STORING || (row.uploadState() == UploadState.FAILED && row.uploadFailure() == UploadFailure.REMOTE_UNKNOWN)));
 	}
 
 	private String result(Row row, JobModels.JobView job, Purpose purpose) {
