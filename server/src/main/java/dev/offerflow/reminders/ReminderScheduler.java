@@ -4,6 +4,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.quartz.*;
 import org.quartz.impl.StdSchedulerFactory;
@@ -20,6 +22,7 @@ public final class ReminderScheduler implements AutoCloseable {
 	private final DataSource dataSource;
 	private final ReminderMaintenance reminders;
 	private Scheduler scheduler;
+	private final AtomicBoolean closing = new AtomicBoolean();
 
 	public ReminderScheduler(DataSource dataSource, ReminderMaintenance reminders) {
 		this.dataSource = dataSource;
@@ -41,6 +44,7 @@ public final class ReminderScheduler implements AutoCloseable {
 		properties.setProperty("org.quartz.scheduler.instanceId", instance);
 		properties.setProperty("org.quartz.scheduler.skipUpdateCheck", "true");
 		properties.setProperty("org.quartz.scheduler.makeSchedulerThreadDaemon", "true");
+		properties.setProperty("org.quartz.scheduler.interruptJobsOnShutdown", "true");
 		properties.setProperty("org.quartz.threadPool.class", "org.quartz.simpl.SimpleThreadPool");
 		properties.setProperty("org.quartz.threadPool.threadCount", "1");
 		properties.setProperty("org.quartz.threadPool.makeThreadsDaemons", "true");
@@ -89,8 +93,30 @@ public final class ReminderScheduler implements AutoCloseable {
 	}
 
 	@Override public synchronized void close() {
-		if (scheduler == null) return;
-		try { scheduler.shutdown(true); }
-		catch (SchedulerException failure) { throw new IllegalStateException("Reminder scheduler did not shut down cleanly", failure); }
+		if (scheduler == null || !closing.compareAndSet(false, true)) return;
+		var shutdown = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("offerflow-reminder-shutdown").factory());
+		var completion = shutdown.submit(() -> {
+			scheduler.shutdown(false);
+			return null;
+		});
+		shutdown.shutdown();
+		try {
+			completion.get(5, TimeUnit.SECONDS);
+			log.atInfo().addKeyValue("event", "reminder_scheduler_stopped")
+				.log("Scheduler stopped accepting triggers; interrupted in-flight work may need durable recovery");
+		} catch (TimeoutException failure) {
+			completion.cancel(true);
+			log.atError().addKeyValue("event", "reminder_scheduler_stop_timeout").addKeyValue("limit_ms", 5000)
+				.log("Scheduler teardown did not finish in time; outstanding work is not reported as gracefully completed");
+		} catch (InterruptedException interrupted) {
+			completion.cancel(true);
+			Thread.currentThread().interrupt();
+			log.atWarn().addKeyValue("event", "reminder_scheduler_stop_interrupted")
+				.log("Scheduler teardown interrupted; durable recovery remains required");
+		} catch (ExecutionException failure) {
+			log.atError().addKeyValue("event", "reminder_scheduler_stop_failed")
+				.addKeyValue("error_type", failure.getCause().getClass().getSimpleName()).log("Scheduler teardown failed");
+			throw new IllegalStateException("Reminder scheduler did not shut down cleanly", failure);
+		}
 	}
 }

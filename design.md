@@ -422,6 +422,8 @@ Handler 只返回与持久 run/input 绑定的提案，不提前写 inbox。物�
 
 调度接线采用非 Web Worker 内 `JobStoreTX` 与现有 Hikari DataSource，V9 仅创建官方布局的 11 张 `QRTZ_` 表，不包含上游示例的 DROP、显式 COMMIT 或自动建表/清表。一个持久扫描 job/trigger 每 10 秒触发，单线程、跨实例禁止同一 job 并发，5 秒集群 check-in 与 misfire 阈值；启动复用原计划，不覆盖持久触发时间。misfire 只触发一次当前扫描而不逐次回放停机期间的 tick；业务扫描每批至多 50 条，每条独立事务，仍重新检查数据库当前时间。崩溃后的请求恢复同样只重新扫描持久资格，不重做已完成 handler。异常结构化记录且不立即 refire，下一正常触发再检查，不重置业务任务预算。默认只在生产 Worker 开启；`offerflow.reminders.scheduling-enabled=false` 仅用于显式隔离传输/核心验证，不能算自动提醒开启。Quartz 更新检查关闭，不进行隐式联网下载。
 
+关闭调度器时不等待整批 50 条处理完成：Quartz 停止新触发并中断当前 `InterruptableJob`，扫描在下一条前观察中断；teardown 本身由独立 daemon 线程执行，调用方最多等待 5 秒，超时/中断/失败有单独结构化事件，不假称所有在途工作都优雅完成。JDBC 阻塞仍受既有语句/连接期限和连接池关闭约束，未提交事务由数据库回滚，未物化的已完成结果在下次启动继续检查。正常 SIGTERM 与故障 SIGKILL 分开验证，外部强杀兜底不算正常关闭成功。
+
 ### 9.2 初始限制
 
 以下保留前版提案，部署前结合资源确认；更改重要限制需说明影响。

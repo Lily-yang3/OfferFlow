@@ -11,6 +11,8 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -60,7 +62,7 @@ class ReminderDeliveryIT {
 		assertThat(rabbit.port()).isEqualTo(56777);
 		Files.writeString(evidence.resolve("scope.json"), json.writeValueAsString(Map.of("schema",
 			db.queryForObject("SELECT DATABASE()", String.class), "queue", rabbit.queue(), "exchange", rabbit.exchange(),
-			"scan_modes", "Three explicit-scan adapter tests plus three automatic Quartz JDBC tests; see each method",
+			"scan_modes", "Three explicit-scan adapter tests plus four automatic Quartz JDBC executions; see each method",
 			"handler", "production reminder.prepare", "transport", "RabbitPublisher and RabbitConsumer")));
 		Files.writeString(Path.of("target/reminder-worker-classpath.txt"), System.getProperty("surefire.test.class.path"));
 	}
@@ -205,7 +207,7 @@ class ReminderDeliveryIT {
 
 	@Test void automaticRestartRecoversOnlyStillEligibleRemindersAndDoesNotReplayMissedTicks() throws Exception {
 		startWorker(true);
-		until(() -> db.queryForObject("SELECT COUNT(*) FROM QRTZ_FIRED_TRIGGERS", Integer.class) == 0, Duration.ofSeconds(15));
+		until(() -> db.queryForObject("SELECT COUNT(*) FROM QRTZ_FIRED_TRIGGERS WHERE STATE='EXECUTING'", Integer.class) == 0, Duration.ofSeconds(15));
 		stopWorker();
 		var persistedJob = db.queryForList("SELECT SCHED_NAME,JOB_NAME,JOB_GROUP,JOB_CLASS_NAME,REQUESTS_RECOVERY FROM QRTZ_JOB_DETAILS");
 		long missed = db.queryForObject("SELECT NEXT_FIRE_TIME FROM QRTZ_TRIGGERS", Long.class);
@@ -237,7 +239,8 @@ class ReminderDeliveryIT {
 			"notifications", 2, "expired", 1, "coalesced", 1, "disabled", 1, "manual_scans", 0)));
 	}
 
-	@Test void automaticCrashRecoveryMaterializesAnExistingCheckpointWithoutRerunningItsHandler() throws Exception {
+	@ParameterizedTest @ValueSource(booleans = {false, true})
+	void automaticInterruptedProjectionRecoversCheckpointWithoutRerunningItsHandler(boolean force) throws Exception {
 		var reminder = configure(alice, alice.interview, jobMapper.now().plusSeconds(1800), List.of(60)).reminders().getFirst().id();
 		startWorker(true);
 		until(() -> {
@@ -259,8 +262,15 @@ class ReminderDeliveryIT {
 				Duration.ofSeconds(20));
 			Thread.sleep(150);
 			assertThat(db.queryForObject("SELECT COUNT(*) FROM QRTZ_FIRED_TRIGGERS WHERE STATE='EXECUTING'", Integer.class)).isEqualTo(1);
-			worker.destroyForcibly();
-			assertThat(worker.waitFor(10, TimeUnit.SECONDS)).isTrue();
+			long stopping = System.nanoTime();
+			if (force) worker.destroyForcibly(); else worker.destroy();
+			boolean stoppedInTime = worker.waitFor(8, TimeUnit.SECONDS);
+			Files.writeString(evidence.resolve(force ? "forced-stop.json" : "normal-stop.json"), json.writeValueAsString(Map.of(
+				"signal", force ? "SIGKILL" : "SIGTERM", "stopped_within_8000ms", stoppedInTime,
+				"elapsed_ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stopping),
+				"calendar_lock_still_held", true, "external_escalation_before_observation", false)));
+			assertThat(stoppedInTime).as("Normal stop may not rely on the cleanup's later SIGKILL fallback").isTrue();
+			if (!force) assertThat(Files.readString(workerLog)).contains("reminder_scheduler_stopped").doesNotContain("reminder_scheduler_stop_timeout");
 			stopWorker();
 			held.rollback();
 		}
@@ -269,11 +279,11 @@ class ReminderDeliveryIT {
 		until(() -> noticeCount() == 1, Duration.ofSeconds(60));
 		assertThat(jobMapper.steps(alice.id, row.jobId()).getFirst().resultId()).isEqualTo(checkpoint);
 		assertThat(jobMapper.steps(alice.id, row.jobId()).getFirst().attempt()).isEqualTo(1);
-		assertThat(Files.readString(workerLog)).contains("\"recovering\":true");
+		if (force) assertThat(Files.readString(workerLog)).contains("\"recovering\":true");
 		assertThat(mapper.row(alice.id, reminder).state()).isEqualTo(State.GENERATED);
-		Files.writeString(evidence.resolve("crash-checkpoint.json"), json.writeValueAsString(Map.of(
+		Files.writeString(evidence.resolve(force ? "crash-checkpoint.json" : "stop-checkpoint.json"), json.writeValueAsString(Map.of(
 			"checkpoint", checkpoint, "attempts", 1, "notifications_before_restart", 0, "notifications_after_restart", 1,
-			"fault", "SIGKILL owned production worker while Quartz projection waits on a real calendar row lock",
+			"fault", (force ? "SIGKILL" : "SIGTERM") + " owned production worker while Quartz projection waits on a real calendar row lock",
 			"manual_scans", 0)));
 	}
 
