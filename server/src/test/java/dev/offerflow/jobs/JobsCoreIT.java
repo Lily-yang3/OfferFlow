@@ -1,5 +1,6 @@
 package dev.offerflow.jobs;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -11,10 +12,15 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.ConsoleAppender;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.MDC;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -248,6 +254,57 @@ class JobsCoreIT {
 		assertThatThrownBy(() -> jobs.claim(forged, UUID.randomUUID())).isInstanceOf(AppException.class)
 			.extracting(error -> ((AppException) error).code()).isEqualTo("INVALID_JOB_EVENT");
 		assertThat(step(job).attempt()).isZero();
+	}
+
+	@Test
+	void productionEncoderPreservesWorkerAndPublisherOutcomesWithOneTrustedTraceContext() {
+		var workerLogger = (Logger) LoggerFactory.getLogger(JobWorker.class);
+		var publisherLogger = (Logger) LoggerFactory.getLogger(OutboxDispatcher.class);
+		var rootLogger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+		if (!(rootLogger.getAppender("CONSOLE") instanceof ConsoleAppender<ILoggingEvent> console)) {
+			throw new IllegalStateException("The production console encoder is required");
+		}
+		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
+		var event = event(job, 1);
+		var captured = new ListAppender<ILoggingEvent>() {
+			@Override protected void append(ILoggingEvent event) {
+				event.prepareForDeferredProcessing();
+				super.append(event);
+			}
+		};
+		captured.start();
+		workerLogger.addAppender(captured);
+		publisherLogger.addAppender(captured);
+		var previous = MDC.getCopyOfContextMap();
+		try {
+			MDC.setContextMap(Map.of("request_id", "caller-request", "job_id", "caller-job",
+				"step_id", "caller-step", "event_id", "caller-event", "sentinel", "retained"));
+			var caller = MDC.getCopyOfContextMap();
+			var worker = new JobWorker(jobs, Map.of("probe", lease -> "{\"private\":\"synthetic-private-output\"}"), UUID.randomUUID(), json);
+			var dispatcher = new OutboxDispatcher(outbox, message -> {
+				assertThat(worker.process(message).persistence()).isEqualTo(FinishStatus.COMMITTED);
+				return Confirmation.CONFIRMED;
+			}, UUID.randomUUID());
+			assertThat(dispatcher.dispatch(event.eventId())).isEqualTo(Outcome.CONFIRMED);
+			assertThat(worker.process(event).claim()).isEqualTo(ClaimStatus.DUPLICATE);
+			assertThat(MDC.getCopyOfContextMap()).containsExactlyInAnyOrderEntriesOf(caller);
+		} finally {
+			workerLogger.detachAppender(captured);
+			publisherLogger.detachAppender(captured);
+			captured.stop();
+			if (previous == null) MDC.clear(); else MDC.setContextMap(previous);
+		}
+		assertThat(captured.list).hasSize(3);
+		for (var logged : captured.list) {
+			var encoded = new String(console.getEncoder().encode(logged), StandardCharsets.UTF_8);
+			var fields = json.readTree(encoded);
+			assertThat(fields.get("job_id").asString()).isEqualTo(job.id().toString());
+			assertThat(fields.get("request_id").asString()).isEqualTo(event.requestId().toString());
+			assertThat(fields.get("step_id").asString()).isEqualTo(event.stepId().toString());
+			assertThat(fields.get("event_id").asString()).isEqualTo(event.eventId().toString());
+			assertThat(fields.get("sentinel").asString()).isEqualTo("retained");
+			assertThat(encoded).doesNotContain("caller-request", "synthetic-private-input", "synthetic-private-output");
+		}
 	}
 
 	@Test
