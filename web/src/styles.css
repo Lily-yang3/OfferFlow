@@ -169,6 +169,35 @@ input::placeholder, textarea::placeholder { color: #8a9b8d; font-weight: 400; }
 .stage-history strong { font-size: 13px; font-weight: 550; }
 .stage-history span { color: #819477; font-size: 11px; }
 .password-control.form-stack { gap: 7px; margin: 0; }
+.asset-scope-note { display: grid; gap: 7px; padding: 18px 22px; background: #eaf3ed; border: 1px solid #c9ded0; border-radius: 12px; color: #355b48; margin-bottom: 20px; font-size: 13px; }
+.asset-upload h2 { margin-top: 6px; }
+.asset-upload .form-stack { gap: 15px; }
+.asset-upload select { max-width: 280px; }
+.asset-file { padding: 20px; border: 1px dashed #9bb9a6; border-radius: 10px; background: #f7faf6; }
+.asset-file input { padding: 7px 0; border: 0; background: transparent; font-size: 13px; }
+.asset-file input::file-selector-button { padding: 9px 13px; border: 1px solid #bfd2c5; border-radius: 7px; color: #28564b; background: white; margin-right: 12px; cursor: pointer; }
+.asset-selected { color: #355b48; font-size: 13px; overflow-wrap: anywhere; }
+.asset-list { display: grid; gap: 16px; margin-top: 20px; }
+.asset-card { min-width: 0; padding: 22px; }
+.asset-card-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.asset-card-heading > div { flex: 1 1 220px; min-width: 0; }
+.asset-card h3 { font-size: 17px; margin-top: 5px; overflow-wrap: anywhere; }
+.asset-status { padding: 4px 10px; border-radius: 6px; background: #eef1ed; color: #4a6553; font-size: 12px; }
+.asset-card--ready .asset-status { background: #e3f2e7; color: #24633e; }
+.asset-card--rejected .asset-status, .asset-card--failed .asset-status, .asset-card--delete_failed .asset-status { background: #fff0e8; color: #89452e; }
+.asset-card--deleted { background: #f6f8f4; }
+.asset-proof { margin-top: 12px; padding: 10px 12px; background: #f0f7f0; border-radius: 8px; color: #356443; font-size: 13px; }
+.asset-problem { margin-top: 12px; color: #85482e; font-size: 13px; overflow-wrap: anywhere; }
+.asset-actions { margin-top: 17px; }
+.asset-delete { color: #914c3a; margin-left: auto; }
+.asset-delete-confirm { margin-top: 14px; padding: 15px; background: #fff4ed; border: 1px solid #ebd5c9; border-radius: 8px; color: #784b36; font-size: 13px; }
+.asset-delete-confirm .form-actions { margin-top: 12px; }
+@media (max-width: 480px) {
+  .asset-upload, .asset-card { padding: 18px; }
+  .asset-file { padding: 12px; }
+  .asset-actions .button { white-space: normal; text-align: left; }
+  .asset-delete { margin-left: 0; }
+}
 .password-field { display: flex; align-items: center; gap: 12px; }
 .password-field input { flex: 1; min-width: 0; }
 .password-field button { flex-shrink: 0; min-height: 44px; }

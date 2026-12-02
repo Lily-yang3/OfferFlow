@@ -102,6 +102,7 @@ function ApplicationDetail({ id }: { id: string }) {
                 <p>{round.scheduled_start && round.scheduled_end ? `预约：${formatRange(round.scheduled_start, round.scheduled_end, user.time_zone)}（${user.time_zone}）` : '尚无有效预约。'}</p></div>
               <div className="round-actions"><button className="text-button" disabled={Boolean(editor)} onClick={() => { setSaved(''); setEditor({ kind: 'interview', application, interview: round }) }}
                 aria-label={`编辑${round.round_name}`}>编辑</button>
+                <Link className="button button--small button--plain" to={`/applications/${id}/interviews/${round.id}/materials`}>面试素材 / 上传</Link>
                 <Link className="button button--small button--plain" to={`/learning/questions/new?application=${id}&interview=${round.id}`}>记录这轮问题</Link>
                 {round.calendar_event_id ? <Link className="button button--small button--plain" to={`/calendar?event=${round.calendar_event_id}`}>查看预约 / 改期</Link>
                   : round.status === 'PLANNED' && <Link className="button button--small button--plain" to={`/calendar?application=${id}&interview=${round.id}`}>安排日程</Link>}

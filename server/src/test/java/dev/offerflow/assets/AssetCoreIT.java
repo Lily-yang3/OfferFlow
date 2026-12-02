@@ -126,12 +126,16 @@ class AssetCoreIT {
 		assertCode(() -> assets.recordStored(owner, fresh.id(), receiving.uploadToken(), new Digest("b".repeat(64), 100)), "UPLOAD_RECEIPT_MISMATCH");
 		var unknown = assets.recordUploadFailure(owner, fresh.id(), receiving.uploadToken(), UploadFailure.REMOTE_UNKNOWN);
 		assertThat(unknown.state()).isEqualTo(State.UPLOAD_FAILED);
+		assertThat(assets.recoverableUpload(owner, fresh.id(), unknown.version()).uploadToken()).isEqualTo(receiving.uploadToken());
+		assertCode(() -> assets.recoverableUpload(owner, fresh.id(), unknown.version() - 1), "VERSION_CONFLICT");
+		assertCode(() -> assets.recoverableUpload(user(), fresh.id(), unknown.version()), "NOT_FOUND");
 		assertThat(unknown.canDownload()).isFalse();
 		assertCode(() -> assets.readableOriginal(owner, fresh.id()), "ORIGINAL_NOT_AVAILABLE");
 		var stored = assets.recordStored(owner, fresh.id(), receiving.uploadToken(), DIGEST);
 		assertThat(stored.state()).isEqualTo(State.WAITING_CONFIRMATION);
 		assertThat(stored.media()).isNull();
 		assertThat(stored.canDownload()).isFalse();
+		assertCode(() -> assets.recoverableUpload(owner, fresh.id(), stored.version()), "UPLOAD_NOT_RECOVERABLE");
 		assertThat(assets.recordStored(owner, fresh.id(), receiving.uploadToken(), DIGEST)).isEqualTo(stored);
 	}
 

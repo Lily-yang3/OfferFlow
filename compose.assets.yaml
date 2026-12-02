@@ -1,0 +1,29 @@
+name: ${OFFERFLOW_ASSETS_PROJECT:?Use node scripts/assets.mjs storage}
+
+services:
+  storage:
+    image: rustfs/rustfs@sha256:cbe0f3db10595b7b5a9020f80b31430e9d92f69db7914e2d11fc5c14add0c25d
+    platform: linux/arm64
+    pull_policy: never
+    environment:
+      RUSTFS_ACCESS_KEY: ${OFFERFLOW_ASSETS_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${OFFERFLOW_ASSETS_SECRET_KEY:?}
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_VOLUMES: "/data"
+      RUSTFS_OBS_LOGGER_LEVEL: "warn"
+    ports:
+      - "127.0.0.1:${OFFERFLOW_ASSETS_PORT:?}:9000"
+    volumes:
+      - originals:/data
+    labels:
+      dev.offerflow.workspace: ${OFFERFLOW_WORKSPACE_ID:?}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    stop_grace_period: 30s
+
+volumes:
+  originals:
+    labels:
+      dev.offerflow.workspace: ${OFFERFLOW_WORKSPACE_ID:?}

@@ -617,6 +617,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["interviewAssets"];
+        put?: never;
+        post: operations["initializeAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        get: operations["asset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/content": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description One bounded proxy upload per asset, not a presigned URL. The server consumes and hashes the entire body, then conditionally creates its never-reused key. A successful response means stored, not verified. Do not retry the binary after an uncertain response; read state or explicitly recover the receipt. */
+        put: operations["uploadOriginal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/recover-upload": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read and hash a still-open uncertain upload to confirm the same original; never resend or overwrite bytes. Not allowed before server-side staging, after expiry or deletion. */
+        post: operations["recoverUploadReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/complete": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Atomically accept a stored unexpired original for verification, including run/input/job/Outbox and replay binding. Browser metadata does not establish verification success. */
+        post: operations["completeAssetUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/retry": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Only when can_retry is true. Recover exhausted dispatch with the same event, or append a new bounded execution intent, retaining all prior attempts. Content rejection is not automatically retryable. */
+        post: operations["retryAssetProcessing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/delete": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Immediately tombstone new access, invalidate verification and queue a fenced cleanup. DELETING is not deletion success. DELETED requires a persisted empty-object barrier proof; it does not retract already-started reads, downloaded files, backups or derived content. */
+        post: operations["deleteOriginal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/original": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        /** @description Owned READY originals only. Check the full bounded length/hash and recheck access before sending any bytes. No object URL or credentials are returned. The response is a no-store attachment of the verified type. */
+        get: operations["downloadVerifiedOriginal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -989,6 +1161,67 @@ export interface components {
             dispatches: components["schemas"]["JobDispatch"][];
         };
         /** @enum {string} */
+        AssetKind: "AUDIO" | "IMAGE" | "PDF";
+        InitializeAsset: {
+            /** Format: uuid */
+            application_id: string;
+            /** Format: uuid */
+            interview_id: string;
+            /** @description No paths or control characters; extension must match the declared kind */
+            file_name: string;
+            declared_content_type?: string | null;
+            kind: components["schemas"]["AssetKind"];
+            /** @description Exact expected length; image cap 10000000 and PDF cap 20000000 decimal bytes */
+            bytes: number;
+        };
+        AssetMedia: {
+            /** @enum {string} */
+            format: "MP3" | "M4A" | "WAV" | "PNG" | "JPEG" | "PDF";
+            sha256: string;
+            bytes: number;
+            duration_millis: number | null;
+            width: number | null;
+            height: number | null;
+            pages: number | null;
+        };
+        Asset: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            application_id: string;
+            /** Format: uuid */
+            interview_id: string;
+            file_name: string;
+            declared_content_type: string | null;
+            kind: components["schemas"]["AssetKind"];
+            bytes: number;
+            /** @enum {string} */
+            state: "WAITING_UPLOAD" | "UPLOADING" | "UPLOAD_FAILED" | "UPLOAD_EXPIRED" | "WAITING_CONFIRMATION" | "QUEUED" | "VERIFYING" | "RETRY_WAIT" | "READY" | "REJECTED" | "FAILED" | "DELETING" | "DELETE_FAILED" | "DELETED";
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            upload_expires_at: string;
+            /** Format: date-time */
+            delete_requested_at: string | null;
+            /** @enum {string|null} */
+            upload_failure: "READ_FAILED" | "LENGTH_MISMATCH" | "REMOTE_UNKNOWN" | "REMOTE_REJECTED" | null;
+            /** @enum {string|null} */
+            problem: "TYPE_MISMATCH" | "CORRUPT_MEDIA" | "LIMIT_EXCEEDED" | "ENCRYPTED_PDF" | "FILE_CHANGED" | "DISPATCH_FAILED" | "EXECUTION_FAILED" | "INPUT_UNAVAILABLE" | null;
+            media: components["schemas"]["AssetMedia"] | null;
+            verification: components["schemas"]["ProcessingJob"] | null;
+            cleanup: components["schemas"]["ProcessingJob"] | null;
+            can_confirm: boolean;
+            can_retry: boolean;
+            can_download: boolean;
+        };
+        AssetPage: {
+            items: components["schemas"]["Asset"][];
+            next_cursor: string | null;
+        };
+        /** @enum {string} */
         TaskStatus: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
         TaskInput: {
             title: string;
@@ -1075,7 +1308,16 @@ export interface components {
         };
     };
     responses: {
-        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 409 conflict, 503 temporary dependency failure */
+        /** @description Current persistent asset state; object key, upload token and credentials are never exposed. Stale versions return 409. */
+        Asset: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Asset"];
+            };
+        };
+        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 409 conflict, 413 size limit, 429 bounded transfer capacity, 503 temporary dependency failure */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -1086,6 +1328,7 @@ export interface components {
         };
     };
     parameters: {
+        AssetId: string;
         ApplicationId: string;
         CsrfHeader: string;
         IdempotencyKey: string;
@@ -1096,7 +1339,13 @@ export interface components {
         RevisionBefore: number;
         HistoryLimit: number;
     };
-    requestBodies: never;
+    requestBodies: {
+        AssetVersion: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+    };
     headers: never;
     pathItems: never;
 }
@@ -2391,6 +2640,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    interviewAssets: {
+        parameters: {
+            query: {
+                application: string;
+                interview: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["HistoryLimit"];
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned interview assets, ordered by immutable created_at and id descending. Deleted records remain as history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    initializeAsset: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InitializeAsset"];
+            };
+        };
+        responses: {
+            201: components["responses"]["Asset"];
+            default: components["responses"]["Error"];
+        };
+    };
+    asset: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Asset"];
+            default: components["responses"]["Error"];
+        };
+    };
+    uploadOriginal: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            200: components["responses"]["Asset"];
+            default: components["responses"]["Error"];
+        };
+    };
+    recoverUploadReceipt: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["AssetVersion"];
+        responses: {
+            200: components["responses"]["Asset"];
+            default: components["responses"]["Error"];
+        };
+    };
+    completeAssetUpload: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["AssetVersion"];
+        responses: {
+            200: components["responses"]["Asset"];
+            default: components["responses"]["Error"];
+        };
+    };
+    retryAssetProcessing: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["AssetVersion"];
+        responses: {
+            200: components["responses"]["Asset"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteOriginal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["AssetVersion"];
+        responses: {
+            200: components["responses"]["Asset"];
+            default: components["responses"]["Error"];
+        };
+    };
+    downloadVerifiedOriginal: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The same bytes whose digest was verified */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/mpeg": string;
+                    "audio/mp4": string;
+                    "audio/wav": string;
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "application/pdf": string;
                 };
             };
             default: components["responses"]["Error"];

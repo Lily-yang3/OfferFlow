@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: OfferFlow local business API
-  version: 0.5.0
-  description: Cookie sessions, owned applications, immutable materials and question answers, manual learning tasks, transactional calendar, persisted-data overview and owned durable job status/cancellation. Job production and execution require an explicit internal producer and transport; no broker adapter, AI, uploads or reminders are enabled. Private local JMX metrics are not HTTP API endpoints.
+  version: 0.6.0
+  description: Cookie sessions, owned applications, immutable materials and question answers, manual learning, transactional calendar, persisted-data overview and durable jobs. Private interview originals require explicit assets configuration and an independent RabbitMQ worker. Upload, binary verification and AI processing are different facts; no transcription, OCR, AI or reminders are enabled. Private local JMX metrics are not HTTP API endpoints.
 servers:
   - url: /api
 security:
@@ -731,10 +731,144 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Overview'}
         default: {$ref: '#/components/responses/Error'}
+  /assets:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: interviewAssets
+      parameters:
+        - {name: application, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: interview, in: query, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/HistoryLimit'}
+      responses:
+        '200':
+          description: Owned interview assets, ordered by immutable created_at and id descending. Deleted records remain as history.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssetPage'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: initializeAsset
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InitializeAsset'}
+      responses:
+        '201': {$ref: '#/components/responses/Asset'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: asset
+      responses:
+        '200': {$ref: '#/components/responses/Asset'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/content:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    put:
+      operationId: uploadOriginal
+      description: One bounded proxy upload per asset, not a presigned URL. The server consumes and hashes the entire body, then conditionally creates its never-reused key. A successful response means stored, not verified. Do not retry the binary after an uncertain response; read state or explicitly recover the receipt.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {name: version, in: query, required: true, schema: {type: integer, minimum: 0}}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200': {$ref: '#/components/responses/Asset'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/recover-upload:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: recoverUploadReceipt
+      description: Read and hash a still-open uncertain upload to confirm the same original; never resend or overwrite bytes. Not allowed before server-side staging, after expiry or deletion.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody: {$ref: '#/components/requestBodies/AssetVersion'}
+      responses:
+        '200': {$ref: '#/components/responses/Asset'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/complete:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: completeAssetUpload
+      description: Atomically accept a stored unexpired original for verification, including run/input/job/Outbox and replay binding. Browser metadata does not establish verification success.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody: {$ref: '#/components/requestBodies/AssetVersion'}
+      responses:
+        '200': {$ref: '#/components/responses/Asset'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/retry:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: retryAssetProcessing
+      description: Only when can_retry is true. Recover exhausted dispatch with the same event, or append a new bounded execution intent, retaining all prior attempts. Content rejection is not automatically retryable.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody: {$ref: '#/components/requestBodies/AssetVersion'}
+      responses:
+        '200': {$ref: '#/components/responses/Asset'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/delete:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: deleteOriginal
+      description: Immediately tombstone new access, invalidate verification and queue a fenced cleanup. DELETING is not deletion success. DELETED requires a persisted empty-object barrier proof; it does not retract already-started reads, downloaded files, backups or derived content.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody: {$ref: '#/components/requestBodies/AssetVersion'}
+      responses:
+        '200': {$ref: '#/components/responses/Asset'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/original:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: downloadVerifiedOriginal
+      description: Owned READY originals only. Check the full bounded length/hash and recheck access before sending any bytes. No object URL or credentials are returned. The response is a no-store attachment of the verified type.
+      responses:
+        '200':
+          description: The same bytes whose digest was verified
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+            Content-Disposition: {schema: {type: string}}
+          content:
+            audio/mpeg: {schema: {type: string, format: binary}}
+            audio/mp4: {schema: {type: string, format: binary}}
+            audio/wav: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
+            image/jpeg: {schema: {type: string, format: binary}}
+            application/pdf: {schema: {type: string, format: binary}}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: OFFERFLOW_SESSION}
   parameters:
+    AssetId: {name: assetId, in: path, required: true, schema: {type: string, format: uuid}}
     ApplicationId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
     CsrfHeader: {name: X-CSRF-TOKEN, in: header, required: true, schema: {type: string}}
     IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
@@ -747,9 +881,20 @@ components:
     Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
     RevisionBefore: {name: before, in: query, schema: {type: integer, minimum: 1}}
     HistoryLimit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+  requestBodies:
+    AssetVersion:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/VersionInput'}
   responses:
+    Asset:
+      description: Current persistent asset state; object key, upload token and credentials are never exposed. Stale versions return 409.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Asset'}
     Error:
-      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 409 conflict, 503 temporary dependency failure
+      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 409 conflict, 413 size limit, 429 bounded transfer capacity, 503 temporary dependency failure
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ApiError'}
@@ -1135,6 +1280,60 @@ components:
         updated_at: {type: string, format: date-time}
         steps: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/JobStep'}}
         dispatches: {type: array, maxItems: 40, items: {$ref: '#/components/schemas/JobDispatch'}}
+    AssetKind: {type: string, enum: [AUDIO, IMAGE, PDF]}
+    InitializeAsset:
+      type: object
+      additionalProperties: false
+      required: [application_id, interview_id, file_name, kind, bytes]
+      properties:
+        application_id: {type: string, format: uuid}
+        interview_id: {type: string, format: uuid}
+        file_name: {type: string, minLength: 1, maxLength: 200, description: No paths or control characters; extension must match the declared kind}
+        declared_content_type: {type: [string, 'null'], maxLength: 100}
+        kind: {$ref: '#/components/schemas/AssetKind'}
+        bytes: {type: integer, minimum: 1, maximum: 200000000, description: Exact expected length; image cap 10000000 and PDF cap 20000000 decimal bytes}
+    AssetMedia:
+      type: object
+      required: [format, sha256, bytes, duration_millis, width, height, pages]
+      properties:
+        format: {type: string, enum: [MP3, M4A, WAV, PNG, JPEG, PDF]}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        bytes: {type: integer, minimum: 1, maximum: 200000000}
+        duration_millis: {type: [integer, 'null'], minimum: 1, maximum: 3600000}
+        width: {type: [integer, 'null'], minimum: 1, maximum: 10000}
+        height: {type: [integer, 'null'], minimum: 1, maximum: 10000}
+        pages: {type: [integer, 'null'], minimum: 1, maximum: 100}
+    Asset:
+      type: object
+      required: [id, application_id, interview_id, file_name, declared_content_type, kind, bytes, state, version, created_at, updated_at, upload_expires_at, delete_requested_at, upload_failure, problem, media, verification, cleanup, can_confirm, can_retry, can_download]
+      properties:
+        id: {type: string, format: uuid}
+        application_id: {type: string, format: uuid}
+        interview_id: {type: string, format: uuid}
+        file_name: {type: string}
+        declared_content_type: {type: [string, 'null']}
+        kind: {$ref: '#/components/schemas/AssetKind'}
+        bytes: {type: integer, minimum: 1, maximum: 200000000}
+        state: {type: string, enum: [WAITING_UPLOAD, UPLOADING, UPLOAD_FAILED, UPLOAD_EXPIRED, WAITING_CONFIRMATION, QUEUED, VERIFYING, RETRY_WAIT, READY, REJECTED, FAILED, DELETING, DELETE_FAILED, DELETED]}
+        version: {type: integer, minimum: 0}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        upload_expires_at: {type: string, format: date-time}
+        delete_requested_at: {type: [string, 'null'], format: date-time}
+        upload_failure: {type: [string, 'null'], enum: [READ_FAILED, LENGTH_MISMATCH, REMOTE_UNKNOWN, REMOTE_REJECTED, null]}
+        problem: {type: [string, 'null'], enum: [TYPE_MISMATCH, CORRUPT_MEDIA, LIMIT_EXCEEDED, ENCRYPTED_PDF, FILE_CHANGED, DISPATCH_FAILED, EXECUTION_FAILED, INPUT_UNAVAILABLE, null]}
+        media: {oneOf: [{$ref: '#/components/schemas/AssetMedia'}, {type: 'null'}]}
+        verification: {oneOf: [{$ref: '#/components/schemas/ProcessingJob'}, {type: 'null'}]}
+        cleanup: {oneOf: [{$ref: '#/components/schemas/ProcessingJob'}, {type: 'null'}]}
+        can_confirm: {type: boolean}
+        can_retry: {type: boolean}
+        can_download: {type: boolean}
+    AssetPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Asset'}}
+        next_cursor: {type: [string, 'null']}
     TaskStatus: {type: string, enum: [PENDING, IN_PROGRESS, COMPLETED, CANCELLED]}
     TaskInput:
       type: object

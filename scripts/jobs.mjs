@@ -99,6 +99,8 @@ async function main(command) {
   if (!healthy(current, config.port)) throw new Error('Start the owned jobs broker first; no fallback transport is available.')
   const env = await privateConfig('.env')
   const app = await privateConfig('.env.app')
+  try { Object.assign(app, await privateConfig('.env.assets')) }
+  catch (error) { if (error.code !== 'ENOENT') throw error }
   const dbPort = checkedPort(env.OFFERFLOW_DB_PORT, 33077)
   const database = JSON.parse((await docker(['inspect', `offerflow-${workspace}-mysql-1`, '--format',
     '{"labels":{{json .Config.Labels}},"state":{{json .State}},"ports":{{json .NetworkSettings.Ports}}}'])).stdout)

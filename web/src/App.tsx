@@ -12,6 +12,7 @@ import { LearningPage } from './features/learning/LearningPage'
 import { CreateQuestionPage, QuestionDetailPage } from './features/learning/QuestionPages'
 import { CreateTaskPage, TaskDetailPage } from './features/learning/TaskPages'
 import { OverviewPage } from './features/OverviewPage'
+import { InterviewAssetsPage } from './features/assets/InterviewAssets'
 
 function Brand() {
   return <Link className="brand" to="/applications" aria-label="OfferFlow 投递看板"><span className="brand-mark" aria-hidden="true">OF</span><span>OfferFlow</span></Link>
@@ -57,6 +58,7 @@ export function AppRoutes() {
           <Route path="/applications" element={<ApplicationBoard />} />
           <Route path="/applications/new" element={<CreateApplicationPage />} />
           <Route path="/applications/:id" element={<ApplicationDetailPage />} />
+          <Route path="/applications/:id/interviews/:interview/materials" element={<InterviewAssetsPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/overview" element={<OverviewPage />} />
           <Route path="/learning" element={<LearningPage />} />

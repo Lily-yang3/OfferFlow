@@ -88,12 +88,14 @@ export function resetSessionRequests() {
   sessionRequests = new AbortController()
 }
 
-async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit = {}): Promise<T> {
-  const signals = [sessionRequests.signal, AbortSignal.timeout(10_000)]
+type TransferOptions = { timeoutMs?: number; binary?: boolean }
+
+async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit = {}, options: TransferOptions = {}): Promise<T> {
+  const signals = [sessionRequests.signal, AbortSignal.timeout(options.timeoutMs ?? 10_000)]
   if (init.signal) signals.push(init.signal)
   const signal = AbortSignal.any(signals)
   const headers = new Headers(init.headers)
-  headers.set('Accept', 'application/json')
+  headers.set('Accept', options.binary ? 'application/octet-stream' : 'application/json')
   const method = init.method ?? 'GET'
 
   try {
@@ -109,7 +111,8 @@ async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit 
     if (response.status >= 500) invalidateBackendHealth()
     let payload: unknown
     try {
-      payload = response.status === 204 ? undefined : await response.json()
+      payload = response.status === 204 ? undefined
+        : response.ok && options.binary ? await response.blob() : await response.json()
     } catch (error) {
       signal.throwIfAborted()
       if (error instanceof SyntaxError) {
@@ -142,10 +145,10 @@ export function json(method: string, data: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
 }
 
-export function owned<T>(owner: string, path: string, schema: z.ZodType<T>, init: RequestInit = {}) {
+export function owned<T>(owner: string, path: string, schema: z.ZodType<T>, init: RequestInit = {}, options: TransferOptions = {}) {
   const headers = new Headers(init.headers)
   headers.set('X-Expected-User', owner)
-  return request(path, schema, { ...init, headers })
+  return request(path, schema, { ...init, headers }, options)
 }
 
 export function query(values: Record<string, string | undefined>) {

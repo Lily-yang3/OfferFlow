@@ -183,6 +183,19 @@ public class AssetService {
 		return row;
 	}
 
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public Row recoverableUpload(@NotNull UUID owner, @NotNull UUID id, @Min(0) long expectedVersion) {
+		var row = owned(owner, id);
+		version(row, expectedVersion);
+		active(row);
+		if (!row.uploadExpiresAt().isAfter(jobMapper.now()) || row.sha256() == null
+				|| (row.uploadState() != UploadState.STORING && !(row.uploadState() == UploadState.FAILED
+					&& row.uploadFailure() == UploadFailure.REMOTE_UNKNOWN))) {
+			throw conflict("UPLOAD_NOT_RECOVERABLE", "当前上传状态不能核对存储回执，请读取最新状态。");
+		}
+		return row;
+	}
+
 	public Source sourceForLease(@NotNull JobModels.Lease lease, @NotNull Purpose purpose) {
 		if (!jobs.renew(lease)) throw new JobWorker.WorkFailure(JobModels.Failure.PERMANENT_FAILURE);
 		var job = jobMapper.workerJob(lease.event().jobId());

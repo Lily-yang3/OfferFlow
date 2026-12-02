@@ -68,6 +68,8 @@ async function privateConfig(name) {
 async function config() {
   const env = await privateConfig('.env')
   const app = await privateConfig('.env.app')
+  try { Object.assign(app, await privateConfig('.env.assets')) }
+  catch (error) { if (error.code !== 'ENOENT') throw error }
   if (!env.MYSQL_PASSWORD || !env.MYSQL_ROOT_PASSWORD) throw new Error('Missing local database credentials. Run init-local only if both private files are absent.')
   const db = checkedPort(env.OFFERFLOW_DB_PORT, 33077)
   const api = checkedPort(env.OFFERFLOW_API_PORT, 8087)

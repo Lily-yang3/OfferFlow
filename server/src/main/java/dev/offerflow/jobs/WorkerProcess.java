@@ -22,8 +22,8 @@ public final class WorkerProcess {
 	@ConditionalOnNotWebApplication
 	@EnableAutoConfiguration
 	@EnableConfigurationProperties(RabbitSettings.class)
-	@MapperScan(basePackages = {"dev.offerflow.jobs", "dev.offerflow.common"}, annotationClass = Mapper.class)
-	@Import({JobService.class, OutboxService.class})
+	@MapperScan(basePackages = {"dev.offerflow.jobs", "dev.offerflow.common", "dev.offerflow.assets"}, annotationClass = Mapper.class)
+	@Import({JobService.class, OutboxService.class, dev.offerflow.assets.AssetService.class, dev.offerflow.assets.AssetConfiguration.class})
 	static class Configuration {
 		@Bean
 		UserDetailsService noInteractiveAuthentication() {
