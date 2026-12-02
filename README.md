@@ -10,6 +10,8 @@
 
 **当前 Java 基线：开发、编译目标和运行统一为 Java 25。** 2026-12-02 按用户决定替代原 Java 21 目标；旧记录中 JDK 25 / release 21、class major 65 和未测真实 Java 21 的事实保留，但 Java 21 不再是当前发布门禁。迁移与验证记录见 task.md 第 19 节；T-09 候选 `44543d3` 保留待后续验收，不因这次环境迁移而标为完成。
 
+迁移验证源码为 `5000417`：6 个脚本单元、62 个后端单元、89 个真实 HTTP/MySQL/升级/子 JVM 执行通过；实际编译 release 25，打包 JAR 的 121 个自有应用类全部 major 69、minor 0。Oracle JDK 25.0.4 上恢复预览后完成 8 组真实 Chrome 检查，原有业务数据摘要一致。继承测试编译错误及浏览器辅助脚本错误的失败、修正和复查记录均保留，不把本轮兼容验证当作 T-09 或真实 broker 验收。
+
 ## 文档与目录
 
 | 路径 | 用途 |
@@ -75,7 +77,7 @@ mkdir -p "$TMPDIR"
 
 ## 构建、启动与登录
 
-生产与测试代码先按第 13 节固定版本并审查，再进行单元/构建/联调。在 `server/` 准备好缓存路径与实际 `JAVA_HOME` 后：
+生产与测试代码先按第 13 节固定版本并审查，再进行单元/构建/联调。若本工作区预览正在使用目标 JAR，先在根目录运行 `node scripts/local.mjs stop`，保留数据后再打包；`verify` 同样包含打包，不能覆盖仍在运行的 JAR。在 `server/` 准备好缓存路径与实际 `JAVA_HOME` 后：
 
 ```bash
 ./mvnw --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
@@ -150,7 +152,7 @@ node --test scripts/local.test.mjs
 # 在 server/ 并准备好 Maven 环境后
 ./mvnw --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
   -Dmaven.repo.local="$PWD/../.cache/m2" \
-  -Dtest=PageCursorTest,SecurityConfigurationTest,ApplicationServiceTest,CalendarRulesTest,CalendarServiceTest,LearningServiceTest,OverviewServiceTest,RequestIdsTest test
+  test
 ```
 
 真实数据库集成必须使用本工作区专用容器内的 `offerflow_test`。`OFFERFLOW_TEST_DB_URL` 必须显式配置，不再回退到原演示端口。先使用上述 `database` / `test-database` 入口；不能指向日常库。

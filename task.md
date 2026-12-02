@@ -864,8 +864,52 @@ T-23 仅部分完成，80 个设计的最低证据分配（12 单元 / 63 集成
 
 POM 目标改为 25；本地入口在任何启动副作用前检查所选 Java 为 25，错误明确且不下载。README、PRD、设计和当前任务要求同步，历史实验原文保留。使用现有 Oracle JDK 25.0.4、已有 Maven 3.10.1 与本工作区缓存，不升级 Spring Boot 或其他依赖。
 
-实现候选完成后先冻结、直接自审生产配置与相关代码/测试，再执行离线后端编译、逐单元验证及必要真实集成。新 JAR 必须在自有预览停止后串行打包，并核对有效 release 25、全部自有应用类 major 69 和恢复后的 API/前端代理健康；正在运行的旧 JAR 不被覆盖。迁移前后证据独立保存在 `.cache/verification/java25/`，最终结果待本轮实际执行后补记；不能据此提前宣布 T-09 或整个后台任务已验收。
+本轮按实现候选冻结、直接自审生产配置与相关代码/测试、修正复查、单元、真实集成与恢复预览的顺序完成。新 JAR 在自有预览停止后串行打包，核对实际 release、全部自有应用类字节码与恢复后的 API/前端代理健康，没有覆盖正在运行的旧 JAR。迁移前后证据独立保存在 `.cache/verification/java25/`；以下为实际结果，不表示 T-09 或整个后台任务已验收。
 
-迁移候选 `ed58b97` 冻结后直接自审，再运行首轮验证：6 个本地脚本单元通过；生产 40 个源文件确实以 release 25 编译，随后继承的 `JobsCoreIT` 第 201/202 行因 AssertJ 泛型捕获无法编译，后端单元尚未执行。为区分归因，在本工作区从本地 `44543d3` 机械展开仅 `server/` 的对照副本，用同一个已安装 JDK 25 按原 release 21 编译，出现完全相同的两处错误；没有下载或运行 JDK 21。两份原测试文件 SHA-256 均为 `a1935e4336644f80294b7427202423b2c92f2913c56361c78f096c09a3779336`。
+迁移候选 `ed58b97` 冻结后直接自审，再运行首轮验证：6 个本地脚本单元通过；生产 40 个源文件确实以 release 25 编译，随后继承的 `JobsCoreIT` 第 201/202 行因 AssertJ 泛型捕获无法编译，该轮后端单元没有执行。为区分归因，在本工作区从本地 `44543d3` 机械展开仅 `server/` 的对照副本，用同一个已安装 JDK 25 按原 release 21 编译，出现完全相同的两处错误；没有下载或运行 JDK 21。两份原测试文件 SHA-256 均为 `a1935e4336644f80294b7427202423b2c92f2913c56361c78f096c09a3779336`。
 
 最小修正将嵌套通配符断言改为两个完整有序列表的相等性择一检查，仍只接受“取消成功 / 迟到提交拒绝”或“取消版本冲突 / 提交成功”两种原定结果，不放宽断言、不改任务生产逻辑。首轮和 release 21 对照失败日志分别保留为 `backend-unit-r1.log`、`baseline-release21-compile-r1.log`；修订先复查，再重新执行 Java 25 验证。
+
+### 19.1 实际执行与产物
+
+最小修正冻结为 `5000417e556918aee7f7ce5f7f24b20d8a0cde39`，复查见 `review-r2.json`；全部审查均为执行者直接自审，不冒充独立评审。`node --test scripts/local.test.mjs` 为 6/6。后端实际使用已存在的 Maven 二进制，避免缺失 Wrapper 分发包时触发下载；在 `server/` 下逐条执行：
+
+```bash
+export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home
+export PATH="$JAVA_HOME/bin:$PATH"
+export MAVEN_USER_HOME="$PWD/../.cache/maven"
+export TMPDIR="$PWD/../.cache/tmp"
+../.cache/maven/wrapper/dists/apache-maven-3.10.1/987df3ef/bin/mvn \
+  --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
+  -Dmaven.repo.local="$PWD/../.cache/m2" test
+# 已用 local.mjs stop 停下本工作区预览；database/test-database 只恢复专用数据库。
+../.cache/maven/wrapper/dists/apache-maven-3.10.1/987df3ef/bin/mvn \
+  --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
+  -Dmaven.repo.local="$PWD/../.cache/m2" -DskipTests package
+export OFFERFLOW_TEST_DB_URL='jdbc:mysql://127.0.0.1:33077/offerflow_test?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true'
+../.cache/maven/wrapper/dists/apache-maven-3.10.1/987df3ef/bin/mvn \
+  --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
+  -Dmaven.repo.local="$PWD/../.cache/m2" failsafe:integration-test failsafe:verify
+```
+
+| 层级 | 实际结果 | 本轮证据 |
+|---|---|---|
+| 单元 | 后端 62/62，失败/错误/跳过均 0；11 个类分别记录，其中 15 次为继承的任务核心候选测试 | `backend-unit-r2.log`、`test-summary.json`、`reports/surefire-reports/` |
+| 打包 | 离线成功；`-DskipTests` 仅用于已经通过单元门控后的串行打包，不代替测试 | `package-r1.log`、`preview-stop.log` |
+| 真实集成 | 89/89：BusinessApiIT 61、HealthEndpointIT 5、CalendarMigrationIT 3、JobsCoreIT 20；失败/错误/跳过均 0 | `integration-r1.log`、`reports/failsafe-reports/` |
+| 子 JVM | 5 个不同子进程；1 次明确的崩溃注入 exit 86，4 次正常 exit 0，验证既有检查点/重启/心跳路径 | `report-capture.json`、`reports/jobs-worker-*`；都是测试处理器/传输，不是真实 broker |
+| 编译目标与产物 | 生产、测试编译日志为 release 25；可执行 JAR 内全部 121 个 `dev/offerflow` 应用类 major 69、minor 0，无预览字节码 | `backend-unit-r1.log`、`backend-unit-r2.log`、`after-r1-bytecode.json` |
+| 启动版本约束 | 真实启动入口拒绝明确标注的“21 版本输出”测试替身，exit 1；未创建运行记录、未占用 API/前端端口、未改变数据库状态 | `runtime-version-guard.json`；不是运行真实 JDK 21 |
+| 恢复与浏览器 | 当前进程 `jcmd VM.version` 为 Oracle JDK 25.0.4；8087 API、4187 代理均 UP；Chrome 158.0.8127.37 的 8 组检查通过 | `after-runtime.json`、`after-browser-runtime.json`、`browser-smoke-r2.json` |
+
+实际新 JAR 为 35,247,420 字节，SHA-256 `23878772e3883f87b4395f0b874e8614790199fc8cd1a3afaae9d226a7a64f8b`。核对的是可执行包内全部自有应用类，排除第三方依赖与 Boot loader，不能仅用本机版本号代替目标验证。旧运行 JAR 对应更早的业务构建，新包还包含已保留的 T-09 候选；85→121 个类和包大小差异不用于推断 Java 迁移的性能影响。
+
+浏览器首轮辅助脚本因把所有 `role=status` 都当作加载提示，在投递页超时。实际 DOM 存在常驻、空文本的 `sr-only` 无障碍播报区；生产代码没有问题。保留 `browser-smoke-r1.mjs` 与失败日志，复查后仅等待真正的 `.loading-message` 消失，仍检查精确页面标题、可见错误、API 状态、运行时异常与退出保护。第二轮真实记录该播报区仍存在，并通过未登录跳转、登录后投递/总览/日历/学习任务/问题的直接刷新、总览刷新及退出检查；没有新建账号或发送业务变更请求。两张最终 1280 截图已实际查看，布局正常；未把该冒烟当作完整 UI 或实体手机认证。
+
+### 19.2 数据保留与交接边界
+
+专用日常库原有 15 张业务表、216 条记录，在停机前、恢复后以及浏览器检查后行数和内容摘要均一致：SHA-256 `aef335e7e12104d37af41fb417b727e07f39ec224bccb36e157f1bd06aa265f1`。V1–V4 的已应用校验和不变，V5 只增加 4 张空任务表；原 `offerflow-local-mysql-1` 容器的只读状态指纹未变。数据明文仅在内存中求摘要，不进入证据文件。重启后按既有内存会话约定重新登录，没有修改原账号或密码。
+
+当前预览仍为 `http://127.0.0.1:4187/`，API `8087`、专用 MySQL `33077`。迁移没有下载 JDK、插件、依赖或镜像，没有改框架版本，没有操作主工作副本、推送或创建 PR。前端构建未改，本轮不重复计入此前前端单元结果；80 个系统注册表、模型质量、部署与完整 T-09 验收均不因此完成。T-09 扩展、RabbitMQ 和前端分包按本次优先级继续暂停，当前 Java 迁移没有待用户授权的下载项。
+
+本轮证据目录为 `.cache/verification/java25/`；独立归档名为会话 `files/offerflow-java25-evidence-2026-12-02.tar.gz`，清单与摘要随交接提供，不覆盖此前第一批、学习、认证或总览证据。
