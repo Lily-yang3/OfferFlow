@@ -82,7 +82,7 @@ export function LoginPage() {
         <div className="credential-note">
           <strong>本机演示说明</strong>
           <p>账号为 <code>demo-a</code> 或 <code>demo-b</code>。密码在项目本地 <code>.env.app</code> 的 <code>OFFERFLOW_DEMO_PASSWORD</code> 中，不会展示在网页或写入仓库。</p>
-          <p>30 分钟无操作会话将到期；重启服务后需重新登录。请仅录入合成资料；录音上传、Agent 和外部模型尚未接入。</p>
+          <p>30 分钟无操作会话将到期；重启服务后需重新登录。请仅录入合成资料。现已支持录音、图片和 PDF 原件保存与本地核验；语音转写、OCR、Agent 和外部模型尚未接入。</p>
         </div>
       </section>
     </main>
