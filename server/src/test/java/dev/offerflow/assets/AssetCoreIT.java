@@ -7,19 +7,11 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.apache.ibatis.annotations.Mapper;
-import org.mybatis.spring.annotation.MapperScan;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -30,19 +22,9 @@ import dev.offerflow.assets.AssetModels.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** Real MySQL lifecycle tests; receipts/checkpoints are explicit test inputs, not S3 or media-validation evidence. */
-@SpringBootTest(classes = AssetCoreIT.Configuration.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest
 @ActiveProfiles("integration")
 class AssetCoreIT {
-	@TestConfiguration(proxyBeanMethods = false)
-	@EnableAutoConfiguration
-	@MapperScan(basePackages = {"dev.offerflow.assets", "dev.offerflow.jobs", "dev.offerflow.common"}, annotationClass = Mapper.class)
-	@Import({AssetService.class, JobService.class, OutboxService.class})
-	static class Configuration {
-		@Bean UserDetailsService noInteractiveAuthentication() {
-			return username -> { throw new UsernameNotFoundException("Asset lifecycle test has no interactive authentication"); };
-		}
-	}
-
 	private static final String HASH = "a".repeat(64);
 	private static final Digest DIGEST = new Digest(HASH, 100);
 	@Autowired AssetService assets;
