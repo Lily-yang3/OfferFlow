@@ -1,7 +1,7 @@
 # OfferFlow 技术设计文档
 
 版本：1.0  
-更新日期：2026-11-30
+更新日期：2026-12-02
 状态：T-01–T-04 的历史记录见 task.md 第 12 节。本批阶段 0 与 T-05 首批日历已在隔离环境验收，自审、失败修复及实测边界见第 13 节。提醒、Worker、学习任务和 Agent 仍为目标设计，不表示整个 M1 完成。
 
 产品目标以 [prd.md](prd.md) 为准；执行顺序、人工决策和“先审查后逐单元测试”的流程以 [task.md](task.md) 为准。原审阅稿、架构图片和评测格式样例保留，不在此冒充新实现成果。
@@ -41,7 +41,7 @@ Browser / React
 | 请求状态 | TanStack Query | 服务端状态不再复制到多套全局状态容器 |
 | 组件与表单 | Tailwind、shadcn/ui、React Hook Form、Zod | 复用组件，服务端仍执行校验 |
 | 看板与日历 | 当前复用原生 React/CSS 交互，T-05 周视图与日程列表 | 不为外观下载未经批准的新组件；dnd-kit/FullCalendar 保留为后续候选 |
-| 后端 | Java 21、Spring Boot、Spring Security | 业务服务集中检查规则与归属 |
+| 后端 | Java 25、Spring Boot、Spring Security | 开发、编译目标与运行均为 25；业务服务集中检查规则与归属 |
 | 数据访问 | MyBatis-Plus 或验证兼容的数据访问组合、Flyway | 显式 owner 条件，迁移版本化 |
 | AI | Spring AI、ASR/视觉供应商适配器 | 不假定一个框架支持所有供应商能力 |
 | 异步与调度 | RabbitMQ、Worker、Quartz JDBC JobStore | 调度器只触发检查，DB 保存业务事实 |
@@ -59,7 +59,9 @@ Initializr 元数据曾返回带旧后缀的 `4.1.2.RELEASE`，其 Maven Central
 
 T-01 只安装 React/TypeScript/Vite、Spring Boot Web/Validation/Actuator 和相应测试基础。路由、状态库、表单、数据库、消息队列和 Agent 按后续任务逐步引入，不因为出现在上表就提前全部安装。M0 页面使用原生 CSS 和 `fetch` 验证健康检查，不为一个接口引入整套状态或组件框架。
 
-当前用户批准的工作区为 `/Users/yuxuan/Projects/OfferFlow`，远端为 `Lily-yang3/OfferFlow`；当前账号没有推送权限，先仅本地开发。移动硬盘原空仓库保留，不作为开发目录。现有 Node 24.14.0、npm 11.9.0 和 JDK 25.0.4 可复用；Java 编译目标维持 21，实际在 Java 21 运行时的兼容验证不能由 JDK 25 编译结果替代。
+项目来源为 `/Users/yuxuan/Projects/OfferFlow`，远端为 `Lily-yang3/OfferFlow`；当前仅在本会话的隔离工作区开发，不进入原主工作副本或移动硬盘、不推送。现有 Node 24.14.0、npm 11.9.0 和 Oracle JDK 25.0.4 可复用。2026-12-02 按用户决定将后端开发、编译目标与运行统一为 **Java 25**：POM 的 `java.version=25` 通过现有父 POM 绑定 `maven.compiler.release=25`，不启用预览特性，不升级框架或依赖。
+
+本地启动使用 `JAVA_HOME/bin/java`，未设置时使用 PATH 中的 `java`；有界检查版本为 25 后才创建运行记录和启动依赖。验收同时核对 Maven 实际 release、应用 JAR 中全部自有 class 的 major 69、实际 JVM 与 API/代理就绪。仓库现无 Java 应用 Dockerfile、CI Java toolchain 或其他部署 JDK 配置，不为这次迁移新建环境管理体系。task.md 第 11–18 节保留当时 release 21 / major 65 的事实，真实 Java 21 验证不再是当前要求；新结果单独记录于第 19 节。
 
 对象存储面向 S3 兼容接口，本地候选为 MinIO。具体发行版、许可和维护状态在实施前核对。所有安装、镜像拉取、克隆或数据下载受 `task.md` 的 G-02 约束。
 

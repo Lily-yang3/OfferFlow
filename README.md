@@ -8,6 +8,8 @@
 
 第二批源码验收点为 `d883e8a`：前端 48、后端 47 个单元及 67 个真实 HTTP/MySQL/升级执行全部通过；真实 Chrome 完成 11 组流程、18 张截图。本批未修改 `evals/`，这些数量不代表其 80 个系统设计或 40 个模型质量场景已经执行。
 
+**当前 Java 基线：开发、编译目标和运行统一为 Java 25。** 2026-12-02 按用户决定替代原 Java 21 目标；旧记录中 JDK 25 / release 21、class major 65 和未测真实 Java 21 的事实保留，但 Java 21 不再是当前发布门禁。迁移与验证记录见 task.md 第 19 节；T-09 候选 `44543d3` 保留待后续验收，不因这次环境迁移而标为完成。
+
 ## 文档与目录
 
 | 路径 | 用途 |
@@ -15,7 +17,7 @@
 | [prd.md](prd.md)、[design.md](design.md)、[task.md](task.md) | 需求、设计、任务与真实验收记录 |
 | `api/openapi.yaml` | 投递、日历、学习与总览 API；生成 `web/src/api/schema.d.ts` |
 | `web/` | React、TypeScript、React Router、TanStack Query、RHF/Zod |
-| `server/` | Java 21 目标、Spring Boot、Security、MyBatis-Plus、Flyway |
+| `server/` | Java 25 开发/编译/运行、Spring Boot、Security、MyBatis-Plus、Flyway |
 | `compose.yaml` | 独立、固定摘要的 MySQL 8.4 LTS，仅绑定本机 |
 | `scripts/init-local.mjs` | 一次性生成本地密码；不覆盖现有凭据 |
 | `scripts/local.mjs` | 本工作区专用的数据库、启动、状态和停止入口，不下载或清库 |
@@ -26,7 +28,7 @@
 
 ## 本地准备
 
-所有命令在**当前隔离工作区**执行，不进入主工作副本或移动硬盘目录。本批已机械承接 69 个工程文件，复用独立复制的已有 Node/Maven 依赖。Node、npm、JDK 和 Docker 使用本机现有安装。Java 编译目标为 21；**在 JDK 25 上编译和运行不能替代实际 JDK 21 运行时验证。**
+所有命令在**当前隔离工作区**执行，不进入主工作副本或移动硬盘目录。本批已机械承接 69 个工程文件，复用独立复制的已有 Node/Maven 依赖。Node、npm、JDK 和 Docker 使用本机现有安装。后端要求 **JDK 25 编译，Java 25 运行，Maven release 25**；本机复用已安装的 Oracle JDK 25.0.4，不下载 Java 21，不承诺其他 Java 大版本兼容。
 
 首次安装会下载依赖。当前批准范围包含 M0 基础依赖和 T-02–T-04 的 MySQL/业务依赖；新增镜像、浏览器、模型、数据集和全局工具仍需单独确认。不要把此 README 的命令示例理解为新的下载授权。
 
@@ -61,12 +63,15 @@ npm --prefix web run generate:api
 
 ```bash
 cd server
+# 本机已有的 JDK 25；其他机器改为自己已安装的 JDK 25 路径。
+export JAVA_HOME="/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home"
+export PATH="$JAVA_HOME/bin:$PATH"
 export MAVEN_USER_HOME="$PWD/../.cache/maven"
 export TMPDIR="$PWD/../.cache/tmp"
 mkdir -p "$TMPDIR"
 ```
 
-需要选择 JDK 时设置本机实际的 `JAVA_HOME`。Wrapper 校验固定 Maven 分发包的 SHA-256，项目 Maven 设置只使用已批准的 Central，不改全局 Maven 配置。
+`JAVA_HOME` 必须指向已安装的 JDK 25。POM 的 `java.version=25` 经现有 Spring Boot 父 POM 设置 `maven.compiler.release=25`，不启用预览语言特性。Wrapper 校验固定 Maven 分发包的 SHA-256，项目 Maven 设置只使用已批准的 Central，不改全局 Maven 配置或升级依赖。
 
 ## 构建、启动与登录
 
@@ -88,7 +93,7 @@ npm --prefix web run build
 node scripts/local.mjs start
 ```
 
-启动入口要求已有 JAR 和前端构建；不会隐式构建。它在前台管理本工作区的两个子进程，依次检查数据库、API 和实际前端 `/api` 代理就绪后打印地址。默认打开 `http://127.0.0.1:4187`，只绑定回环地址；`BACKEND_URL` 只用于代理，密码不写入 `VITE_` 变量。
+启动入口先用有界版本检查确认所选 Java 为 25；非 25、缺失或不可识别时，在创建运行记录或启动数据库/服务前明确失败。它要求已有 JAR 和前端构建，不会隐式构建或下载。在前台管理本工作区的两个子进程，依次检查数据库、API 和实际前端 `/api` 代理就绪后打印地址。默认打开 `http://127.0.0.1:4187`，只绑定回环地址；`BACKEND_URL` 只用于代理，密码不写入 `VITE_` 变量。
 
 另一个终端可检查/停止：
 

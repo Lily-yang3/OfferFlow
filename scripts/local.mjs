@@ -41,6 +41,22 @@ export function checkedPort(value, fallback) {
   return port
 }
 
+export function requireJava25(output) {
+  const version = /^(?:openjdk|java) version "(\d+)(?:[.+-][^"]*)?"/m.exec(output)
+  if (version?.[1] !== '25') {
+    throw new Error('Java 25 is required. Set JAVA_HOME to an installed JDK 25 or put its java on PATH. No download was attempted.')
+  }
+}
+
+async function checkJava(java) {
+  let version
+  try { version = await exec(java, ['-version'], { cwd: root, timeout: 5000, maxBuffer: 64 * 1024 }) }
+  catch (error) {
+    throw new Error('Cannot run the Java 25 version check. Select an installed JDK 25 with JAVA_HOME or PATH; no service was started or downloaded.', { cause: error })
+  }
+  requireJava25(`${version.stdout}\n${version.stderr}`)
+}
+
 async function privateConfig(name) {
   const path = join(root, name)
   if (await realpath(path) !== path) throw new Error(`${name} must belong to this workspace, not be a link to shared configuration.`)
@@ -181,6 +197,8 @@ async function start(settings) {
     if (await processInfo(old.pid)) throw new Error('A manager PID is already recorded. Use status/stop; no process was replaced.')
     throw new Error('A stale runtime record remains. Use stop to check owned child processes before starting again.')
   }
+  const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/java') : 'java'
+  await checkJava(java)
   const jar = join(root, 'server/target/offerflow-server-0.1.0-SNAPSHOT.jar')
   const vite = join(root, 'web/node_modules/vite/bin/vite.js')
   for (const file of [jar, vite, join(root, 'web/dist/index.html')]) {
@@ -248,7 +266,6 @@ async function start(settings) {
     databaseTask = database(settings, startup.signal)
     await databaseTask
     startup.signal.throwIfAborted()
-    const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/java') : 'java'
     const dbUrl = `jdbc:mysql://127.0.0.1:${settings.db}/offerflow?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true`
     const api = await launch(java, [`-Dofferflow.workspace=${workspace}`, '-jar', jar, '--spring.profiles.active=local', `--server.port=${settings.api}`],
       join(root, 'server'), 'api.log', { ...process.env, ...settings.app, OFFERFLOW_DB_URL: dbUrl })
