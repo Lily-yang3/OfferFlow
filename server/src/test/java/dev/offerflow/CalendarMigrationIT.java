@@ -278,6 +278,56 @@ class CalendarMigrationIT {
 			+ tables.size() + "\nunchanged_prior_checksums=7\nsnapshot_sha256=" + hash + "\nowned_schema_removed=true\n");
 	}
 
+	@Test
+	void quartzUpgradePreservesReminderSettingsDueRowsAndAllEightAppliedChecksums() throws Exception {
+		assertThat(sourceUrl).startsWith("jdbc:mysql://127.0.0.1:").contains("/offerflow_test?").doesNotContain(":33067/");
+		var schema = "offerflow_upgrade_quartz_" + UUID.randomUUID().toString().replace("-", "");
+		var root = new JdbcTemplate(new DriverManagerDataSource(sourceUrl, username, password));
+		root.execute("CREATE DATABASE `" + schema + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+		var url = sourceUrl.replace("/offerflow_test?", "/" + schema + "?");
+		try {
+			Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("8").cleanDisabled(true).load().migrate();
+			var db = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+			var owner = UUID.randomUUID().toString();
+			var application = UUID.randomUUID().toString();
+			var interview = UUID.randomUUID().toString();
+			var event = UUID.randomUUID().toString();
+			db.update("INSERT INTO users (id,username,password_hash,display_name,time_zone,created_at) VALUES (?,'legacy-quartz','unused-synthetic-hash','Synthetic user','UTC','2026-01-01')", owner);
+			db.update("INSERT INTO calendar_state (owner_id,revision,time_zone,time_zone_confirmed) VALUES (?,7,'UTC',FALSE)", owner);
+			db.update("INSERT INTO applications (id,owner_id,company_name,job_title,stage,created_at,updated_at) VALUES (?,?,'Retained','Synthetic role','INTERVIEWING','2026-01-01','2026-01-01')", application, owner);
+			db.update("INSERT INTO interviews (id,owner_id,application_id,round_name,status,created_at,updated_at) VALUES (?,?,?,'Retained round','PLANNED','2026-01-01','2026-01-01')", interview, owner, application);
+			db.update("""
+				INSERT INTO calendar_events (id,owner_id,title,kind,starts_at,ends_at,time_zone,application_id,interview_id,version,created_at,updated_at)
+				VALUES (?,?,'Retained appointment','INTERVIEW','2027-01-01 08:00:00.123456','2027-01-01 09:00:00.123456','UTC',?,?,4,'2026-01-01','2026-01-02')
+				""", event, owner, application, interview);
+			db.update("INSERT INTO interview_reminder_settings (interview_id,owner_id,application_id,one_hour,version,updated_at) VALUES (?,?,?,TRUE,3,'2026-01-02')", interview, owner, application);
+			db.update("""
+				INSERT INTO interview_reminders (id,owner_id,application_id,interview_id,event_id,event_version,settings_version,
+				offset_minutes,starts_at,due_at,state,version,created_at,updated_at)
+				VALUES (?,?,?,?,?,4,3,60,'2027-01-01 08:00:00.123456','2027-01-01 07:00:00.123456','PENDING',5,'2026-01-02','2026-01-02')
+				""", UUID.randomUUID().toString(), owner, application, interview, event);
+			var before = new LinkedHashMap<String, List<Map<String, Object>>>();
+			for (var table : db.queryForList("SELECT TABLE_NAME FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME<>'flyway_schema_history' ORDER BY TABLE_NAME", String.class)) {
+				assertThat(table).matches("[a-z_]+");
+				before.put(table, db.queryForList("SELECT * FROM " + table + " ORDER BY 1"));
+			}
+			var checksums = db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY version");
+			var flyway = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("9").cleanDisabled(true).load();
+			assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+			before.forEach((table, rows) -> assertThat(db.queryForList("SELECT * FROM " + table + " ORDER BY 1")).isEqualTo(rows));
+			assertThat(db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version<>'9' AND version IS NOT NULL ORDER BY version")).isEqualTo(checksums);
+			var tables = db.queryForList("SELECT TABLE_NAME FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME LIKE 'QRTZ_%'", String.class);
+			assertThat(tables).hasSize(11);
+			for (var table : tables) {
+				assertThat(table).matches("QRTZ_[A-Z_]+");
+				assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).isZero();
+			}
+			assertThat(flyway.migrate().migrationsExecuted).isZero();
+			Files.writeString(Path.of("target/quartz-upgrade-evidence.txt"), "source=8\ntarget=9\nretained_tables="
+				+ before.size() + "\nunchanged_prior_checksums=8\nempty_scheduler_tables=11\n");
+		} finally { root.execute("DROP DATABASE `" + schema + "`"); }
+	}
+
 	private Map<String, List<Map<String, Object>>> snapshot(JdbcTemplate db) {
 		var snapshot = new LinkedHashMap<String, List<Map<String, Object>>>();
 		for (var table : List.of("users", "applications", "interviews", "jd_snapshots", "resume_versions")) {

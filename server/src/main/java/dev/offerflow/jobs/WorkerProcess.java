@@ -27,7 +27,7 @@ public final class WorkerProcess {
 	@Import({JobService.class, OutboxService.class, dev.offerflow.assets.AssetService.class, dev.offerflow.assets.AssetConfiguration.class,
 		dev.offerflow.common.CoreConfiguration.class, dev.offerflow.calendar.CalendarService.class,
 		dev.offerflow.reminders.ReminderSchedule.class, dev.offerflow.reminders.ReminderService.class,
-		dev.offerflow.reminders.ReminderConfiguration.class})
+		dev.offerflow.reminders.ReminderConfiguration.class, dev.offerflow.reminders.ReminderMaintenance.class})
 	static class Configuration {
 		@Bean
 		UserDetailsService noInteractiveAuthentication() {
@@ -46,6 +46,7 @@ public final class WorkerProcess {
 		application.setWebApplicationType(WebApplicationType.NONE);
 		application.setBannerMode(Banner.Mode.OFF);
 		try (var context = application.run(arguments)) {
+			context.getBeanProvider(dev.offerflow.reminders.ReminderScheduler.class).ifAvailable(dev.offerflow.reminders.ReminderScheduler::start);
 			context.getBean(RabbitJobRuntime.class).run();
 		}
 	}

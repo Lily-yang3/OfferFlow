@@ -6,6 +6,7 @@ import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.ApplicationContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,7 +22,7 @@ import dev.offerflow.jobs.*;
 import dev.offerflow.reminders.ReminderModels.*;
 import static org.assertj.core.api.Assertions.*;
 
-/** Real HTTP/MySQL/RabbitMQ and production worker main. Explicit scans are not Quartz scheduling evidence. */
+/** Real HTTP/MySQL/RabbitMQ and production worker main; automatic tests never call ReminderMaintenance.scan. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -35,15 +37,20 @@ class ReminderDeliveryIT {
 	@Autowired JdbcTemplate db;
 	@Autowired JsonMapper json;
 	@Autowired PasswordEncoder passwords;
+	@Autowired ApplicationContext applicationContext;
 	private Path evidence, workerLog;
 	private Process worker;
 	private RabbitSettings rabbit;
 	private Client alice, bob;
 	private int workerNumber;
+	private final List<Child> children = new ArrayList<>();
+	private final Set<Long> stoppedChildren = new HashSet<>();
+	private record Child(Process process, Path log, boolean automatic) {}
 
 	@BeforeAll void boundaries() throws Exception {
 		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_upgrade_reminderlive_[a-f0-9]{12}");
 		assertThat(System.getenv("OFFERFLOW_ASSETS_ENABLED")).isEqualTo("false");
+		assertThat(applicationContext.getBeansOfType(ReminderScheduler.class)).isEmpty();
 		evidence = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "reminder-delivery-evidence-");
 		Files.writeString(Path.of("target/reminder-delivery-evidence-dir.txt"), evidence.toString());
 		rabbit = new RabbitSettings("127.0.0.1", Integer.parseInt(System.getenv("OFFERFLOW_RABBIT_PORT")),
@@ -53,7 +60,7 @@ class ReminderDeliveryIT {
 		assertThat(rabbit.port()).isEqualTo(56777);
 		Files.writeString(evidence.resolve("scope.json"), json.writeValueAsString(Map.of("schema",
 			db.queryForObject("SELECT DATABASE()", String.class), "queue", rabbit.queue(), "exchange", rabbit.exchange(),
-			"automatic_scan", false, "scan_driver", "JUnit invoking production ReminderMaintenance.scan",
+			"scan_modes", "Three explicit-scan adapter tests plus three automatic Quartz JDBC tests; see each method",
 			"handler", "production reminder.prepare", "transport", "RabbitPublisher and RabbitConsumer")));
 		Files.writeString(Path.of("target/reminder-worker-classpath.txt"), System.getProperty("surefire.test.class.path"));
 	}
@@ -62,6 +69,7 @@ class ReminderDeliveryIT {
 
 	@AfterEach void cleanup() throws Exception {
 		stopWorker();
+		for (var child : children) stop(child);
 		try (var connection = broker(); var channel = connection.createChannel()) {
 			// Declaring the owned routes first also makes cleanup safe if a test failed before worker startup.
 			channel.exchangeDeclare(rabbit.exchange(), "direct", true);
@@ -176,17 +184,119 @@ class ReminderDeliveryIT {
 		assertThat(jobMapper.steps(alice.id, row.jobId()).getFirst().attempt()).isEqualTo(1);
 	}
 
+	@Test void automaticJdbcScansAcrossTwoProductionWorkersDeliverOneOwnedNotification() throws Exception {
+		var id = configure(alice, alice.interview, jobMapper.now().plusSeconds(3605), List.of(60)).reminders().getFirst().id();
+		startWorker(true);
+		var second = launch(true);
+		until(() -> db.queryForObject("SELECT COUNT(*) FROM QRTZ_SCHEDULER_STATE", Integer.class) == 2, Duration.ofSeconds(15));
+		until(() -> noticeCount() == 1, Duration.ofSeconds(40));
+		assertThat(mapper.row(alice.id, id).state()).isEqualTo(State.GENERATED);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM reminder_runs WHERE owner_id=?", Integer.class, alice.id.toString())).isEqualTo(1);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM QRTZ_JOB_DETAILS", Integer.class)).isEqualTo(1);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM QRTZ_TRIGGERS", Integer.class)).isEqualTo(1);
+		assertThat(db.queryForObject("SELECT IS_NONCONCURRENT FROM QRTZ_JOB_DETAILS", String.class)).isEqualTo("1");
+		assertThat(db.queryForObject("SELECT REPEAT_INTERVAL FROM QRTZ_SIMPLE_TRIGGERS", Long.class)).isEqualTo(10_000);
+		assertThat(db.queryForObject("SELECT MISFIRE_INSTR FROM QRTZ_TRIGGERS", Integer.class)).isEqualTo(2);
+		assertThat(Files.readString(workerLog)).contains("JDBC JobStoreTX", "reminder_scan_completed");
+		assertThat(Files.readString(second.log())).contains("JDBC JobStoreTX");
+		assertThat(json.readTree(alice.get("/api/notifications/unread-count").body()).get("unread_count").asInt()).isEqualTo(1);
+		assertThat(json.readTree(bob.get("/api/notifications/unread-count").body()).get("unread_count").asInt()).isZero();
+	}
+
+	@Test void automaticRestartRecoversOnlyStillEligibleRemindersAndDoesNotReplayMissedTicks() throws Exception {
+		startWorker(true);
+		until(() -> db.queryForObject("SELECT COUNT(*) FROM QRTZ_FIRED_TRIGGERS", Integer.class) == 0, Duration.ofSeconds(15));
+		stopWorker();
+		var persistedJob = db.queryForList("SELECT SCHED_NAME,JOB_NAME,JOB_GROUP,JOB_CLASS_NAME,REQUESTS_RECOVERY FROM QRTZ_JOB_DETAILS");
+		long missed = db.queryForObject("SELECT NEXT_FIRE_TIME FROM QRTZ_TRIGGERS", Long.class);
+		var now = jobMapper.now();
+		var recent = configure(alice, alice.interview, now.plusSeconds(1800), List.of(1440, 60));
+		var future = configure(alice, addRound(alice, "Due while stopped"), now.plusSeconds(3602), List.of(60));
+		var expired = configure(bob, bob.interview, now.plusSeconds(2), List.of(60));
+		var disabledRound = addRound(alice, "Disabled while stopped");
+		configure(alice, disabledRound, now.plusSeconds(7200), List.of(1440));
+		assertStatus(alice.write("PUT", "/api/applications/" + alice.application + "/interviews/" + disabledRound + "/reminders",
+			new SettingsInput(List.of(), 1L), null), 200);
+		until(() -> System.currentTimeMillis() > missed + 5500, Duration.ofSeconds(20));
+		assertThat(noticeCount()).isZero();
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM processing_jobs WHERE owner_id IN (?,?)", Integer.class,
+			alice.id.toString(), bob.id.toString())).isZero();
+		startWorker(true);
+		until(() -> noticeCount() == 2, Duration.ofSeconds(40));
+		assertThat(mapper.row(bob.id, expired.reminders().getFirst().id()).state()).isEqualTo(State.EXPIRED);
+		assertThat(mapper.row(alice.id, future.reminders().getFirst().id()).state()).isEqualTo(State.GENERATED);
+		assertThat(mapper.row(alice.id, recent.reminders().stream().filter(row -> row.offsetMinutes() == 1440).findFirst().orElseThrow().id()).state())
+			.isEqualTo(State.COALESCED);
+		assertThat(db.queryForList("SELECT SCHED_NAME,JOB_NAME,JOB_GROUP,JOB_CLASS_NAME,REQUESTS_RECOVERY FROM QRTZ_JOB_DETAILS")).isEqualTo(persistedJob);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM QRTZ_TRIGGERS", Integer.class)).isEqualTo(1);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM reminder_runs WHERE owner_id IN (?,?)", Integer.class,
+			alice.id.toString(), bob.id.toString())).isEqualTo(2);
+		assertThat(Files.readAllLines(workerLog).stream().filter(line -> line.contains("\"event\":\"reminder_scan_started\"")).count()).isBetween(1L, 5L);
+		Files.writeString(evidence.resolve("restart-misfire.json"), json.writeValueAsString(Map.of(
+			"persisted_next_fire_before_restart", missed, "real_misfire_wait_ms", 5500,
+			"notifications", 2, "expired", 1, "coalesced", 1, "disabled", 1, "manual_scans", 0)));
+	}
+
+	@Test void automaticCrashRecoveryMaterializesAnExistingCheckpointWithoutRerunningItsHandler() throws Exception {
+		var reminder = configure(alice, alice.interview, jobMapper.now().plusSeconds(1800), List.of(60)).reminders().getFirst().id();
+		startWorker(true);
+		until(() -> {
+			var row = mapper.row(alice.id, reminder);
+			return row.jobId() != null && jobs.get(alice.id, row.jobId()).state() == JobModels.JobState.COMPLETED;
+		}, Duration.ofSeconds(30));
+		var row = mapper.row(alice.id, reminder);
+		var checkpoint = jobMapper.steps(alice.id, row.jobId()).getFirst().resultId();
+		assertThat(checkpoint).isNotNull();
+		var source = Objects.requireNonNull(db.getDataSource());
+		try (var held = source.getConnection()) {
+			held.setAutoCommit(false);
+			try (var lock = held.prepareStatement("SELECT owner_id FROM calendar_state WHERE owner_id=? FOR UPDATE")) {
+				lock.setString(1, alice.id.toString());
+				try (var records = lock.executeQuery()) { assertThat(records.next()).isTrue(); }
+			}
+			assertThat(noticeCount()).isZero();
+			until(() -> db.queryForObject("SELECT COUNT(*) FROM QRTZ_FIRED_TRIGGERS WHERE STATE='EXECUTING'", Integer.class) == 1,
+				Duration.ofSeconds(20));
+			Thread.sleep(150);
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM QRTZ_FIRED_TRIGGERS WHERE STATE='EXECUTING'", Integer.class)).isEqualTo(1);
+			worker.destroyForcibly();
+			assertThat(worker.waitFor(10, TimeUnit.SECONDS)).isTrue();
+			stopWorker();
+			held.rollback();
+		}
+		assertThat(noticeCount()).isZero();
+		startWorker(true);
+		until(() -> noticeCount() == 1, Duration.ofSeconds(60));
+		assertThat(jobMapper.steps(alice.id, row.jobId()).getFirst().resultId()).isEqualTo(checkpoint);
+		assertThat(jobMapper.steps(alice.id, row.jobId()).getFirst().attempt()).isEqualTo(1);
+		assertThat(Files.readString(workerLog)).contains("\"recovering\":true");
+		assertThat(mapper.row(alice.id, reminder).state()).isEqualTo(State.GENERATED);
+		Files.writeString(evidence.resolve("crash-checkpoint.json"), json.writeValueAsString(Map.of(
+			"checkpoint", checkpoint, "attempts", 1, "notifications_before_restart", 0, "notifications_after_restart", 1,
+			"fault", "SIGKILL owned production worker while Quartz projection waits on a real calendar row lock",
+			"manual_scans", 0)));
+	}
+
 	private Row queued() throws Exception {
-		var start = jobMapper.now().plusSeconds(1800);
-		assertStatus(alice.write("POST", "/api/calendar/events", Map.of(
-			"title", "Synthetic reminder appointment", "kind", "INTERVIEW", "starts_at", start.toString(),
-			"ends_at", start.plusSeconds(1800).toString(), "time_zone", "UTC", "application_id", alice.application, "interview_id", alice.interview), UUID.randomUUID()), 201);
-		var response = alice.write("PUT", "/api/applications/" + alice.application + "/interviews/" + alice.interview + "/reminders",
-			new SettingsInput(List.of(60), 0L), null);
-		assertStatus(response, 200);
-		var id = json.readValue(response.body(), SettingsView.class).reminders().getFirst().id();
+		var setting = configure(alice, alice.interview, jobMapper.now().plusSeconds(1800), List.of(60));
+		var id = setting.reminders().getFirst().id();
 		assertThat(scans.scan()).isEqualTo(1);
 		return mapper.row(alice.id, id);
+	}
+	private SettingsView configure(Client client, UUID round, Instant start, List<Integer> minutes) throws Exception {
+		assertStatus(client.write("POST", "/api/calendar/events", Map.of(
+			"title", "Synthetic reminder appointment", "kind", "INTERVIEW", "starts_at", start.toString(),
+			"ends_at", start.plusSeconds(900).toString(), "time_zone", "UTC", "application_id", client.application, "interview_id", round), UUID.randomUUID()), 201);
+		var response = client.write("PUT", "/api/applications/" + client.application + "/interviews/" + round + "/reminders",
+			new SettingsInput(minutes, 0L), null);
+		assertStatus(response, 200);
+		return json.readValue(response.body(), SettingsView.class);
+	}
+	private UUID addRound(Client client, String name) {
+		var id = UUID.randomUUID();
+		db.update("INSERT INTO interviews (id,owner_id,application_id,round_name,status,created_at,updated_at) VALUES (?,?,?,?,'PLANNED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+			id.toString(), client.id.toString(), client.application.toString(), name);
+		return id;
 	}
 	private JobModels.Envelope event(Row row) { return jobMapper.envelope(jobs.get(alice.id, row.jobId()).dispatches().getFirst().id()); }
 	private long noticeCount() { return db.queryForObject("SELECT COUNT(*) FROM notifications WHERE owner_id=?", Long.class, alice.id.toString()); }
@@ -204,32 +314,46 @@ class ReminderDeliveryIT {
 		factory.setPassword(rabbit.password()); factory.setVirtualHost(rabbit.virtualHost()); factory.setAutomaticRecoveryEnabled(false);
 		return factory.newConnection("offerflow-reminder-integration");
 	}
-	private void startWorker() throws Exception {
+	private void startWorker() throws Exception { startWorker(false); }
+	private void startWorker(boolean automatic) throws Exception {
 		assertThat(worker).isNull();
+		var child = launch(automatic);
+		worker = child.process(); workerLog = child.log();
+	}
+	private Child launch(boolean automatic) throws Exception {
 		var classpath = System.getProperty("surefire.test.class.path");
 		assertThat(classpath).isNotBlank();
-		workerLog = evidence.resolve("production-worker-" + (++workerNumber) + ".log");
-		worker = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-cp", classpath,
+		var file = evidence.resolve("production-worker-" + (++workerNumber) + ".log");
+		var args = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-cp", classpath,
 			dev.offerflow.OfferFlowApplication.class.getName(), "--worker", "--spring.profiles.active=integration",
 			"--offerflow.rabbit.exchange=" + rabbit.exchange(), "--offerflow.rabbit.queue=" + rabbit.queue(),
-			"--offerflow.rabbit.routing-key=" + rabbit.routingKey())
-			.redirectErrorStream(true).redirectOutput(workerLog.toFile()).start();
+			"--offerflow.rabbit.routing-key=" + rabbit.routingKey()));
+		if (!automatic) args.add("--offerflow.reminders.scheduling-enabled=false");
+		var child = new Child(new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(file.toFile()).start(), file, automatic);
+		children.add(child);
 		until(() -> {
-			assertThat(worker.isAlive()).as("Production worker exited; inspect %s", workerLog).isTrue();
-			try { return Files.readString(workerLog).contains("\"event\":\"job_runtime_ready\""); }
+			assertThat(child.process().isAlive()).as("Production worker exited; inspect %s", file).isTrue();
+			try { return Files.readString(file).contains("\"event\":\"job_runtime_ready\""); }
 			catch (IOException failure) { throw new IllegalStateException(failure); }
 		}, Duration.ofSeconds(35));
-		assertThat(Files.readString(workerLog)).contains("\"handler_count\":1");
+		assertThat(Files.readString(file)).contains("\"handler_count\":1");
+		if (automatic) assertThat(Files.readString(file)).contains("\"event\":\"reminder_scheduler_ready\"");
+		return child;
 	}
 	private void stopWorker() throws Exception {
 		if (worker == null) return;
-		worker.destroy();
-		if (!worker.waitFor(10, TimeUnit.SECONDS)) worker.destroyForcibly();
-		assertThat(worker.waitFor(10, TimeUnit.SECONDS)).isTrue();
-		Files.writeString(Path.of(workerLog + ".json"), json.writeValueAsString(Map.of(
-			"main", "dev.offerflow.OfferFlowApplication --worker", "pid", worker.pid(), "exit_code", worker.exitValue(),
-			"synthetic_handlers", false, "quartz_enabled", false)));
+		for (var child : children) if (child.process() == worker) stop(child);
 		worker = null;
+	}
+	private void stop(Child child) throws Exception {
+		if (stoppedChildren.contains(child.process().pid())) return;
+		child.process().destroy();
+		if (!child.process().waitFor(10, TimeUnit.SECONDS)) child.process().destroyForcibly();
+		assertThat(child.process().waitFor(10, TimeUnit.SECONDS)).isTrue();
+		Files.writeString(Path.of(child.log() + ".json"), json.writeValueAsString(Map.of(
+			"main", "dev.offerflow.OfferFlowApplication --worker", "pid", child.process().pid(), "exit_code", child.process().exitValue(),
+			"synthetic_handlers", false, "quartz_enabled", child.automatic())));
+		stoppedChildren.add(child.process().pid());
 	}
 	private static void until(BooleanSupplier ready, Duration timeout) throws Exception {
 		long end = System.nanoTime() + timeout.toNanos();
