@@ -5,12 +5,13 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../App'
 import { queryClient, setSession } from '../session'
-import { application, apiError, user } from '../test/fixtures'
+import { application, apiError, seedUnreadCount, user } from '../test/fixtures'
 import { MetadataEditor } from './ApplicationForms'
 
 beforeEach(() => {
   queryClient.clear()
   setSession(user)
+  seedUnreadCount(queryClient)
 })
 afterEach(() => {
   cleanup()
@@ -29,6 +30,7 @@ describe('business UI flows', () => {
     let attempts = 0
     vi.stubGlobal('fetch', vi.fn(async (path: string) => {
       if (path === '/api/health') return Response.json({ status: 'UP' })
+      if (path === '/api/notifications/unread-count') return Response.json({ unread_count: 0, checked_at: application.created_at })
       if (path === '/api/auth/csrf') return csrf()
       if (path === '/api/auth/login') {
         attempts += 1

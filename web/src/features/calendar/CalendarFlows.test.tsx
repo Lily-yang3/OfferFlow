@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../App'
 import type { CalendarEvent } from '../../api/calendar'
 import { queryClient, setSession } from '../../session'
-import { apiError, user } from '../../test/fixtures'
+import { apiError, seedUnreadCount, user } from '../../test/fixtures'
 import { CalendarEditor } from './CalendarEditor'
 
 const event: CalendarEvent = {
@@ -21,6 +21,7 @@ const csrf = () => Response.json({ header_name: 'X-CSRF-TOKEN', token: 'syntheti
 beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T08:00:00Z'))
   queryClient.clear(); setSession(user)
+  seedUnreadCount(queryClient)
 })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
 

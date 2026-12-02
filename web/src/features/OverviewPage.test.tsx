@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../App'
 import { queryClient, setSession } from '../session'
-import { apiError, learningTask, user } from '../test/fixtures'
+import { apiError, learningTask, seedUnreadCount, user } from '../test/fixtures'
 import type { Overview } from '../api/overview'
 
 const overview: Overview = {
@@ -14,7 +14,7 @@ const overview: Overview = {
   total_applications: 105, stages: [{ stage: 'SAVED', count: 100 }, { stage: 'OFFER', count: 5 }],
   today_events: 3, upcoming_interviews: 2, follow_ups: 73, open_tasks: 58,
 }
-beforeEach(() => { queryClient.clear(); setSession(user) })
+beforeEach(() => { queryClient.clear(); setSession(user); seedUnreadCount(queryClient) })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
 function mount(path = '/overview') {
   return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[path]}><AppRoutes /></MemoryRouter></QueryClientProvider>)

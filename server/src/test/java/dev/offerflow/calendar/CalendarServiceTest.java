@@ -17,6 +17,7 @@ import dev.offerflow.common.IdempotencyMapper;
 import dev.offerflow.common.IdempotencyMapper.Replay;
 import dev.offerflow.learning.LearningModels.TaskLink;
 import dev.offerflow.learning.LearningModels.TaskStatus;
+import dev.offerflow.reminders.ReminderSchedule;
 import dev.offerflow.common.AppException;
 import dev.offerflow.common.RequestHash;
 import dev.offerflow.calendar.CalendarModels.*;
@@ -29,6 +30,7 @@ class CalendarServiceTest {
 	@Mock CalendarMapper mapper;
 	@Mock ApplicationMapper applications;
 	@Mock IdempotencyMapper idempotency;
+	@Mock ReminderSchedule reminders;
 	CalendarService service;
 	final UUID owner = UUID.randomUUID();
 	final UUID id = UUID.randomUUID();
@@ -38,7 +40,7 @@ class CalendarServiceTest {
 
 	@BeforeEach
 	void setup() {
-		service = new CalendarService(mapper, applications, Clock.fixed(now, ZoneOffset.UTC), json, idempotency);
+		service = new CalendarService(mapper, applications, Clock.fixed(now, ZoneOffset.UTC), json, idempotency, reminders);
 		when(mapper.lock(owner)).thenReturn(new Settings(7, "UTC", true));
 	}
 

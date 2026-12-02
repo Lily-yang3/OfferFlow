@@ -90,7 +90,7 @@ function ApplicationDetail({ id }: { id: string }) {
         <div className="section-heading"><div><span className="section-label">记录每一轮进展</span><h2 id="rounds-title">面试轮次</h2></div>
           <button className="button button--small button--plain" disabled={Boolean(editor)} onClick={() => { setSaved(''); setEditor({ kind: 'interview', application }) }}>＋ 新增面试</button>
         </div>
-        <p className="muted">预约时间来自统一日历。取消轮次会同时取消当前预约；仅取消预约则保留轮次。不会自动发送提醒。</p>
+        <p className="muted">预约时间来自统一日历。取消轮次会同时取消当前预约；仅取消预约则保留轮次。站内提醒默认关闭，可在每轮中明确设置。</p>
         <ErrorNotice error={interviews.error} onRetry={() => { void interviews.refetch() }} />
         {interviews.isPending && <Loading />}
         {!interviews.isPending && !interviews.isError && !rounds.length && <div className="empty-panel">暂无面试轮次，收到邀请后可从这里开始记录。</div>}
@@ -102,6 +102,7 @@ function ApplicationDetail({ id }: { id: string }) {
                 <p>{round.scheduled_start && round.scheduled_end ? `预约：${formatRange(round.scheduled_start, round.scheduled_end, user.time_zone)}（${user.time_zone}）` : '尚无有效预约。'}</p></div>
               <div className="round-actions"><button className="text-button" disabled={Boolean(editor)} onClick={() => { setSaved(''); setEditor({ kind: 'interview', application, interview: round }) }}
                 aria-label={`编辑${round.round_name}`}>编辑</button>
+                <Link className="button button--small button--plain" to={`/applications/${id}/interviews/${round.id}/reminders`}>面试详情 / 提醒</Link>
                 <Link className="button button--small button--plain" to={`/applications/${id}/interviews/${round.id}/materials`}>面试素材 / 上传</Link>
                 <Link className="button button--small button--plain" to={`/learning/questions/new?application=${id}&interview=${round.id}`}>记录这轮问题</Link>
                 {round.calendar_event_id ? <Link className="button button--small button--plain" to={`/calendar?event=${round.calendar_event_id}`}>查看预约 / 改期</Link>

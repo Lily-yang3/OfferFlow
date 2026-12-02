@@ -227,6 +227,57 @@ class CalendarMigrationIT {
 			"source=6\ntarget=7\nretained_tables=8\nunchanged_prior_checksums=6\nsnapshot_sha256=" + hash + "\nowned_schema_removed=true\n");
 	}
 
+	@Test
+	void reminderUpgradePreservesOriginalsExistingAppointmentsAndAllSevenAppliedMigrations() throws Exception {
+		assertThat(sourceUrl).startsWith("jdbc:mysql://127.0.0.1:").contains("/offerflow_test?").doesNotContain(":33067/");
+		var schema = "offerflow_upgrade_reminders_" + UUID.randomUUID().toString().replace("-", "");
+		var root = new JdbcTemplate(new DriverManagerDataSource(sourceUrl, username, password));
+		root.execute("CREATE DATABASE `" + schema + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+		Files.writeString(Path.of("target/reminder-upgrade-schema.txt"), schema + "\n");
+		var url = sourceUrl.replace("/offerflow_test?", "/" + schema + "?");
+		Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("7").cleanDisabled(true).load().migrate();
+		var db = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+		var owner = UUID.randomUUID().toString();
+		var application = UUID.randomUUID().toString();
+		var interview = UUID.randomUUID().toString();
+		var asset = UUID.randomUUID().toString();
+		db.update("INSERT INTO users (id,username,password_hash,display_name,time_zone,created_at) VALUES (?,'legacy-reminders','unused-synthetic-hash','Synthetic user','UTC','2026-01-01')", owner);
+		db.update("INSERT INTO calendar_state (owner_id,revision,time_zone,time_zone_confirmed) VALUES (?,7,'UTC',FALSE)", owner);
+		db.update("INSERT INTO applications (id,owner_id,company_name,job_title,stage,version,created_at,updated_at) VALUES (?,?,'Retained company','Retained role','INTERVIEWING',7,'2026-01-01','2026-01-02')", application, owner);
+		db.update("INSERT INTO interviews (id,owner_id,application_id,round_name,status,version,created_at,updated_at) VALUES (?,?,?,'Retained round','PLANNED',3,'2026-01-01','2026-01-02')", interview, owner, application);
+		db.update("""
+			INSERT INTO calendar_events (id,owner_id,title,kind,starts_at,ends_at,time_zone,application_id,interview_id,version,created_at,updated_at)
+			VALUES (?,?,'Retained appointment','INTERVIEW','2027-01-01 08:00:00.123456','2027-01-01 09:00:00.123456','UTC',?,?,4,'2026-01-01','2026-01-02')
+			""", UUID.randomUUID().toString(), owner, application, interview);
+		db.update("""
+			INSERT INTO assets (id,owner_id,application_id,interview_id,file_name,kind,expected_bytes,object_key,created_at,updated_at,upload_expires_at)
+			VALUES (?,?,?,?,'retained.pdf','PDF',100,?,'2026-01-01','2026-01-01','2026-01-02')
+			""", asset, owner, application, interview, "originals/" + owner + "/" + asset);
+		var before = new LinkedHashMap<String, List<Map<String, Object>>>();
+		var tables = db.queryForList("""
+			SELECT TABLE_NAME FROM information_schema.tables
+			WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME<>'flyway_schema_history' ORDER BY TABLE_NAME
+			""", String.class);
+		for (var table : tables) {
+			assertThat(table).matches("[a-z_]+");
+			before.put(table, db.queryForList("SELECT * FROM " + table + " ORDER BY 1"));
+		}
+		var checksums = db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY version");
+		var flyway = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("8").cleanDisabled(true).load();
+		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+		before.forEach((table, rows) -> assertThat(db.queryForList("SELECT * FROM " + table + " ORDER BY 1")).isEqualTo(rows));
+		assertThat(db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version<>'8' AND version IS NOT NULL ORDER BY version")).isEqualTo(checksums);
+		for (var table : List.of("interview_reminder_settings", "interview_reminders", "reminder_runs", "notifications")) {
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).isZero();
+		}
+		assertThat(flyway.migrate().migrationsExecuted).isZero();
+		var hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+			.digest(before.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+		root.execute("DROP DATABASE `" + schema + "`");
+		Files.writeString(Path.of("target/reminder-upgrade-evidence.txt"), "source=7\ntarget=8\nretained_tables="
+			+ tables.size() + "\nunchanged_prior_checksums=7\nsnapshot_sha256=" + hash + "\nowned_schema_removed=true\n");
+	}
+
 	private Map<String, List<Map<String, Object>>> snapshot(JdbcTemplate db) {
 		var snapshot = new LinkedHashMap<String, List<Map<String, Object>>>();
 		for (var table : List.of("users", "applications", "interviews", "jd_snapshots", "resume_versions")) {

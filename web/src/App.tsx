@@ -13,6 +13,8 @@ import { CreateQuestionPage, QuestionDetailPage } from './features/learning/Ques
 import { CreateTaskPage, TaskDetailPage } from './features/learning/TaskPages'
 import { OverviewPage } from './features/OverviewPage'
 import { InterviewAssetsPage } from './features/assets/InterviewAssets'
+import { NotificationCenter, NotificationNav } from './features/notifications/NotificationCenter'
+import { InterviewRemindersPage } from './features/notifications/InterviewReminders'
 
 function Brand() {
   return <Link className="brand" to="/applications" aria-label="OfferFlow 投递看板"><span className="brand-mark" aria-hidden="true">OF</span><span>OfferFlow</span></Link>
@@ -42,6 +44,7 @@ function AuthenticatedLayout() {
       <nav className="workspace-nav" aria-label="工作台导航">
         <NavLink to="/overview">我的总览</NavLink><NavLink to="/applications">投递看板</NavLink>
         <NavLink to="/calendar">日历与可用时间</NavLink><NavLink to="/learning">问题与学习</NavLink>
+        <NotificationNav owner={session.data.id} />
       </nav>
       <ErrorNotice error={logout.error} />
       <Outlet key={session.data.id} context={session.data} />
@@ -59,6 +62,8 @@ export function AppRoutes() {
           <Route path="/applications/new" element={<CreateApplicationPage />} />
           <Route path="/applications/:id" element={<ApplicationDetailPage />} />
           <Route path="/applications/:id/interviews/:interview/materials" element={<InterviewAssetsPage />} />
+          <Route path="/applications/:id/interviews/:interview/reminders" element={<InterviewRemindersPage />} />
+          <Route path="/notifications" element={<NotificationCenter />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/overview" element={<OverviewPage />} />
           <Route path="/learning" element={<LearningPage />} />

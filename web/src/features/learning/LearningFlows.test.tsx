@@ -5,11 +5,11 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../App'
 import { queryClient, setSession } from '../../session'
-import { apiError, learningTask, question, user } from '../../test/fixtures'
+import { apiError, learningTask, question, seedUnreadCount, user } from '../../test/fixtures'
 
 const csrf = () => Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
 const empty = () => Response.json({ items: [], next_cursor: null })
-beforeEach(() => { queryClient.clear(); setSession(user) })
+beforeEach(() => { queryClient.clear(); setSession(user); seedUnreadCount(queryClient) })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
 function mount(path: string) {
   return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[path]}><AppRoutes /></MemoryRouter></QueryClientProvider>)

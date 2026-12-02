@@ -268,6 +268,103 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Interview'}
         default: {$ref: '#/components/responses/Error'}
+  /applications/{id}/interviews/{interview}/reminders:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {name: interview, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: interviewReminders
+      description: Owned settings, current round/booking and current booking-version reminder states. Defaults to no selected offsets, without changing existing calendars.
+      responses:
+        '200':
+          description: Persistent in-app reminder settings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReminderSettings'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: saveInterviewReminders
+      description: CAS settings update. Empty minutes disables future generation; already generated notifications are not withdrawn. Equal settings do not reset attempts. Settings may be saved before booking; inactive rounds may only disable.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReminderSettingsInput'}
+      responses:
+        '200':
+          description: Current settings; offset minutes are elapsed UTC time, not local calendar days
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReminderSettings'}
+        default: {$ref: '#/components/responses/Error'}
+  /reminders/{id}/retry:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: retryReminder
+      description: Explicit bounded recovery for a current failed reminder before its appointment starts. Reuses exhausted outbox identity or preserves a new execution run. CAS and idempotent replay do not withdraw existing notifications.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VersionInput'}
+      responses:
+        '200':
+          description: Latest reminder state, not a read receipt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reminder'}
+        default: {$ref: '#/components/responses/Error'}
+  /notifications:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: notifications
+      parameters:
+        - {name: unread, in: query, schema: {type: boolean, default: false}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/HistoryLimit'}
+      responses:
+        '200':
+          description: Owned notifications in descending created_at/id order, with original schedule snapshots and current context. Viewing the list or following a link does not mark read.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPage'}
+        default: {$ref: '#/components/responses/Error'}
+  /notifications/unread-count:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: unreadNotifications
+      responses:
+        '200':
+          description: Unread count and database check time; not Worker health or a delivery SLA
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UnreadNotifications'}
+        default: {$ref: '#/components/responses/Error'}
+  /notifications/{id}/read:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: readNotification
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      responses:
+        '200':
+          description: Owned notification with its first read_at; repeat requests preserve that timestamp
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Notification'}
+        default: {$ref: '#/components/responses/Error'}
   /calendar:
     parameters:
       - {$ref: '#/components/parameters/ExpectedUser'}
@@ -1280,6 +1377,62 @@ components:
         updated_at: {type: string, format: date-time}
         steps: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/JobStep'}}
         dispatches: {type: array, maxItems: 40, items: {$ref: '#/components/schemas/JobDispatch'}}
+    ReminderSettingsInput:
+      type: object
+      additionalProperties: false
+      required: [minutes, version]
+      properties:
+        minutes: {type: array, uniqueItems: true, maxItems: 2, items: {type: integer, enum: [60, 1440]}}
+        version: {type: integer, minimum: 0}
+    ReminderSettings:
+      type: object
+      required: [interview, minutes, version, reminders]
+      properties:
+        interview: {$ref: '#/components/schemas/Interview'}
+        minutes: {type: array, uniqueItems: true, maxItems: 2, items: {type: integer, enum: [60, 1440]}}
+        version: {type: integer, minimum: 0}
+        reminders: {type: array, maxItems: 2, items: {$ref: '#/components/schemas/Reminder'}}
+    Reminder:
+      type: object
+      required: [id, offset_minutes, due_at, state, version, problem, generated_at, can_retry]
+      properties:
+        id: {type: string, format: uuid}
+        offset_minutes: {type: integer, enum: [60, 1440]}
+        due_at: {type: string, format: date-time}
+        state: {type: string, enum: [PENDING, QUEUED, GENERATED, DISABLED, SUPERSEDED, INACTIVE, COALESCED, EXPIRED, FAILED]}
+        version: {type: integer, minimum: 0}
+        problem: {type: [string, 'null'], enum: [DISPATCH_FAILED, EXECUTION_FAILED, INPUT_UNAVAILABLE, INVALID_RESULT, null]}
+        generated_at: {type: [string, 'null'], format: date-time}
+        can_retry: {type: boolean}
+    Notification:
+      type: object
+      required: [id, application_id, interview_id, event_id, company_name, round_name, event_title, starts_at, due_at, offset_minutes, created_at, read_at, context]
+      properties:
+        id: {type: string, format: uuid}
+        application_id: {type: string, format: uuid}
+        interview_id: {type: string, format: uuid}
+        event_id: {type: string, format: uuid}
+        company_name: {type: string}
+        round_name: {type: string}
+        event_title: {type: string}
+        starts_at: {type: string, format: date-time}
+        due_at: {type: string, format: date-time}
+        offset_minutes: {type: integer, enum: [60, 1440]}
+        created_at: {type: string, format: date-time}
+        read_at: {type: [string, 'null'], format: date-time}
+        context: {type: string, enum: [CURRENT, UPDATED, CANCELLED, COMPLETED, STARTED]}
+    NotificationPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Notification'}}
+        next_cursor: {type: [string, 'null']}
+    UnreadNotifications:
+      type: object
+      required: [unread_count, checked_at]
+      properties:
+        unread_count: {type: integer, minimum: 0}
+        checked_at: {type: string, format: date-time}
     AssetKind: {type: string, enum: [AUDIO, IMAGE, PDF]}
     InitializeAsset:
       type: object

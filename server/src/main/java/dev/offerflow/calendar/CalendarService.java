@@ -27,6 +27,7 @@ import dev.offerflow.common.ListQuery.Page;
 import dev.offerflow.common.PageCursor;
 import dev.offerflow.common.RequestHash;
 import dev.offerflow.learning.LearningModels.TaskStatus;
+import dev.offerflow.reminders.ReminderSchedule;
 import dev.offerflow.calendar.CalendarModels.*;
 
 @Service
@@ -38,13 +39,16 @@ public class CalendarService {
 	private final Clock clock;
 	private final JsonMapper json;
 	private final IdempotencyMapper idempotency;
+	private final ReminderSchedule reminders;
 
-	public CalendarService(CalendarMapper mapper, ApplicationMapper applications, Clock clock, JsonMapper json, IdempotencyMapper idempotency) {
+	public CalendarService(CalendarMapper mapper, ApplicationMapper applications, Clock clock, JsonMapper json,
+			IdempotencyMapper idempotency, ReminderSchedule reminders) {
 		this.mapper = mapper;
 		this.applications = applications;
 		this.clock = clock;
 		this.json = json;
 		this.idempotency = idempotency;
+		this.reminders = reminders;
 	}
 
 	@Transactional(readOnly = true)
@@ -103,6 +107,7 @@ public class CalendarService {
 		var event = checkedEvent(owner, UUID.randomUUID(), input, 0, now, now, null);
 		idempotency.claim(owner, "CREATE_CALENDAR_EVENT", key, hash, event.id(), now);
 		mapper.insertEvent(owner, event);
+		reminders.changed(owner, event);
 		advance(owner);
 		return new Created(event.id());
 	}
@@ -115,6 +120,7 @@ public class CalendarService {
 		active(current.status());
 		var next = checkedEvent(owner, id, input.event(), current.version(), current.createdAt(), clock.instant(), id);
 		if (mapper.editEvent(owner, next) != 1) throw AppException.conflict();
+		reminders.changed(owner, event(owner, id));
 		advance(owner);
 		return event(owner, id);
 	}
@@ -126,6 +132,7 @@ public class CalendarService {
 		checkVersion(current.version(), input.version());
 		if (current.status() == Status.SCHEDULED) {
 			if (mapper.cancelEvent(owner, id, input.version(), clock.instant()) != 1) throw AppException.conflict();
+			reminders.changed(owner, event(owner, id));
 			advance(owner);
 		}
 		return event(owner, id);
@@ -183,9 +190,11 @@ public class CalendarService {
 			var booking = mapper.forInterview(owner, id);
 			if (booking != null) {
 				if (mapper.cancelEvent(owner, booking.id(), booking.version(), now) != 1) throw AppException.conflict();
+				reminders.changed(owner, event(owner, booking.id()));
 				advance(owner);
 			}
 		}
+		reminders.interviewChanged(owner, id);
 		return applications.findInterview(owner, application, id);
 	}
 
@@ -201,6 +210,7 @@ public class CalendarService {
 		var booking = mapper.forTask(owner, task);
 		if (booking != null) {
 			if (mapper.cancelEvent(owner, booking.id(), booking.version(), clock.instant()) != 1) throw AppException.conflict();
+			reminders.changed(owner, event(owner, booking.id()));
 			advance(owner);
 		}
 	}

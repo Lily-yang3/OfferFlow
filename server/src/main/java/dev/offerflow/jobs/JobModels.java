@@ -44,5 +44,13 @@ public final class JobModels {
 	public record DispatchView(UUID id, UUID stepId, int attempt, PublishState state, int publishAttempts, int publishLimit, PublishFailure lastError, Instant availableAt) {}
 	public record JobView(UUID id, String operation, String processorVersion, JobState state, long version,
 		UUID inputSnapshotId, long inputRevision, boolean inputAvailable, Instant createdAt, Instant updatedAt,
-		List<StepView> steps, List<DispatchView> dispatches) {}
+		List<StepView> steps, List<DispatchView> dispatches) {
+		public DispatchView failedDispatch() {
+			if (!inputAvailable || (state != JobState.QUEUED && state != JobState.RETRY_WAIT)) return null;
+			return dispatches.stream().filter(event -> event.state() == PublishState.FAILED
+				&& event.publishAttempts() == event.publishLimit() && steps.stream().anyMatch(step -> step.id().equals(event.stepId())
+					&& step.attempt() + 1 == event.attempt() && step.attempt() < step.maxAttempts()
+					&& (step.state() == StepState.QUEUED || step.state() == StepState.RETRY_WAIT))).findFirst().orElse(null);
+		}
+	}
 }

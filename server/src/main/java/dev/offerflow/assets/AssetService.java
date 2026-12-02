@@ -315,11 +315,7 @@ public class AssetService {
 	}
 
 	private static JobModels.DispatchView dispatch(JobModels.JobView job) {
-		if (!job.inputAvailable() || (job.state() != JobModels.JobState.QUEUED && job.state() != JobModels.JobState.RETRY_WAIT)) return null;
-		return job.dispatches().stream().filter(event -> event.state() == JobModels.PublishState.FAILED
-			&& event.publishAttempts() == event.publishLimit() && job.steps().stream().anyMatch(step -> step.id().equals(event.stepId())
-				&& step.attempt() + 1 == event.attempt() && step.attempt() < step.maxAttempts()
-				&& (step.state() == JobModels.StepState.QUEUED || step.state() == JobModels.StepState.RETRY_WAIT))).findFirst().orElse(null);
+		return job.failedDispatch();
 	}
 
 	private UUID reserve(UUID owner, String operation, UUID key, Object input, UUID candidate) {

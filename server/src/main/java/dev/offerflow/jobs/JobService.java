@@ -8,6 +8,7 @@ import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 import tools.jackson.databind.json.JsonMapper;
@@ -77,6 +78,13 @@ public class JobService {
 				event.state(), event.publishAttempts(), event.publishLimit(), event.lastError(), event.availableAt())).toList());
 	}
 
+	// Serialize input invalidation and job completion with the caller's projection commit.
+	@Transactional(propagation = Propagation.MANDATORY)
+	public JobView lockForProjection(@NotNull UUID owner, @NotNull UUID id) {
+		lock(id, owner);
+		return get(owner, id);
+	}
+
 	public JobView retryDispatch(@NotNull UUID owner, @NotNull UUID id, @NotNull UUID eventId, @Min(0) long version) {
 		var locked = lock(id, owner);
 		var job = locked.job();
@@ -92,6 +100,7 @@ public class JobService {
 				|| step.attempt() + 1 != row.attempt() || step.attempt() >= step.maxAttempts()) {
 			throw conflict("JOB_DISPATCH_NOT_RETRYABLE", "只有仍在等待执行且派发次数已用尽的当前任务消息可以重试。");
 		}
+
 		if (row.publishLimit() > Integer.MAX_VALUE - JobRules.MAX_PUBLICATIONS) {
 			throw conflict("JOB_PUBLICATION_LIMIT", "任务的累计派发额度已达到上限。");
 		}

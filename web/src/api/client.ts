@@ -43,7 +43,7 @@ const materialSchema = z.object({
   revision: z.int().positive(), jd_snapshot_id: uuid, resume_version_id: uuid,
   jd_content: z.string(), resume_content: z.string(), created_at: timestamp,
 }) satisfies z.ZodType<Material>
-const interviewSchema = z.object({
+export const interviewSchema = z.object({
   id: uuid, round_name: z.string(), status: interviewStatusSchema,
   notes: z.string().nullable(), version, created_at: timestamp, updated_at: timestamp,
   calendar_event_id: uuid.nullable(), scheduled_start: timestamp.nullable(), scheduled_end: timestamp.nullable(),

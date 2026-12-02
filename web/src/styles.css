@@ -315,6 +315,41 @@ input::placeholder, textarea::placeholder { color: #8a9b8d; font-weight: 400; }
 .overview-records { margin-top: 32px; }
 .overview-records > h2 { font-size: 23px; }
 
+.notification-count { display: inline-block; min-width: 22px; margin-left: 7px; padding: 1px 6px; border-radius: 12px; background: #205e50; color: white; font-size: 11px; text-align: center; }
+.notification-count--unknown { background: #775837; }
+.reminder-policy { display: grid; gap: 8px; padding: 20px 22px; border: 1px solid #c9ded0; border-radius: 12px; background: #edf4ee; color: #355b48; font-size: 13px; overflow-wrap: anywhere; }
+.notification-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin: 24px 0; }
+.notification-filters { display: flex; gap: 5px; padding: 4px; background: #e7eee5; border-radius: 10px; }
+.notification-filters button { padding: 8px 15px; border: 0; background: transparent; color: #41634b; border-radius: 7px; cursor: pointer; font-size: 13px; }
+.notification-filters button[aria-pressed="true"] { background: white; color: #205e50; box-shadow: 0 1px 4px #17372b12; font-weight: 650; }
+.notification-list, .reminder-records { display: grid; gap: 15px; margin-top: 20px; }
+.notification-card { min-width: 0; overflow-wrap: anywhere; }
+.notification-card--unread { border-left: 4px solid #3c8661; background: #fcfefb; }
+.notification-card-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.notification-card-heading > div { flex: 1 1 200px; min-width: 0; }
+.notification-card h2 { font-size: 19px; margin-top: 7px; }
+.notification-state { padding: 4px 10px; border-radius: 6px; color: #3a604a; background: #e9f1e7; font-size: 12px; }
+.notification-title { margin-top: 13px; font-size: 14px; }
+.notification-plan { display: grid; gap: 8px; justify-items: start; padding: 14px 16px; margin: 16px 0; border-radius: 9px; background: #f0f5ed; font-size: 13px; color: #3f6048; }
+.notification-card .form-actions { margin-top: 20px; }
+.notification-empty { padding: 38px 20px; color: #48634f; }
+.notification-empty h2 { font-size: 20px; margin-bottom: 12px; }
+.notification-empty .button { margin-top: 22px; }
+.notifications-page .muted, .reminders-page .muted, .reminders-page .empty-panel { color: #53695c; }
+.reminder-booking p { margin-top: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.reminder-booking .form-actions { margin-top: 18px; }
+.reminder-settings { margin: 24px 0; }
+.reminder-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0; border: 0; margin: 0; min-width: 0; }
+.form-stack .reminder-option { display: flex; align-items: center; gap: 14px; padding: 18px; border: 1px solid #d5e2d5; border-radius: 10px; background: #f7faf4; cursor: pointer; }
+.reminder-option input { width: 20px; height: 20px; flex-shrink: 0; accent-color: #205e50; }
+.reminder-option > span { display: grid; gap: 5px; min-width: 0; }
+.reminder-option strong { font-size: 15px; }
+.reminder-option span span { color: #53695c; font-size: 12px; font-weight: 400; }
+.reminder-record { min-width: 0; }
+.reminder-record h3 { font-size: 16px; }
+.reminder-record .button { margin-top: 14px; }
+.reminder-problem { margin-top: 12px; font-size: 13px; color: #85482e; }
+
 @media (max-width: 950px) {
   .hero { gap: 28px; }
   .app-shell { padding: 0 28px; }
@@ -367,4 +402,8 @@ input::placeholder, textarea::placeholder { color: #8a9b8d; font-weight: 400; }
   .stage-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; }
   .learning-card { padding: 18px 20px; }
   .answer-content { padding: 14px; }
+  .reminder-options { grid-template-columns: 1fr; gap: 12px; }
+  .reminder-policy { padding: 18px; }
+  .reminders-page .text-button { white-space: normal; text-align: left; }
+  .notification-toolbar .muted { overflow-wrap: anywhere; }
 }

@@ -1,5 +1,6 @@
 import type { Application, User } from '../api/client'
 import type { Question, LearningTask } from '../api/learning'
+import type { QueryClient } from '@tanstack/react-query'
 
 export const user: User = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -27,4 +28,8 @@ export function apiError(status: number, code: string, message: string) {
   return Response.json({
     code, message, request_id: '33333333-3333-4333-8333-333333333333', retryable: false, details: {},
   }, { status })
+}
+
+export function seedUnreadCount(cache: QueryClient) {
+  cache.setQueryData(['notification-count', user.id], { unread_count: 0, checked_at: '2026-01-01T12:00:00Z' })
 }

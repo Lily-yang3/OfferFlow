@@ -67,6 +67,8 @@ class BusinessApiIT {
 	@Autowired CalendarService calendarService;
 	@Autowired dev.offerflow.jobs.JobService jobs;
 	@Autowired dev.offerflow.jobs.OutboxService outbox;
+	@Autowired dev.offerflow.jobs.JobMapper jobMapper;
+	@Autowired dev.offerflow.reminders.ReminderService reminders;
 	@Autowired PlatformTransactionManager transactions;
 	@MockitoSpyBean ApplicationMapper applications;
 	@MockitoSpyBean CalendarMapper calendar;
@@ -90,6 +92,88 @@ class BusinessApiIT {
 	void closeClients() {
 		if (alice != null) alice.close();
 		if (bob != null) bob.close();
+	}
+
+	@Test
+	void reminderSettingsRequireOwnerCsrfAndCasAndNeverCreateAnAppointmentOrSendOnRead() throws Exception {
+		var application = create(alice, "Synthetic reminder settings");
+		var rounds = "/api/applications/" + application + "/interviews";
+		var round = body(alice.write("POST", rounds, Map.of("round_name", "Reminder round", "status", "PLANNED", "version", 0), null)).get("id").asString();
+		var path = rounds + "/" + round + "/reminders";
+		var initial = alice.get(path);
+		assertStatus(initial, 200);
+		assertThat(body(initial).get("minutes").isEmpty()).isTrue();
+		assertThat(body(initial).get("reminders").isEmpty()).isTrue();
+		assertStatus(bob.get(path), 404);
+		assertStatus(bob.write("PUT", path, Map.of("minutes", List.of(60), "version", 0), null), 404);
+		assertStatus(alice.writeWithToken("PUT", path, "{\"minutes\":[60],\"version\":0}", null, "invalid-synthetic-token"), 403);
+		var stale = bob.send("PUT", path, "{\"minutes\":[60],\"version\":0}", Map.of(
+			"Content-Type", "application/json", "X-CSRF-TOKEN", bob.token(), "X-Expected-User", alice.id.toString()));
+		assertStatus(stale, 401);
+		assertThat(body(stale).get("code").asString()).isEqualTo("SESSION_CHANGED");
+		assertThat(body(alice.get(path)).get("version").asLong()).isZero();
+		for (var input : List.of(Map.of("minutes", List.of(60, 60), "version", 0),
+				Map.of("minutes", List.of(30), "version", 0), Map.of("minutes", List.of(60), "version", -1))) {
+			assertStatus(alice.write("PUT", path, input, null), 400);
+		}
+		var saved = alice.write("PUT", path, Map.of("minutes", List.of(1440, 60), "version", 0), null);
+		assertStatus(saved, 200);
+		assertThat(body(saved).get("version").asLong()).isEqualTo(1);
+		assertStatus(alice.write("PUT", path, Map.of("minutes", List.of(), "version", 0), null), 409);
+		assertThat(body(alice.write("PUT", path, Map.of("minutes", List.of(60, 1440), "version", 1), null))).isEqualTo(body(saved));
+		assertThat(count("calendar_events", alice.id)).isZero();
+		assertThat(body(alice.get("/api/notifications")).get("items").isEmpty()).isTrue();
+		assertThat(body(alice.get("/api/notifications/unread-count")).get("unread_count").asLong()).isZero();
+		try (var anonymous = HttpClient.newHttpClient()) {
+			assertStatus(anonymous.send(request("/api/notifications").GET().build(), HttpResponse.BodyHandlers.ofString()), 401);
+		}
+	}
+
+	@Test
+	void notificationReadsAreExplicitIdempotentOwnedAndKeepTheOriginalPlanAfterCancellation() throws Exception {
+		var application = create(alice, "Synthetic notification snapshot");
+		var rounds = "/api/applications/" + application + "/interviews";
+		var round = body(alice.write("POST", rounds, Map.of("round_name", "Notice round", "status", "PLANNED", "version", 0), null)).get("id").asString();
+		var path = rounds + "/" + round + "/reminders";
+		var start = jobMapper.now().plusSeconds(1800);
+		var appointment = event("INTERVIEW", start.toString(), start.plusSeconds(1800).toString(), "UTC");
+		appointment.put("application_id", application); appointment.put("interview_id", round);
+		var calendarEvent = createEvent(alice, appointment);
+		assertStatus(alice.write("PUT", path, Map.of("minutes", List.of(60), "version", 0), null), 200);
+		var reminder = reminders.settings(alice.id, UUID.fromString(application), UUID.fromString(round)).reminders().getFirst();
+		assertThat(reminders.advance(alice.id, reminder.id())).isTrue();
+		var jobId = db.queryForObject("SELECT job_id FROM interview_reminders WHERE id=?", String.class, reminder.id().toString());
+		var job = jobs.get(alice.id, UUID.fromString(jobId));
+		var worker = new dev.offerflow.jobs.JobWorker(jobs, Map.of("reminder.prepare", reminders::prepare), UUID.randomUUID(), json);
+		assertThat(worker.process(jobMapper.envelope(job.dispatches().getFirst().id())).persistence()).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		assertThat(reminders.advance(alice.id, reminder.id())).isTrue();
+		var inbox = alice.get("/api/notifications?unread=true&limit=1");
+		assertStatus(inbox, 200);
+		var notice = body(inbox).get("items").get(0);
+		assertThat(notice.get("read_at").isNull()).isTrue();
+		assertThat(notice.get("company_name").asString()).isEqualTo("Synthetic notification snapshot");
+		assertThat(body(alice.get("/api/notifications/unread-count")).get("unread_count").asInt()).isEqualTo(1);
+		assertThat(body(bob.get("/api/notifications")).get("items").isEmpty()).isTrue();
+		var readPath = "/api/notifications/" + notice.get("id").asString() + "/read";
+		assertStatus(bob.write("POST", readPath, null, null), 404);
+		assertStatus(alice.writeWithToken("POST", readPath, null, null, "invalid-synthetic-token"), 403);
+		var stale = bob.send("POST", readPath, null, Map.of("X-CSRF-TOKEN", bob.token(), "X-Expected-User", alice.id.toString()));
+		assertStatus(stale, 401);
+		assertThat(body(stale).get("code").asString()).isEqualTo("SESSION_CHANGED");
+		assertThat(body(alice.get("/api/notifications/unread-count")).get("unread_count").asInt()).isEqualTo(1);
+		assertStatus(alice.get("/api/notifications?limit=51"), 400);
+		assertStatus(alice.get("/api/notifications?cursor=not-a-valid-cursor"), 400);
+		var read = alice.write("POST", readPath, null, null);
+		assertStatus(read, 200);
+		assertThat(body(read).get("read_at").isNull()).isFalse();
+		assertThat(body(alice.write("POST", readPath, null, null)).get("read_at")).isEqualTo(body(read).get("read_at"));
+		assertThat(body(alice.get("/api/notifications?unread=true")).get("items").isEmpty()).isTrue();
+		assertThat(body(alice.get("/api/notifications/unread-count")).get("unread_count").asInt()).isZero();
+		assertStatus(alice.write("POST", "/api/calendar/events/" + calendarEvent + "/cancel", Map.of("version", 0), null), 200);
+		var retained = body(alice.get("/api/notifications")).get("items").get(0);
+		assertThat(retained.get("context").asString()).isEqualTo("CANCELLED");
+		assertThat(retained.get("starts_at")).isEqualTo(notice.get("starts_at"));
+		assertThat(retained.get("read_at")).isEqualTo(body(read).get("read_at"));
 	}
 
 	@Test

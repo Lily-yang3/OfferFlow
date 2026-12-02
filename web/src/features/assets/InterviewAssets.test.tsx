@@ -38,6 +38,7 @@ function base(path: string) {
   if (path.startsWith('/api/assets?')) return Response.json({ items: records, next_cursor: null })
   if (path === '/api/auth/csrf') return Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
   if (path === '/api/health') return Response.json({ status: 'UP' })
+  if (path === '/api/notifications/unread-count') return Response.json({ unread_count: 0, checked_at: application.created_at })
   return null
 }
 

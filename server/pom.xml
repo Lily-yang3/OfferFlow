@@ -133,6 +133,7 @@
 					<excludes>
 						<exclude>**/RabbitBrokerIT.java</exclude>
 						<exclude>**/AssetStorageIT.java</exclude>
+						<exclude>**/ReminderDeliveryIT.java</exclude>
 					</excludes>
 				</configuration>
 				<executions>
