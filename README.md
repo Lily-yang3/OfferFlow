@@ -2,7 +2,7 @@
 
 面向应届生的全栈求职管理与面试成长应用。目标是打通投递、日程、多模态面试复盘、学习计划和人工确认，而不是只有一个聊天接口。
 
-**现有手动业务已验收；T-09 本机后端基础已完成交接复核。** 投递、日历、问题与答案修订、学习任务和完整数据总览可在本机连贯使用。[task.md](task.md) 第 12–16 节保留手动业务验收，第 20/22 节分别记录后台任务离线核心与真实 RabbitMQ 接入的直接自审、失败修复和分层证据，协调者直接交接复核见第 22.6 节。尚无素材/AI 生产处理器或任务运行页；提醒、上传、Agent、模型质量评测和部署未完成，没有启用收费模型或真实个人资料。
+**现有手动业务和 T-09 本机后端基础已验收；T-10 素材中心已通过本机闭环验证，待协调者交接复核。** 投递、日历、问题与答案修订、学习任务和完整数据总览可在本机连贯使用。现在可从面试轮次上传录音、图片和 PDF，经真实后台核验后访问原件，并查看重试与删除状态。[task.md](task.md) 第 12–24 节保留历史分层证据，第 25 节记录本次素材闭环。任务运行页、提醒、ASR/OCR、Agent、模型质量评测和部署仍未完成，没有启用收费模型或真实个人资料。
 
 另已并入 **T-23 离线评测基础**，仅覆盖契约校验和合成输入准备，不是系统或模型质量评测完成；整合记录见 task.md 第 14 节。
 
@@ -18,18 +18,19 @@ T-09 离线切片验证源码为 `b411ffd`：20 个任务单元执行、44 个�
 
 2026-12-02 日历首次使用引导已在 `3eb6279` 完成本机验证，随后通过协调者直接交接复核：未确认时区时显示明确的“先确认时区”主动作，保留 UTC、显式选择和确认；加载失败不冒充首次设置。已确认用户仍可正常新增、编辑。8 个定向交互单元、类型/构建及 8 组真实 Chrome 检查的失败、修正、截图和实际对比度见 task.md 第 23 节。前端更新未重启服务或改动原账号，后续只读复核不冒充另跑测试。
 
-**T-10 目前仅完成可离线验证的生命周期核心，素材上传页面尚不可用。** `8e32b55` 的 9 个策略单元、15 个真实 MySQL 生命周期用例与 1 个 V6→V7 升级用例通过，覆盖归属、幂等、事务回滚、删除竞争与有限恢复；测试回执和检查点不是实际文件核验证据。真实 S3、媒体工具及页面闭环仍受未批准的固定 **327,271,201 字节**下载批次限制，没有安装或测试传输回退。源码、直接自审、真实失败修复、离线命令与剩余范围见第 24 节；本切片未替换预览 JAR 或重启服务。
+T-10 离线核心 `8e32b55` / 文档 `313a092` 已获协调者直接复核，原记录与其当时的下载门禁保留。随后用户明确批准固定 **327,271,201 字节**批次；真实闭环最终代码为 `298ff6f`。本轮后端 33、前端 24 个定向单元、15 个真实生命周期执行、1 个升级执行和 10 个真实 HTTP/S3/RabbitMQ/生产 Worker 执行通过；补充入口脚本 6 项通过。真实 Chrome 完成空状态准备及 10 组主流程，查看了 1280/320 截图；这些不是 80 个系统注册表的执行数量，也不是模型评测。失败与修正、时间注入和下载落盘验证边界见第 25 节。
 
 ## 文档与目录
 
 | 路径 | 用途 |
 |---|---|
 | [prd.md](prd.md)、[design.md](design.md)、[task.md](task.md) | 需求、设计、任务与真实验收记录 |
-| `api/openapi.yaml` | 投递、日历、学习、总览与任务元数据/受控恢复 API；生成 `web/src/api/schema.d.ts` |
+| `api/openapi.yaml` | 投递、日历、学习、总览、任务与素材 API；生成 `web/src/api/schema.d.ts` |
 | `web/` | React、TypeScript、React Router、TanStack Query、RHF/Zod |
 | `server/` | Java 25 开发/编译/运行、Spring Boot、Security、MyBatis-Plus、Flyway |
 | `compose.yaml` | 独立、固定摘要的 MySQL 8.4 LTS，仅绑定本机 |
 | `compose.jobs.yaml`、`scripts/jobs.mjs` | 固定摘要 RabbitMQ、归属保护与显式独立 Worker 入口，不隐式下载或自动重启 |
+| `compose.assets.yaml`、`scripts/assets.mjs`、`ops/media-verifier.Dockerfile` | 固定私有 RustFS、受控离线 FFmpeg/Poppler 镜像构建与归属保护，不隐式下载 |
 | `scripts/init-local.mjs` | 一次性生成本地密码；不覆盖现有凭据 |
 | `scripts/local.mjs` | 本工作区专用的数据库、启动、状态和停止入口，不下载或清库 |
 | [evals/README.md](evals/README.md) | Node 内建模块实现的离线校验、input/control/gold 准备、历史记录与复跑说明 |
@@ -41,7 +42,7 @@ T-09 离线切片验证源码为 `b411ffd`：20 个任务单元执行、44 个�
 
 所有命令在**当前隔离工作区**执行，不进入主工作副本或移动硬盘目录。本批已机械承接 69 个工程文件，复用独立复制的已有 Node/Maven 依赖。Node、npm、JDK 和 Docker 使用本机现有安装。后端要求 **JDK 25 编译，Java 25 运行，Maven release 25**；本机复用已安装的 Oracle JDK 25.0.4，不下载 Java 21，不承诺其他 Java 大版本兼容。
 
-首次安装会下载依赖。当前已批准并补齐 M0、T-02–T-04 及 task.md 第 22.1 节的固定 T-09 客户端/镜像批次；清单外依赖、镜像、浏览器、模型、数据集和全局工具仍需单独确认。不要把此 README 的命令示例理解为新的下载授权。
+首次安装会下载依赖。当前已批准并补齐 M0、T-02–T-04、task.md 第 22.1 节的 T-09 批次及第 25.1 节的 T-10 固定批次；清单外依赖、镜像、浏览器、模型、数据集和全局工具仍需单独确认。不要把此 README 的命令示例理解为新的下载授权。
 
 ### 1. 私有配置与数据库
 
@@ -86,7 +87,7 @@ mkdir -p "$TMPDIR"
 
 ## 构建、启动与登录
 
-生产与测试代码先按第 13 节固定版本并审查，再进行单元/构建/联调。若本工作区预览正在使用目标 JAR，先在根目录运行 `node scripts/local.mjs stop`，保留数据后再打包；`verify` 同样包含打包，不能覆盖仍在运行的 JAR。在 `server/` 准备好缓存路径与实际 `JAVA_HOME` 后：
+生产与测试代码先按第 13 节固定版本并审查，再进行单元/构建/联调。若本工作区正在使用目标 JAR，先停止自有 Worker，再在根目录运行 `node scripts/local.mjs stop`，保留数据后再打包；`verify` 同样包含打包，不能覆盖仍在运行的 JAR。在 `server/` 准备好缓存路径与实际 `JAVA_HOME` 后：
 
 ```bash
 ./mvnw --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
@@ -104,7 +105,7 @@ npm --prefix web run build
 node scripts/local.mjs start
 ```
 
-启动入口先用有界版本检查确认所选 Java 为 25；非 25、缺失或不可识别时，在创建运行记录或启动数据库/服务前明确失败。它要求已有 JAR 和前端构建，不会隐式构建或下载。在前台管理本工作区的两个子进程，依次检查数据库、API 和实际前端 `/api` 代理就绪后打印地址。默认打开 `http://127.0.0.1:4187`，只绑定回环地址；`BACKEND_URL` 只用于代理，密码不写入 `VITE_` 变量。
+启动入口先用有界版本检查确认所选 Java 为 25；非 25、缺失或不可识别时，在创建运行记录或启动数据库/服务前明确失败。每个新终端都需设置上述 `JAVA_HOME`，本机使用绝对 JDK 路径避免 macOS 启动器改写进程命令名。入口要求已有 JAR 和前端构建，不会隐式构建或下载；启用素材配置时，先启动下节的私有存储。在前台管理本工作区的两个子进程，依次检查数据库、API 和实际前端 `/api` 代理就绪后打印地址。默认打开 `http://127.0.0.1:4187`，只绑定回环地址；`BACKEND_URL` 只用于代理，密码不写入 `VITE_` 变量。
 
 另一个终端可检查/停止：
 
@@ -131,6 +132,7 @@ node scripts/local.mjs stop
 - 学习任务可编辑名称/说明、开始、完成、取消或重新开始。完成事实单独追加，可填写实际分钟数；重开不删除历史。取消任务原子释放有效预约，完成任务则不擅自修改预约。
 - 总览聚合本人完整数据，不用第一页推算；按已保存时区计算今日、近期面试/笔试、到期跟进与未完成任务，数字可打开相同筛选的分页记录。主动刷新同时重读当前分组，统计/列表分别处理失败；刷新时间与区间明确，修订证据见 task.md 第 18 节。
 - 新增资料版本创建新的 JD/简历快照；历史内容与引用不修改。空文本明确表示未提供，不代表 AI 分析成功。
+- 面试详情中的“面试素材 / 上传”连接私有原件页面，上传、核验、失败和删除分别显示；完整字节核验后才能访问，不把原始音频核验称作转写。
 - 修改携带资源版本；冲突返回 409、保留输入并刷新服务端记录，不静默覆盖。关闭表单前应自行保留需要重新应用的草稿。
 - 创建使用用户和操作范围内的幂等键。原内容重试返回原 id；同键改内容冲突。网络结果不确定时不要通过改内容来偷偷换键重复创建。
 - 会话是单实例内存 `HttpSession`，30 分钟无操作过期；重启需重新登录，不宣称分布式会话或已完成 Redis 持久化。数据库业务数据保留。
@@ -145,7 +147,7 @@ HTTP 请求完成事件输出 JSON、服务器生成的 `request_id`、有限业
 
 ## 后台任务：真实队列与独立 Worker
 
-`JobService` 在一个事务内保存输入快照、任务、阶段、首条 Outbox 和幂等记录；执行结果与下一阶段事件同事务提交。Worker 从持久记录恢复 owner，以数据库时间、租约代次、输入版本和终态检查约束发布；处理器和传输等待都在事务外。生产入口 `--worker` 运行非 Web 的 `WorkerProcess` / `RabbitJobRuntime`，使用官方客户端、持久消息、durable 拓扑与手动 ack；Web 进程不连接 broker。没有测试传输回退，也没有素材/AI 生产处理器：空注册表明确告警，未注册步骤持久失败为 `UNSUPPORTED_STEP`，不会伪造成功。
+`JobService` 在一个事务内保存输入快照、任务、阶段、首条 Outbox 和幂等记录；执行结果与下一阶段事件同事务提交。Worker 从持久记录恢复 owner，以数据库时间、租约代次、输入版本和终态检查约束发布；处理器和传输等待都在事务外。生产入口 `--worker` 运行非 Web 的 `WorkerProcess` / `RabbitJobRuntime`，使用官方客户端、持久消息、durable 拓扑与手动 ack；Web 进程不连接 broker。启用素材后注册真实的 `asset.verify` / `asset.cleanup` 两个 Handler；没有 AI Handler 或测试传输回退。空注册表仍明确告警，未注册步骤持久失败为 `UNSUPPORTED_STEP`，不会伪造成功。
 
 仅首次且 `.env.jobs` 不存在时运行 `node scripts/jobs.mjs init`，生成被忽略的 `0600` 凭据文件；不覆盖现有文件。后续在工作区根目录使用：
 
@@ -166,6 +168,29 @@ broker 使用固定 arm64 摘要、独立项目/卷与 `127.0.0.1:56777`，不�
 
 任务日志用作用域 MDC 单一提供 `request_id/job_id/step_id/event_id`，不能再以 fluent key-value 重复写这些字段；嵌套调用、重复消息和异常路径均恢复调用者上下文。发布、可信消费与处理异常只记录错误类型等受限字段，不打印输入/输出或异常正文。真实 JSON 与子 JVM 日志已检查；这不等于已完成 Agent/provider 链路、监控面板或运行页。
 
+## 面试素材：私有原件与真实核验
+
+在投递详情的某轮面试中打开“面试素材 / 上传”。支持 MP3/M4A/WAV、PNG/JPEG 和 PDF；上传前显示十进制大小、时长、页数和像素限制。网页可刷新重读持久状态，不显示虚构百分比。内容不合格需要换文件；依赖失败可按页面允许的动作显式重试，旧任务保留。未知存储回执只核对原件，不自动重传或覆盖。
+
+本工作区的固定文件、基础镜像均已获准并校验；以下入口**只复用本地缓存，不下载**：
+
+```bash
+# 仅在需要重建、且固定清单与全部批准文件已在本工作区时运行：
+node scripts/assets.mjs build-inspector
+# 仅首次、.env.assets 不存在时运行；现有工作区不要再次初始化：
+node scripts/assets.mjs init
+node scripts/assets.mjs storage
+node scripts/assets.mjs status
+```
+
+`.env.assets` 为 `0600` 且被忽略，不打印或提交。存储为 RustFS `1.0.7` 固定 arm64 镜像、专用卷与 `127.0.0.1:9007`，不发布 console；SDK 使用 `2.59.15` / URLConnection。离线构建校验工作区绑定的固定清单，使用签名本地 APT 源及 `--network=none --pull=false`，不在 macOS 安装媒体工具。新克隆没有这些被忽略的缓存或私有配置，不能直接把命令当作已准备环境。
+
+配置就绪后，按上节启动 API，并在另一个设置好 Java 25 的终端运行 `node scripts/jobs.mjs worker`。API 与 Worker 都读取素材配置，但不会互相启动。`job_runtime_ready` 的 `handler_count=2` 才是本次素材处理器注册证据；存储状态或 Web 绿灯不证明 Worker 已运行。Worker 前台进程用所属终端 Ctrl+C 停止；不要按进程名批量停止。`node scripts/assets.mjs stop-storage` 只停本工作区存储、保留卷和屏障，不应在处理期间随意执行。
+
+上传经后端有界暂存和完整 SHA-256，S3 条件创建不可复用键；浏览器没有 S3 凭据、PUT 授权或原件直链。真实 FFmpeg/Poppler 容器无网络、只读、非 root、无 DB/S3 凭据，限制 CPU/RAM/PID/临时空间/时间。核验通过后，代理每次核对完整原件字节与当前访问资格。删除立即阻止新读取，后台用永久零字节同键屏障替换活动原件，清理失败仍明确显示；不能撤回已开始的读取、已下载文件、备份或存储介质残留。
+
+每个 run 最多三次自动尝试；显式重试新增 run，派发耗尽沿用 T-09 的同事件有限恢复。独立 Worker 每 60 秒最多扫描 25 个弃传记录，一小时窗口过期后进入清理。当前不做转写、OCR、内容提取、AI 总结、恶意软件扫描/CDR、完整 T-14 或高可用；不将有限格式和资源限制称作“完全安全”。
+
 ## 先审查，再逐单元验证
 
 代码与测试先按 `task.md` 完成审查和阻塞修复，再执行下列命令。修改代码或断言后先复查。没有部署可信 CI 审批门控，不把一行可修改 Markdown 当作独立审批。
@@ -176,7 +201,8 @@ broker 使用固定 arm64 摘要、独立项目/卷与 `127.0.0.1:56777`，不�
 npm --prefix web run test:unit -- src/components/BackendHealth.test.tsx \
   src/api/client.test.ts src/features/BusinessFlows.test.tsx \
   src/features/calendar/time.test.ts src/features/calendar/CalendarFlows.test.tsx \
-  src/features/learning/LearningFlows.test.tsx src/features/OverviewPage.test.tsx
+  src/features/learning/LearningFlows.test.tsx src/features/OverviewPage.test.tsx \
+  src/features/assets/InterviewAssets.test.tsx
 node --test scripts/local.test.mjs
 ```
 
@@ -198,7 +224,7 @@ node --test scripts/local.test.mjs
   -Dmaven.repo.local="$PWD/../.cache/m2" verify
 ```
 
-Surefire 负责 `*Test`，Failsafe 默认负责除 `RabbitBrokerIT` 之外的 `*IT`。普通 MySQL 集成不要求 broker；真实 broker 套件必须显式选择，并使用另一个预先准备的 `offerflow_jobs_test_*` 合成库，不能指向日常库或普通集成库。集成验证实际 HTTP、owner/CSRF/CAS、并发与回滚；升级核对旧数据、V5→V6 四种派发状态及已应用校验和。HTTP 测试显式启用与生产相同的 JMX。不会自动拉取 Testcontainers/Ryuk。
+Surefire 负责 `*Test`，Failsafe 默认排除 `RabbitBrokerIT` 和 `AssetStorageIT`；没有执行的显式套件不计通过。普通 MySQL 集成不要求 broker；真实 broker 套件必须显式选择，并使用另一个预先准备的 `offerflow_jobs_test_*` 合成库，不能指向日常库或普通集成库。集成验证实际 HTTP、owner/CSRF/CAS、并发与回滚；升级核对旧数据、历史派发状态及已应用校验和。HTTP 测试显式启用与生产相同的 JMX。不会自动拉取 Testcontainers/Ryuk。
 
 broker 套件需将私有 `.env.jobs` 中的 `OFFERFLOW_RABBIT_*` 值安全传入进程环境，并指定 `OFFERFLOW_TEST_DB_URL`、`OFFERFLOW_TEST_WORKSPACE_ID` 和 `OFFERFLOW_TEST_RABBIT_CONTAINER`。测试会核对工作区/Compose 归属，且会停止/重启该专用 broker；不能连接其他环境。编译及单元通过后运行：
 
@@ -209,6 +235,8 @@ broker 套件需将私有 `.env.jobs` 中的 `OFFERFLOW_RABBIT_*` 值安全传�
 ```
 
 实际环境与最小定向命令见 task.md 第 22 节；显式套件本轮实际执行 12 项，没有用默认排除冒充通过。两种 Failsafe 定向命令都不重新打包，可保持网页运行；`verify`/`package` 则必须先停使用该 JAR 的自有进程，完成后再恢复预览。
+
+T-10 的 `AssetStorageIT` 需要真实私有存储、固定 Inspector、RabbitMQ 和专用合成 schema/bucket/队列/spool，必须显式选择；会对该存储容器做停启实验，不能在别人上传时随意重跑。第 25 节给出本工作区执行器与源码绑定：先定向单元，再生命周期/升级，再真实套件，最后真实 Chrome。仅使用合成素材，没有外发个人资料或模型调用。
 
 报告分别在 `server/target/surefire-reports/`、`server/target/failsafe-reports/`；前端构建在 `web/dist/`。实际执行结果、审查摘要及浏览器证据统一登记在 `task.md`，这些命令本身不是通过证据。
 
