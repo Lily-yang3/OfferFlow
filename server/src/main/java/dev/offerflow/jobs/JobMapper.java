@@ -10,7 +10,7 @@ import dev.offerflow.jobs.JobModels.*;
 public interface JobMapper {
 	String JOB = "id,owner_id,operation,processor_version,input_snapshot_id,input_revision,definition_hash,state,version,request_id,created_at,updated_at";
 	String STEP = "id,owner_id,job_id,step_order,name,state,attempt,max_attempts,generation,worker_id,lease_until,next_attempt_at,result_id,result_json,last_error,updated_at";
-	String OUTBOX = "id,owner_id,job_id,step_id,attempt,state,publish_attempts,generation,publisher_id,lease_until,available_at,last_error";
+	String OUTBOX = "id,owner_id,job_id,step_id,attempt,state,publish_attempts,publish_limit,generation,publisher_id,lease_until,available_at,last_error";
 
 	@Select("SELECT UTC_TIMESTAMP(6)")
 	Instant now();
@@ -147,4 +147,19 @@ public interface JobMapper {
 		""")
 	int publicationState(@Param("row") OutboxRow row, @Param("state") PublishState state,
 		@Param("due") Instant due, @Param("failure") PublishFailure failure, @Param("now") Instant now);
+
+	@Insert("""
+		INSERT INTO outbox_recoveries (event_id,owner_id,job_id,publish_limit,previous_publish_attempts,previous_error,job_version,request_id,created_at)
+		VALUES (#{row.id},#{row.ownerId},#{row.jobId},#{limit},#{row.publishAttempts},#{row.lastError},#{version},#{request},#{now})
+		""")
+	void recordRecovery(@Param("row") OutboxRow row, @Param("limit") int limit, @Param("version") long version,
+		@Param("request") UUID request, @Param("now") Instant now);
+
+	@Update("""
+		UPDATE outbox_events SET state='PENDING',publish_limit=#{limit},generation=generation+1,
+			publisher_id=NULL,lease_until=NULL,available_at=#{due},last_error=NULL,updated_at=#{now}
+		WHERE id=#{row.id} AND generation=#{row.generation} AND state='FAILED'
+			AND publish_attempts=#{row.publishAttempts} AND publish_limit=#{row.publishLimit}
+		""")
+	int retryPublication(@Param("row") OutboxRow row, @Param("limit") int limit, @Param("due") Instant due, @Param("now") Instant now);
 }

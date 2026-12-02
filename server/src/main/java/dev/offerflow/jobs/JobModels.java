@@ -37,11 +37,11 @@ public final class JobModels {
 		public Lease { checkpoints = List.copyOf(checkpoints); }
 	}
 	public record Claim(ClaimStatus status, Lease lease) {}
-	public record OutboxRow(UUID id, UUID ownerId, UUID jobId, UUID stepId, int attempt, PublishState state, int publishAttempts,
+	public record OutboxRow(UUID id, UUID ownerId, UUID jobId, UUID stepId, int attempt, PublishState state, int publishAttempts, int publishLimit,
 		long generation, UUID publisherId, Instant leaseUntil, Instant availableAt, PublishFailure lastError) {}
 	public record Publication(Envelope event, UUID publisherId, long generation) {}
 	public record StepView(UUID id, String name, StepState state, int attempt, int maxAttempts, UUID resultId, Failure lastError, Instant nextAttemptAt) {}
-	public record DispatchView(UUID id, UUID stepId, int attempt, PublishState state, int publishAttempts, PublishFailure lastError, Instant availableAt) {}
+	public record DispatchView(UUID id, UUID stepId, int attempt, PublishState state, int publishAttempts, int publishLimit, PublishFailure lastError, Instant availableAt) {}
 	public record JobView(UUID id, String operation, String processorVersion, JobState state, long version,
 		UUID inputSnapshotId, long inputRevision, boolean inputAvailable, Instant createdAt, Instant updatedAt,
 		List<StepView> steps, List<DispatchView> dispatches) {}

@@ -172,6 +172,44 @@ class BusinessApiIT {
 	}
 
 	@Test
+	void dispatchRecoveryRequiresTheOwnedEventValidCsrfExpectedUserAndCurrentVersion() throws Exception {
+		var spec = new JobModels.Spec("synthetic", "v1", "{\"access\":\"" + UUID.randomUUID() + "\"}", List.of("probe"), 2);
+		var job = jobs.submit(alice.id, UUID.randomUUID(), spec);
+		var other = jobs.submit(bob.id, UUID.randomUUID(), spec);
+		var event = job.dispatches().getFirst().id();
+		var path = "/api/jobs/" + job.id() + "/dispatches/" + event + "/retry";
+		assertStatus(alice.write("POST", path, Map.of("version", 0), null), 409);
+		for (var attempt = 1; attempt <= 8; attempt++) {
+			db.update("UPDATE outbox_events SET available_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=? AND state='PENDING'", event.toString());
+			var publication = outbox.claim(event, UUID.randomUUID());
+			assertThat(publication).isNotNull();
+			assertThat(outbox.rejected(publication, JobModels.PublishFailure.UNROUTABLE)).isTrue();
+		}
+		var exhausted = jobs.get(alice.id, job.id());
+		assertStatus(bob.write("POST", path, Map.of("version", 0), null), 404);
+		var foreignEventPath = "/api/jobs/" + job.id() + "/dispatches/" + other.dispatches().getFirst().id() + "/retry";
+		assertStatus(alice.write("POST", foreignEventPath, Map.of("version", 0), null), 404);
+		assertStatus(alice.writeWithToken("POST", path, "{\"version\":0}", null, "invalid-synthetic-csrf"), 403);
+		var staleTab = bob.send("POST", path, "{\"version\":0}",
+			Map.of("Content-Type", "application/json", "X-CSRF-TOKEN", bob.token(), "X-Expected-User", alice.id.toString()));
+		assertStatus(staleTab, 401);
+		assertThat(body(staleTab).get("code").asString()).isEqualTo("SESSION_CHANGED");
+		assertStatus(alice.write("POST", path, Map.of("version", -1), null), 400);
+		assertStatus(alice.write("POST", path, Map.of(), null), 400);
+		assertThat(jobs.get(alice.id, job.id())).isEqualTo(exhausted);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM outbox_recoveries WHERE event_id=?", Long.class, event.toString())).isZero();
+		assertStatus(alice.write("POST", path, Map.of("version", 0), null), 200);
+		assertStatus(alice.write("POST", path, Map.of("version", 0), null), 409);
+		assertStatus(alice.write("POST", path, Map.of("version", 1), null), 409);
+		assertThat(db.queryForObject("SELECT owner_id FROM outbox_recoveries WHERE event_id=?", String.class, event.toString())).isEqualTo(alice.id.toString());
+		assertThatThrownBy(() -> db.update("""
+			INSERT INTO outbox_recoveries (event_id,owner_id,job_id,publish_limit,previous_publish_attempts,previous_error,job_version,request_id,created_at)
+			SELECT event_id,?,job_id,24,16,previous_error,job_version,request_id,created_at FROM outbox_recoveries WHERE event_id=?
+			""", bob.id.toString(), event.toString())).isInstanceOf(DataIntegrityViolationException.class);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM outbox_recoveries WHERE event_id=?", Long.class, event.toString())).isEqualTo(1);
+	}
+
+	@Test
 	void sessionRotatesProtectsWritesAndIsInvalidAfterLogout() throws Exception {
 		try (var anonymous = HttpClient.newHttpClient()) {
 			var response = anonymous.send(request("/api/applications").GET().build(), HttpResponse.BodyHandlers.ofString());

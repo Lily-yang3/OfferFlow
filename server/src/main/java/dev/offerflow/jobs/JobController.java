@@ -22,4 +22,9 @@ public class JobController {
 	JobView cancel(Authentication authentication, @PathVariable UUID id, @RequestBody @Valid VersionInput input) {
 		return jobs.cancel(UserPrincipal.require(authentication).id(), id, input.version());
 	}
+
+	@PostMapping("/{id}/dispatches/{eventId}/retry")
+	JobView retryDispatch(Authentication authentication, @PathVariable UUID id, @PathVariable UUID eventId, @RequestBody @Valid VersionInput input) {
+		return jobs.retryDispatch(UserPrincipal.require(authentication).id(), id, eventId, input.version());
+	}
 }

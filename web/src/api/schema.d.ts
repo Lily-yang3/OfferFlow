@@ -576,6 +576,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{id}/dispatches/{eventId}/retry": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: string;
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retryJobDispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/overview": {
         parameters: {
             query?: never;
@@ -940,7 +962,10 @@ export interface components {
             attempt: number;
             /** @enum {string} */
             state: "PENDING" | "PUBLISHING" | "PUBLISHED" | "FAILED";
+            /** @description Cumulative claims for this event; never reset by explicit recovery */
             publish_attempts: number;
+            /** @description Persisted cumulative publication budget; each explicit recovery adds eight */
+            publish_limit: number;
             last_error: components["schemas"]["PublishFailure"];
             /** Format: date-time */
             available_at: string | null;
@@ -2304,6 +2329,38 @@ export interface operations {
         };
         responses: {
             /** @description Cancellation is persisted and fences unfinished stages; it does not promise to stop an already running external operation. An unchanged already-cancelled version is a no-op; stale versions and other terminal states return 409. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingJob"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    retryJobDispatch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            /** @description Explicitly grant eight more publication attempts to an exhausted current waiting event, preserving its id and cumulative count. The owned job version advances and an atomic recovery audit is appended. This is not execution or completion; stage attempts are unchanged. Stale versions, terminal jobs, invalid inputs, running/completed stages and obsolete events return 409. No automatic rearming or SDK retry is authorized. */
             200: {
                 headers: {
                     [name: string]: unknown;

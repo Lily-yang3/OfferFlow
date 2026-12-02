@@ -53,8 +53,7 @@ public class JobService {
 			changed(idempotency.bindReservedResult(owner, CREATE, key, id, equivalent.id()));
 			return get(owner, equivalent.id());
 		}
-		var request = MDC.get("request_id");
-		mapper.insertJob(owner, id, spec, input, hash, request == null ? UUID.randomUUID() : UUID.fromString(request), now);
+		mapper.insertJob(owner, id, spec, input, hash, requestId(), now);
 		for (var order = 0; order < spec.steps().size(); order++) {
 			var step = UUID.randomUUID();
 			mapper.insertStep(owner, id, step, order, spec.steps().get(order),
@@ -75,7 +74,34 @@ public class JobService {
 			mapper.steps(owner, id).stream().map(step -> new StepView(step.id(), step.name(), step.state(), step.attempt(),
 				step.maxAttempts(), step.resultId(), step.lastError(), step.nextAttemptAt())).toList(),
 			mapper.outbox(owner, id).stream().map(event -> new DispatchView(event.id(), event.stepId(), event.attempt(),
-				event.state(), event.publishAttempts(), event.lastError(), event.availableAt())).toList());
+				event.state(), event.publishAttempts(), event.publishLimit(), event.lastError(), event.availableAt())).toList());
+	}
+
+	public JobView retryDispatch(@NotNull UUID owner, @NotNull UUID id, @NotNull UUID eventId, @Min(0) long version) {
+		var locked = lock(id, owner);
+		var job = locked.job();
+		if (job.version() != version) throw AppException.conflict();
+		var event = mapper.envelope(eventId);
+		if (event == null || !event.jobId().equals(id)) throw AppException.notFound();
+		var step = step(job, event.stepId());
+		var row = mapper.outboxForUpdate(eventId);
+		var waiting = (job.state() == JobState.QUEUED && step.state() == StepState.QUEUED)
+			|| (job.state() == JobState.RETRY_WAIT && step.state() == StepState.RETRY_WAIT);
+		if (!waiting || !locked.input().available() || locked.input().revision() != job.inputRevision()
+				|| row.state() != PublishState.FAILED || row.publishAttempts() != row.publishLimit()
+				|| step.attempt() + 1 != row.attempt() || step.attempt() >= step.maxAttempts()) {
+			throw conflict("JOB_DISPATCH_NOT_RETRYABLE", "只有仍在等待执行且派发次数已用尽的当前任务消息可以重试。");
+		}
+		if (row.publishLimit() > Integer.MAX_VALUE - JobRules.MAX_PUBLICATIONS) {
+			throw conflict("JOB_PUBLICATION_LIMIT", "任务的累计派发额度已达到上限。");
+		}
+		var limit = row.publishLimit() + JobRules.MAX_PUBLICATIONS;
+		var now = mapper.now();
+		var due = step.nextAttemptAt().isAfter(now) ? step.nextAttemptAt() : now;
+		mapper.recordRecovery(row, limit, job.version(), requestId(), now);
+		changed(mapper.retryPublication(row, limit, due, now));
+		changed(mapper.state(job, job.state(), now));
+		return get(owner, id);
 	}
 
 	public JobView cancel(@NotNull UUID owner, @NotNull UUID id, @Min(0) long version) {
@@ -227,6 +253,11 @@ public class JobService {
 		if (event.eventId() == null || !event.equals(mapper.envelope(event.eventId()))) {
 			throw new AppException(HttpStatus.BAD_REQUEST, "INVALID_JOB_EVENT", "任务消息与持久记录不一致。");
 		}
+	}
+
+	private static UUID requestId() {
+		var request = MDC.get("request_id");
+		return request == null ? UUID.randomUUID() : UUID.fromString(request);
 	}
 
 	private static void changed(int count) { if (count != 1) throw AppException.conflict(); }

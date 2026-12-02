@@ -698,6 +698,27 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ProcessingJob'}
         default: {$ref: '#/components/responses/Error'}
+  /jobs/{id}/dispatches/{eventId}/retry:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: eventId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: retryJobDispatch
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VersionInput'}
+      responses:
+        '200':
+          description: Explicitly grant eight more publication attempts to an exhausted current waiting event, preserving its id and cumulative count. The owned job version advances and an atomic recovery audit is appended. This is not execution or completion; stage attempts are unchanged. Stale versions, terminal jobs, invalid inputs, running/completed stages and obsolete events return 409. No automatic rearming or SDK retry is authorized.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcessingJob'}
+        default: {$ref: '#/components/responses/Error'}
   /overview:
     parameters:
       - {$ref: '#/components/parameters/ExpectedUser'}
@@ -1088,13 +1109,14 @@ components:
         next_attempt_at: {type: [string, 'null'], format: date-time}
     JobDispatch:
       type: object
-      required: [id, step_id, attempt, state, publish_attempts, last_error, available_at]
+      required: [id, step_id, attempt, state, publish_attempts, publish_limit, last_error, available_at]
       properties:
         id: {type: string, format: uuid}
         step_id: {type: string, format: uuid}
         attempt: {type: integer, minimum: 1, maximum: 5}
         state: {type: string, enum: [PENDING, PUBLISHING, PUBLISHED, FAILED]}
-        publish_attempts: {type: integer, minimum: 0, maximum: 8}
+        publish_attempts: {type: integer, minimum: 0, maximum: 2147483640, description: Cumulative claims for this event; never reset by explicit recovery}
+        publish_limit: {type: integer, minimum: 8, maximum: 2147483640, multipleOf: 8, description: Persisted cumulative publication budget; each explicit recovery adds eight}
         last_error: {$ref: '#/components/schemas/PublishFailure'}
         available_at: {type: [string, 'null'], format: date-time}
     ProcessingJob:

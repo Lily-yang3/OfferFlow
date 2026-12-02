@@ -12,6 +12,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.MDC;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -317,6 +320,165 @@ class JobsCoreIT {
 	}
 
 	@Test
+	void recoveryRetainsEventAndAuditAcrossBoundedWindowsAndAFreshWorkerProcess() throws Exception {
+		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
+		var original = event(job, 1);
+		var old = exhaustPublication(original.eventId(), PublishFailure.NACKED);
+		var request = UUID.randomUUID();
+		JobView recovered;
+		MDC.put("request_id", request.toString());
+		try { recovered = jobs.retryDispatch(owner, job.id(), original.eventId(), job.version()); }
+		finally { MDC.remove("request_id"); }
+		assertThat(recovered.version()).isEqualTo(job.version() + 1);
+		assertThat(recovered.steps().getFirst().attempt()).isZero();
+		assertThat(recovered.dispatches().getFirst().publishAttempts()).isEqualTo(8);
+		assertThat(recovered.dispatches().getFirst().publishLimit()).isEqualTo(16);
+		assertThat(mapper.envelope(original.eventId())).isEqualTo(original);
+		assertThat(db.queryForObject("SELECT request_id FROM outbox_recoveries WHERE event_id=?", String.class, original.eventId().toString())).isEqualTo(request.toString());
+		assertThat(db.queryForObject("SELECT job_version FROM outbox_recoveries WHERE event_id=?", Long.class, original.eventId().toString())).isEqualTo(job.version());
+
+		exhaustPublication(original.eventId(), PublishFailure.UNKNOWN);
+		var exhaustedAgain = jobs.get(owner, job.id());
+		assertThat(exhaustedAgain.dispatches().getFirst().state()).isEqualTo(PublishState.FAILED);
+		assertThat(exhaustedAgain.dispatches().getFirst().publishAttempts()).isEqualTo(16);
+		assertThat(outbox.claim(original.eventId(), UUID.randomUUID())).isNull();
+		var second = jobs.retryDispatch(owner, job.id(), original.eventId(), exhaustedAgain.version());
+		assertThat(second.dispatches().getFirst().publishLimit()).isEqualTo(24);
+		assertThat(db.queryForList("SELECT previous_publish_attempts FROM outbox_recoveries WHERE event_id=? ORDER BY publish_limit",
+			Integer.class, original.eventId().toString())).containsExactly(8, 16);
+		assertThat(db.queryForList("SELECT previous_error FROM outbox_recoveries WHERE event_id=? ORDER BY publish_limit",
+			String.class, original.eventId().toString())).containsExactly("NACKED", "UNKNOWN");
+
+		var current = outbox.claim(original.eventId(), UUID.randomUUID());
+		assertThat(current).isNotNull();
+		assertThat(current.event()).isEqualTo(original);
+		assertThat(current.generation()).isGreaterThan(old.generation());
+		assertThat(outbox.confirmed(old)).isFalse();
+		assertThat(outbox.rejected(old, PublishFailure.UNROUTABLE)).isFalse();
+		assertThat(outbox.confirmed(current)).isTrue();
+		finish(process("run", current.event()), 0);
+		var completed = jobs.get(owner, job.id());
+		assertThat(completed.state()).isEqualTo(JobState.COMPLETED);
+		assertThat(completed.steps().getFirst().attempt()).isEqualTo(1);
+		assertThat(completed.steps().getFirst().maxAttempts()).isEqualTo(2);
+		assertThat(completed.dispatches()).hasSize(1);
+		assertThat(completed.dispatches().getFirst().publishAttempts()).isEqualTo(17);
+		assertThat(count("outbox_recoveries")).isEqualTo(2);
+	}
+
+	@Test
+	void recoveryBudgetAuditAndJobVersionRollBackTogether() {
+		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
+		var id = event(job, 1).eventId();
+		exhaustPublication(id, PublishFailure.UNROUTABLE);
+		var before = jobs.get(owner, job.id());
+		transaction.executeWithoutResult(status -> {
+			assertThat(jobs.retryDispatch(owner, job.id(), id, before.version()).dispatches().getFirst().publishLimit()).isEqualTo(16);
+			assertThat(count("outbox_recoveries")).isEqualTo(1);
+			status.setRollbackOnly();
+		});
+		assertThat(jobs.get(owner, job.id())).isEqualTo(before);
+		assertThat(count("outbox_recoveries")).isZero();
+		assertThat(jobs.retryDispatch(owner, job.id(), id, before.version()).version()).isEqualTo(before.version() + 1);
+		assertThat(count("outbox_recoveries")).isEqualTo(1);
+	}
+
+	@Test
+	void publicationRecoveryDoesNotBypassTheExecutionRetryDeadlineOrAttemptBudget() {
+		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
+		var first = jobs.claim(event(job, 1), UUID.randomUUID()).lease();
+		jobs.fail(first, Failure.TRANSIENT_FAILURE);
+		var retry = jobs.get(owner, job.id());
+		var event = event(retry, 2);
+		db.update("UPDATE job_steps SET next_attempt_at=UTC_TIMESTAMP(6)+INTERVAL 60 SECOND WHERE id=?", event.stepId().toString());
+		exhaustPublication(event.eventId(), PublishFailure.NACKED);
+		var deadline = step(job).nextAttemptAt();
+		var recovered = jobs.retryDispatch(owner, job.id(), event.eventId(), retry.version());
+		var dispatch = recovered.dispatches().stream().filter(item -> item.id().equals(event.eventId())).findFirst().orElseThrow();
+		assertThat(dispatch.availableAt()).isEqualTo(deadline);
+		assertThat(outbox.claim(event.eventId(), UUID.randomUUID())).isNull();
+		assertThat(jobs.claim(event, UUID.randomUUID()).status()).isEqualTo(ClaimStatus.NOT_READY);
+		assertThat(step(job).attempt()).isEqualTo(1);
+		ready(recovered);
+		var publication = outbox.claim(event.eventId(), UUID.randomUUID());
+		assertThat(publication).isNotNull();
+		assertThat(outbox.confirmed(publication)).isTrue();
+		var last = jobs.claim(event, UUID.randomUUID()).lease();
+		assertThat(last).isNotNull();
+		jobs.fail(last, Failure.TRANSIENT_FAILURE);
+		assertThat(jobs.get(owner, job.id()).state()).isEqualTo(JobState.FAILED);
+		assertThat(step(job).attempt()).isEqualTo(2);
+		assertThat(jobs.get(owner, job.id()).dispatches()).hasSize(2);
+	}
+
+	@RepeatedTest(3)
+	void concurrentRecoveryOfOneVersionGrantsOnlyOneAdditionalWindow() throws Exception {
+		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
+		var id = event(job, 1).eventId();
+		exhaustPublication(id, PublishFailure.NACKED);
+		Callable<String> retry = () -> {
+			try { jobs.retryDispatch(owner, job.id(), id, job.version()); return "RECOVERED"; }
+			catch (AppException conflict) { return conflict.code(); }
+		};
+		assertThat(concurrent(retry, retry)).containsExactlyInAnyOrder("RECOVERED", "VERSION_CONFLICT");
+		var saved = jobs.get(owner, job.id());
+		assertThat(saved.version()).isEqualTo(job.version() + 1);
+		assertThat(saved.dispatches().getFirst().publishLimit()).isEqualTo(16);
+		assertThat(saved.dispatches().getFirst().publishAttempts()).isEqualTo(8);
+		assertThat(count("outbox_recoveries")).isEqualTo(1);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"completed", "cancelled", "expired", "running", "obsolete", "checkpoint", "failed"})
+	void aFailedPublicationCannotReactivateAnIneligibleStage(String state) {
+		var job = jobs.submit(owner, UUID.randomUUID(), state.equals("checkpoint") ? spec(2, "first", "second") : spec(2, "probe"));
+		var event = event(job, 1);
+		exhaustPublication(event.eventId(), PublishFailure.UNKNOWN);
+		switch (state) {
+			case "cancelled" -> jobs.cancel(owner, job.id(), job.version());
+			case "expired" -> jobs.invalidateInput(owner, job.inputSnapshotId(), job.inputRevision());
+			default -> {
+				var lease = jobs.claim(event, UUID.randomUUID()).lease();
+				assertThat(lease).isNotNull();
+				switch (state) {
+					case "completed", "checkpoint" -> jobs.complete(lease, "{\"committed\":true}");
+					case "obsolete" -> jobs.fail(lease, Failure.TRANSIENT_FAILURE);
+					case "failed" -> jobs.fail(lease, Failure.PERMANENT_FAILURE);
+					case "running" -> {}
+					default -> throw new AssertionError("Unexpected test state");
+				}
+			}
+		}
+		var before = jobs.get(owner, job.id());
+		assertThatThrownBy(() -> jobs.retryDispatch(owner, job.id(), event.eventId(), before.version())).isInstanceOf(AppException.class)
+			.extracting(error -> ((AppException) error).code()).isEqualTo("JOB_DISPATCH_NOT_RETRYABLE");
+		assertThat(jobs.get(owner, job.id())).isEqualTo(before);
+		assertThat(count("outbox_recoveries")).isZero();
+	}
+
+	@RepeatedTest(3)
+	void recoveryRacesCancellationThroughTheSameJobVersionAndCannotExecuteAfterCancellation() throws Exception {
+		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
+		var event = event(job, 1);
+		exhaustPublication(event.eventId(), PublishFailure.NACKED);
+		var outcomes = concurrent(() -> {
+			try { jobs.retryDispatch(owner, job.id(), event.eventId(), job.version()); return "RECOVERED"; }
+			catch (AppException conflict) { return conflict.code(); }
+		}, () -> {
+			try { return jobs.cancel(owner, job.id(), job.version()).state().name(); }
+			catch (AppException conflict) { return conflict.code(); }
+		});
+		assertThat(outcomes).isIn(List.of("RECOVERED", "VERSION_CONFLICT"), List.of("VERSION_CONFLICT", "CANCELLED"));
+		assertThat(count("outbox_recoveries")).isEqualTo(outcomes.getFirst().equals("RECOVERED") ? 1 : 0);
+		var current = jobs.get(owner, job.id());
+		jobs.cancel(owner, job.id(), current.version());
+		var worker = new JobWorker(jobs, Map.of("probe", lease -> { throw new AssertionError("Cancelled work must not execute"); }), UUID.randomUUID(), json);
+		assertThat(worker.process(event).claim()).isEqualTo(ClaimStatus.STALE);
+		assertThat(step(job).attempt()).isZero();
+		assertThat(step(job).resultId()).isNull();
+	}
+
+	@Test
 	void actualProcessCrashAndNewWorkerResumeFromDurableAttemptAndLease() throws Exception {
 		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
 		var first = process("halt-after-claim", event(job, 1));
@@ -399,8 +561,18 @@ class JobsCoreIT {
 	private void publicationReady(UUID id) {
 		db.update("UPDATE outbox_events SET available_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=? AND state='PENDING'", id.toString());
 	}
+	private Publication exhaustPublication(UUID id, PublishFailure failure) {
+		Publication last = null;
+		for (var attempt = 0; attempt < 8; attempt++) {
+			publicationReady(id);
+			last = outbox.claim(id, UUID.randomUUID());
+			assertThat(last).isNotNull();
+			assertThat(outbox.rejected(last, failure)).isTrue();
+		}
+		return last;
+	}
 	private long count(String table) {
-		if (!List.of("job_input_snapshots", "processing_jobs", "job_steps", "outbox_events", "idempotency_records").contains(table)) throw new IllegalArgumentException();
+		if (!List.of("job_input_snapshots", "processing_jobs", "job_steps", "outbox_events", "outbox_recoveries", "idempotency_records").contains(table)) throw new IllegalArgumentException();
 		return db.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id=?", Long.class, owner.toString());
 	}
 	private <T> List<T> concurrent(Callable<T> left, Callable<T> right) throws Exception {

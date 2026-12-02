@@ -26,7 +26,7 @@ public class OutboxService {
 		var now = mapper.now();
 		if (row.state() == PublishState.PUBLISHED || row.state() == PublishState.FAILED || row.availableAt().isAfter(now)
 				|| (row.state() == PublishState.PUBLISHING && row.leaseUntil().isAfter(now))) return null;
-		if (row.publishAttempts() == JobRules.MAX_PUBLICATIONS) {
+		if (row.publishAttempts() == row.publishLimit()) {
 			changed(mapper.publicationState(row, PublishState.FAILED, null, PublishFailure.LEASE_EXPIRED, now));
 			return null;
 		}
@@ -45,8 +45,9 @@ public class OutboxService {
 				|| !publication.publisherId().equals(row.publisherId()) || !row.leaseUntil().isAfter(now)) return false;
 		if (!publication.event().equals(mapper.envelope(row.id()))) throw new IllegalArgumentException("Invalid outbox envelope");
 		var state = failure == null ? PublishState.PUBLISHED
-			: row.publishAttempts() < JobRules.MAX_PUBLICATIONS ? PublishState.PENDING : PublishState.FAILED;
-		changed(mapper.publicationState(row, state, state == PublishState.PENDING ? now.plus(JobRules.backoff(row.publishAttempts())) : null, failure, now));
+			: row.publishAttempts() < row.publishLimit() ? PublishState.PENDING : PublishState.FAILED;
+		var windowAttempt = row.publishAttempts() - (row.publishLimit() - JobRules.MAX_PUBLICATIONS);
+		changed(mapper.publicationState(row, state, state == PublishState.PENDING ? now.plus(JobRules.backoff(windowAttempt)) : null, failure, now));
 		return true;
 	}
 

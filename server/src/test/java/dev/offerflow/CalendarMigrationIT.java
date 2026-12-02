@@ -122,6 +122,56 @@ class CalendarMigrationIT {
 		Files.writeString(Path.of("target/jobs-upgrade-schema.txt"), schema + "\n");
 	}
 
+	@Test
+	void outboxRecoveryUpgradePreservesEveryDispatchStateAttemptLeaseAndAppliedChecksum() throws Exception {
+		assertThat(sourceUrl).startsWith("jdbc:mysql://127.0.0.1:").contains("/offerflow_test?").doesNotContain(":33067/");
+		var schema = "offerflow_upgrade_outbox_" + UUID.randomUUID().toString().replace("-", "");
+		var root = new JdbcTemplate(new DriverManagerDataSource(sourceUrl, username, password));
+		root.execute("CREATE DATABASE `" + schema + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+		var url = sourceUrl.replace("/offerflow_test?", "/" + schema + "?");
+		Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("5").cleanDisabled(true).load().migrate();
+		var db = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+		var owner = UUID.randomUUID().toString();
+		var input = UUID.randomUUID().toString();
+		db.update("INSERT INTO users (id,username,password_hash,display_name,time_zone,created_at) VALUES (?,'legacy-outbox','unused-synthetic-hash','Synthetic user','UTC','2026-01-01')", owner);
+		db.update("INSERT INTO job_input_snapshots (id,owner_id,content_hash,content,created_at) VALUES (?,?,?,'{}','2026-01-01')", input, owner, "a".repeat(64));
+		for (var state : List.of("PENDING", "PUBLISHING", "PUBLISHED", "FAILED")) {
+			var job = UUID.randomUUID().toString();
+			var step = UUID.randomUUID().toString();
+			db.update("""
+				INSERT INTO processing_jobs (id,owner_id,operation,processor_version,input_snapshot_id,input_revision,definition_hash,state,version,request_id,created_at,updated_at)
+				VALUES (?,?,?,'v1',?,1,?,'QUEUED',3,?,'2026-01-01','2026-01-02')
+				""", job, owner, "upgrade_" + state.toLowerCase(java.util.Locale.ROOT), input, "b".repeat(64), UUID.randomUUID().toString());
+			db.update("""
+				INSERT INTO job_steps (id,owner_id,job_id,step_order,name,state,max_attempts,next_attempt_at,created_at,updated_at)
+				VALUES (?,?,?,0,'probe','QUEUED',2,'2026-01-02','2026-01-01','2026-01-02')
+				""", step, owner, job);
+			var publishing = state.equals("PUBLISHING");
+			var due = publishing || state.equals("PENDING") ? "2026-01-02 01:02:03.123456" : null;
+			db.update("""
+				INSERT INTO outbox_events (id,owner_id,job_id,step_id,attempt,state,publish_attempts,generation,publisher_id,lease_until,available_at,last_error,created_at,updated_at)
+				VALUES (?,?,?,?,1,?,?,?,?,?,?,?,'2026-01-01','2026-01-02')
+				""", UUID.randomUUID().toString(), owner, job, step, state, state.equals("FAILED") ? 8 : 3, 5,
+				publishing ? UUID.randomUUID().toString() : null, publishing ? due : null, due, state.equals("PUBLISHED") ? null : "UNKNOWN");
+		}
+		var original = new LinkedHashMap<String, List<Map<String, Object>>>();
+		for (var table : List.of("users", "job_input_snapshots", "processing_jobs", "job_steps")) {
+			original.put(table, db.queryForList("SELECT * FROM " + table + " ORDER BY id"));
+		}
+		var columns = "id,owner_id,job_id,step_id,attempt,state,publish_attempts,generation,publisher_id,lease_until,available_at,last_error,created_at,updated_at";
+		var events = db.queryForList("SELECT " + columns + " FROM outbox_events ORDER BY id");
+		var checksums = db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IN ('1','2','3','4','5') ORDER BY version");
+		var flyway = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("6").cleanDisabled(true).load();
+		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+		original.forEach((table, rows) -> assertThat(db.queryForList("SELECT * FROM " + table + " ORDER BY id")).isEqualTo(rows));
+		assertThat(db.queryForList("SELECT " + columns + " FROM outbox_events ORDER BY id")).isEqualTo(events);
+		assertThat(db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IN ('1','2','3','4','5') ORDER BY version")).isEqualTo(checksums);
+		assertThat(db.queryForList("SELECT publish_limit FROM outbox_events ORDER BY id", Integer.class)).containsExactly(8, 8, 8, 8);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM outbox_recoveries", Long.class)).isZero();
+		assertThat(flyway.migrate().migrationsExecuted).isZero();
+		Files.writeString(Path.of("target/outbox-recovery-upgrade-schema.txt"), schema + "\n");
+	}
+
 	private Map<String, List<Map<String, Object>>> snapshot(JdbcTemplate db) {
 		var snapshot = new LinkedHashMap<String, List<Map<String, Object>>>();
 		for (var table : List.of("users", "applications", "interviews", "jd_snapshots", "resume_versions")) {

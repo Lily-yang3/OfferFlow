@@ -1,9 +1,11 @@
 package dev.offerflow.jobs;
 
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import dev.offerflow.jobs.JobModels.*;
@@ -59,5 +61,44 @@ class OutboxPublisherTest {
 		assertThatThrownBy(() -> new OutboxDispatcher(outbox, message -> { throw disconnected; }, publisher).dispatch(event.eventId())).isSameAs(disconnected);
 		verify(outbox, never()).confirmed(any());
 		verify(outbox, never()).rejected(any(), any());
+	}
+
+	@ParameterizedTest
+	@CsvSource({"9,16,PENDING,1", "15,16,PENDING,60", "16,16,FAILED,0", "17,24,PENDING,1"})
+	void recoveredWindowsUseTheirOwnBackoffWithoutResettingCumulativeAttempts(int attempts, int limit, PublishState expected, long delay) {
+		var mapper = mock(JobMapper.class);
+		var now = Instant.parse("2026-01-01T00:00:00Z");
+		var row = new OutboxRow(event.eventId(), UUID.randomUUID(), event.jobId(), event.stepId(), 1,
+			PublishState.PUBLISHING, attempts, limit, attempts, publisher, now.plusSeconds(30), now, null);
+		var due = expected == PublishState.PENDING ? now.plusSeconds(delay) : null;
+		when(mapper.outboxForUpdate(event.eventId())).thenReturn(row);
+		when(mapper.now()).thenReturn(now);
+		when(mapper.envelope(event.eventId())).thenReturn(event);
+		when(mapper.publicationState(row, expected, due, PublishFailure.UNKNOWN, now)).thenReturn(1);
+		assertThat(new OutboxService(mapper).rejected(new Publication(event, publisher, attempts), PublishFailure.UNKNOWN)).isTrue();
+		verify(mapper).publicationState(row, expected, due, PublishFailure.UNKNOWN, now);
+		verify(mapper, never()).retryPublication(any(), anyInt(), any(), any());
+	}
+
+	@Test
+	void aRecoveredBudgetAllowsTheNinthClaimButAnExpiredFinalLeaseDoesNotRearmItself() {
+		var mapper = mock(JobMapper.class);
+		var service = new OutboxService(mapper);
+		var now = Instant.parse("2026-01-01T00:00:00Z");
+		var ready = new OutboxRow(event.eventId(), UUID.randomUUID(), event.jobId(), event.stepId(), 1,
+			PublishState.PENDING, 8, 16, 9, null, null, now, null);
+		when(mapper.outboxForUpdate(event.eventId())).thenReturn(ready);
+		when(mapper.now()).thenReturn(now);
+		when(mapper.envelope(event.eventId())).thenReturn(event);
+		when(mapper.claimPublication(ready, publisher, now.plusSeconds(30), now)).thenReturn(1);
+		assertThat(service.claim(event.eventId(), publisher)).isEqualTo(new Publication(event, publisher, 10));
+
+		var expired = new OutboxRow(event.eventId(), ready.ownerId(), event.jobId(), event.stepId(), 1,
+			PublishState.PUBLISHING, 16, 16, 17, publisher, now.minusSeconds(1), now, null);
+		when(mapper.outboxForUpdate(event.eventId())).thenReturn(expired);
+		when(mapper.publicationState(expired, PublishState.FAILED, null, PublishFailure.LEASE_EXPIRED, now)).thenReturn(1);
+		assertThat(service.claim(event.eventId(), UUID.randomUUID())).isNull();
+		verify(mapper).publicationState(expired, PublishState.FAILED, null, PublishFailure.LEASE_EXPIRED, now);
+		verify(mapper, never()).retryPublication(any(), anyInt(), any(), any());
 	}
 }
