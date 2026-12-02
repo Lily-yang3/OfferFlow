@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { z } from 'zod'
@@ -21,6 +21,7 @@ export function CalendarPage() {
   const [view, setView] = useState<'week' | 'list'>(() => window.matchMedia?.('(max-width: 720px)').matches ? 'list' : 'week')
   const [editor, setEditor] = useState<CalendarEditorState | null>(null)
   const [settingsEditor, setSettingsEditor] = useState<CalendarSettings | null>(null)
+  const settingsAction = useRef<HTMLButtonElement>(null)
   const [saved, setSaved] = useState('')
   const [showCancelled, setShowCancelled] = useState(false)
   const settings = useQuery({
@@ -77,6 +78,7 @@ export function CalendarPage() {
   const events = calendar.data?.events.filter((event) => showCancelled || event.status === 'SCHEDULED') ?? []
   const windows = calendar.data?.availability ?? []
   const confirmed = settings.data?.time_zone_confirmed === true
+  const needsConfirmation = settings.data?.time_zone_confirmed === false
   const open = (next: CalendarEditorState) => { setSaved(''); setEditor(next); setSettingsEditor(null) }
   const onSaved = (start?: string) => {
     setEditor(null)
@@ -88,21 +90,29 @@ export function CalendarPage() {
     <div className="page-heading"><div><span className="section-label">把下一步，安排在明确的时间里</span><h1>我的日历</h1>
       <p className="muted">正式日程不重叠，相邻可衔接。跟进日期仍是日期标记，不自动预约或发送提醒。</p></div>
       <div className="form-actions">
-        <button className="button button--plain" onClick={() => open({ kind: 'window' })} disabled={!confirmed}>＋ 可用窗口</button>
-        <button className="button" onClick={() => open({ kind: 'event' })} disabled={!confirmed}>＋ 新增日程</button>
+        <button className="button button--plain" onClick={() => open({ kind: 'window' })} disabled={!confirmed}
+          aria-describedby={needsConfirmation ? 'timezone-setup-description' : undefined}>＋ 可用窗口</button>
+        <button className="button" onClick={() => open({ kind: 'event' })} disabled={!confirmed}
+          aria-describedby={needsConfirmation ? 'timezone-setup-description' : undefined}>＋ 新增日程</button>
       </div>
     </div>
-    <section className="timezone-summary" aria-label="日历时区设置">
-      <span>显示时区 <strong>{zone}</strong>{!confirmed && ' · 尚未确认'}</span>
-      <button className="text-button" disabled={!settings.data} onClick={() => { if (settings.data) { setSettingsEditor(settings.data); setEditor(null) } }}>
-        {confirmed ? '更改时区' : '确认我的时区'}
+    {settings.data && <section className={needsConfirmation ? 'timezone-onboarding' : 'timezone-summary'} aria-label="日历时区设置">
+      {needsConfirmation ? <div className="timezone-onboarding-copy">
+        <span className="section-label">开始安排前，只需确认一次</span>
+        <h2>先确认日历时区</h2>
+        <p id="timezone-setup-description">当前显示时区 <strong>{zone}</strong>，尚未确认。确认后即可新增日程和可用窗口。</p>
+        <p>可以保留当前时区，也可以选择所在时区；不会自动切换到上海时间，也不会移动已有日程。</p>
+      </div> : <span>显示时区 <strong>{zone}</strong></span>}
+      <button ref={settingsAction} className={needsConfirmation ? 'button' : 'text-button'} aria-expanded={Boolean(settingsEditor)}
+        aria-controls={settingsEditor ? 'calendar-timezone-editor' : undefined}
+        onClick={() => { setSettingsEditor(settings.data); setEditor(null) }}>
+        {needsConfirmation ? '先确认时区' : '更改时区'}
       </button>
-      {!confirmed && <p>保留账号原有时区；建议选择 Asia/Shanghai。确认后才能录入时间，不会自动把 UTC 改为上海时间。</p>}
-    </section>
+    </section>}
     <ErrorNotice error={settings.error} onRetry={() => { void settings.refetch() }} />
     {settings.isPending && <Loading text="正在读取时区设置…" />}
     {settingsEditor && <SettingsEditor key={`${settingsEditor.revision}-${settingsEditor.time_zone}`} owner={user.id} settings={settingsEditor}
-      onClose={() => setSettingsEditor(null)} onReload={setSettingsEditor} />}
+      onClose={() => { setSettingsEditor(null); settingsAction.current?.focus() }} onReload={setSettingsEditor} />}
     {saved && <p className="success-notice" role="status">{saved}</p>}
     {invalidLink && <ErrorNotice error={new Error('日历链接中的记录编号无效，请从投递详情或日历重新进入。')} />}
     {eventId && !invalidLink && requestedEvent.isPending && <Loading text="正在读取预约…" />}
@@ -147,7 +157,9 @@ export function CalendarPage() {
         })}
       </div>
     </div>}
-    {!calendar.isPending && !calendar.isError && !events.length && <p className="empty-note">本周还没有日程。收到面试邀约后，可从“新增日程”或对应面试轮次开始。</p>}
+    {!calendar.isPending && !calendar.isError && !events.length && <p className="empty-note">{needsConfirmation
+      ? '本周还没有日程。先在上方确认日历时区，再新增日程或可用窗口。'
+      : '本周还没有日程。收到面试邀约后，可从“新增日程”或对应面试轮次开始。'}</p>}
     <section className="availability-section" aria-labelledby="availability-title">
       <div className="section-heading"><div><span className="section-label">没有预约，不等于全天有空</span><h2 id="availability-title">可用于准备的时间</h2></div></div>
       <p className="muted">只用于自主准备及后续准备计划。面试、笔试、课程等外部固定日程无需位于这些窗口内；窗口本身不会占用日程。</p>
@@ -179,7 +191,9 @@ function SettingsEditor({ owner, settings, onClose, onReload }: {
 }) {
   const [zone, setZone] = useState(settings.time_zone)
   const [error, setError] = useState<Error | null>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const cache = useQueryClient()
+  useEffect(() => { titleRef.current?.focus() }, [])
   const save = useMutation({
     mutationKey: ['save-calendar-settings', owner],
     mutationFn: () => calendarApi.confirmZone(owner, zone, settings.revision),
@@ -194,12 +208,12 @@ function SettingsEditor({ owner, settings, onClose, onReload }: {
     mutationKey: ['reload-calendar-settings', owner], mutationFn: () => calendarApi.settings(owner),
     onSuccess: (current) => { if (isCurrentUser(owner)) onReload(current) },
   })
-  return <form className="panel form-stack timezone-editor" onSubmit={(event) => {
+  return <form id="calendar-timezone-editor" className="panel form-stack timezone-editor" onSubmit={(event) => {
     event.preventDefault()
     if (!validZone(zone)) { setError(new Error('请输入有效的 IANA 时区。')); return }
     setError(null); save.mutate()
   }}>
-    <h2>确认日历时区</h2><p className="muted">只改变显示与新输入的时区，不改变已有日程的实际时间，也不移动纯日期的跟进标记。</p>
+    <h2 ref={titleRef} tabIndex={-1}>确认日历时区</h2><p className="muted">只改变显示与新输入的时区，不改变已有日程的实际时间，也不移动纯日期的跟进标记。</p>
     <fieldset className="form-stack" disabled={save.isPending || reload.isPending}>
       <TimeZoneField value={zone} onChange={setZone} />
       <div className="form-actions">

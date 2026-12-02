@@ -54,16 +54,90 @@ describe('calendar interactions (not layout measurements)', () => {
     const events = userEvent.setup()
     page()
     expect(await screen.findByText('UTC')).toBeVisible()
+    expect(screen.getByRole('heading', { name: '先确认日历时区' })).toBeVisible()
     expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '＋ 新增日程' })).toHaveAccessibleDescription(/尚未确认。确认后即可新增日程和可用窗口/)
+    expect(screen.getByRole('button', { name: '＋ 可用窗口' })).toBeDisabled()
     expect(await screen.findByText(/这一周尚未设置可用窗口/)).toBeVisible()
     expect(writes).toEqual([])
-    await events.click(screen.getByRole('button', { name: '确认我的时区' }))
+    await events.click(screen.getByRole('button', { name: '先确认时区' }))
+    expect(screen.getByRole('heading', { name: '确认日历时区' })).toHaveFocus()
     await events.click(screen.getByRole('button', { name: '选择上海时区' }))
     expect(writes).toEqual([])
     await events.click(screen.getByRole('button', { name: '确认使用此时区' }))
     await waitFor(() => expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeEnabled())
     expect(writes).toEqual([{ time_zone: 'Asia/Shanghai', revision: 0 }])
     expect(queryClient.getQueryData(['session'])).toMatchObject({ time_zone: 'Asia/Shanghai' })
+    expect(screen.queryByRole('heading', { name: '先确认日历时区' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '更改时区' })).toHaveFocus()
+  })
+
+  it('lets keyboard users cancel without confirming and explicitly keep UTC', async () => {
+    let confirmed = false
+    const writes: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/csrf') return csrf()
+      if (path === '/api/calendar/settings' && init?.method === 'PUT') {
+        writes.push(JSON.parse(String(init.body))); confirmed = true
+      }
+      const settings = { time_zone: 'UTC', time_zone_confirmed: confirmed, revision: confirmed ? 1 : 0 }
+      if (path === '/api/calendar/settings') return Response.json(settings)
+      if (path.startsWith('/api/calendar?')) return Response.json({ settings, events: [], availability: [] })
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    page()
+    const action = await screen.findByRole('button', { name: '先确认时区' })
+    action.focus()
+    await events.keyboard('{Enter}')
+    expect(screen.getByRole('heading', { name: '确认日历时区' })).toHaveFocus()
+    await events.tab()
+    expect(screen.getByLabelText('时区')).toHaveFocus()
+    expect(screen.getByLabelText('时区')).toHaveValue('UTC')
+    await events.click(screen.getByRole('button', { name: '选择上海时区' }))
+    await events.click(screen.getByRole('button', { name: '取消', exact: true }))
+    expect(action).toHaveFocus()
+    expect(writes).toEqual([])
+    expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeDisabled()
+    await events.keyboard('{Enter}')
+    expect(screen.getByLabelText('时区')).toHaveValue('UTC')
+    await events.click(screen.getByRole('button', { name: '确认使用此时区' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '＋ 可用窗口' })).toBeEnabled())
+    expect(writes).toEqual([{ time_zone: 'UTC', revision: 0 }])
+    expect(queryClient.getQueryData(['session'])).toMatchObject({ time_zone: 'UTC' })
+  })
+
+  it('does not present a settings failure as an unconfirmed timezone and preserves a rejected confirmation', async () => {
+    let available = false
+    const writes: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/csrf') return csrf()
+      if (path === '/api/calendar/settings' && init?.method === 'PUT') {
+        writes.push(JSON.parse(String(init.body)))
+        return apiError(503, 'SERVICE_UNAVAILABLE', '合成时区保存失败。')
+      }
+      const settings = { time_zone: 'UTC', time_zone_confirmed: false, revision: 0 }
+      if (path === '/api/calendar/settings') return available ? Response.json(settings) : apiError(503, 'SERVICE_UNAVAILABLE', '合成设置读取失败。')
+      if (path.startsWith('/api/calendar?')) return Response.json({ settings, events: [], availability: [] })
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    page()
+    expect(screen.getByText('正在读取时区设置…')).toBeVisible()
+    expect(screen.queryByRole('button', { name: '先确认时区' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('合成设置读取失败')
+    expect(screen.queryByRole('heading', { name: '先确认日历时区' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeDisabled()
+    available = true
+    await events.click(screen.getByRole('button', { name: '重试' }))
+    await events.click(await screen.findByRole('button', { name: '先确认时区' }))
+    await events.click(screen.getByRole('button', { name: '选择上海时区' }))
+    await events.click(screen.getByRole('button', { name: '确认使用此时区' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('合成时区保存失败')
+    expect(screen.getByLabelText('时区')).toHaveValue('Asia/Shanghai')
+    expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeDisabled()
+    expect(queryClient.getQueryData(['session'])).toMatchObject({ time_zone: 'UTC' })
+    expect(writes).toEqual([{ time_zone: 'Asia/Shanghai', revision: 0 }])
   })
 
   it('uses the same events in week and list views and excludes an event ending exactly at the next day', async () => {
@@ -76,6 +150,9 @@ describe('calendar interactions (not layout measurements)', () => {
     const events = userEvent.setup()
     page()
     expect(await screen.findByRole('button', { name: '查看或编辑合成跨日面试' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '先确认时区' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '更改时区' })).toBeVisible()
+    expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeEnabled()
     expect(within(screen.getByRole('region', { name: '2026-12-01的日程' })).queryByText(event.title)).not.toBeInTheDocument()
     await events.click(screen.getByRole('button', { name: '日程列表' }))
     expect(screen.getAllByRole('button', { name: '查看或编辑合成跨日面试' })).toHaveLength(1)
