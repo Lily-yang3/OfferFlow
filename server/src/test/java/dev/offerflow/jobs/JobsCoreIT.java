@@ -197,9 +197,9 @@ class JobsCoreIT {
 				return conflict.code();
 			}
 		}, () -> jobs.complete(lease, "{\"race\":\"completed\"}").name());
-		assertThat(results).satisfiesAnyOf(
-			values -> assertThat(values).containsExactly("CANCELLED", "STALE"),
-			values -> assertThat(values).containsExactly("VERSION_CONFLICT", "COMMITTED"));
+		assertThat(results).isIn(
+			List.of("CANCELLED", "STALE"),
+			List.of("VERSION_CONFLICT", "COMMITTED"));
 		var finalJob = jobs.get(owner, job.id());
 		if (finalJob.state() == JobState.CANCELLED) {
 			assertThat(step(job).resultId()).isNull();
