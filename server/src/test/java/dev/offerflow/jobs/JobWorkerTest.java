@@ -31,6 +31,8 @@ class JobWorkerTest {
 			assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
 			assertThat(MDC.get("request_id")).isEqualTo(event.requestId().toString());
 			assertThat(MDC.get("job_id")).isEqualTo(event.jobId().toString());
+			assertThat(MDC.get("step_id")).isEqualTo(event.stepId().toString());
+			assertThat(MDC.get("event_id")).isEqualTo(event.eventId().toString());
 			assertThat(context.input()).isEqualTo(lease.input());
 			return "{\"ok\":true}";
 		});
@@ -40,10 +42,12 @@ class JobWorkerTest {
 
 	@Test
 	void duplicateDeliveryDoesNotRunAHandlerOrCommitASecondResult() {
+		MDC.put("request_id", "outer");
 		when(jobs.claim(event, worker)).thenReturn(new Claim(ClaimStatus.DUPLICATE, null));
 		var result = runner(context -> { throw new AssertionError("A duplicate must not execute"); }).process(event);
 		assertThat(result.claim()).isEqualTo(ClaimStatus.DUPLICATE);
 		assertThat(result.persistence()).isNull();
+		assertThat(MDC.getCopyOfContextMap()).containsExactlyInAnyOrderEntriesOf(Map.of("request_id", "outer"));
 		verify(jobs).claim(event, worker);
 		verifyNoMoreInteractions(jobs);
 	}
@@ -75,7 +79,7 @@ class JobWorkerTest {
 		when(jobs.claim(event, worker)).thenReturn(new Claim(ClaimStatus.ACQUIRED, lease));
 		var crash = new IllegalStateException("Synthetic worker crash");
 		assertThatThrownBy(() -> runner(context -> { throw crash; }).process(event)).isSameAs(crash);
-		assertThat(MDC.get("request_id")).isEqualTo("outer");
+		assertThat(MDC.getCopyOfContextMap()).containsExactlyInAnyOrderEntriesOf(Map.of("request_id", "outer"));
 		verify(jobs, never()).complete(any(), any());
 		verify(jobs, never()).fail(any(), any());
 	}

@@ -19,8 +19,8 @@ import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.slf4j.MDC;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -264,7 +264,8 @@ class JobsCoreIT {
 		if (!(rootLogger.getAppender("CONSOLE") instanceof ConsoleAppender<ILoggingEvent> console)) {
 			throw new IllegalStateException("The production console encoder is required");
 		}
-		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
+		var job = jobs.submit(owner, UUID.randomUUID(), new Spec("synthetic", "v1",
+			"{\"private\":\"synthetic-private-input\"}", List.of("probe"), 2));
 		var event = event(job, 1);
 		var captured = new ListAppender<ILoggingEvent>() {
 			@Override protected void append(ILoggingEvent event) {

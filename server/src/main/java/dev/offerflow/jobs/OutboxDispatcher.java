@@ -30,14 +30,15 @@ public final class OutboxDispatcher {
 		outsideTransaction();
 		var publication = outbox.claim(id, publisher);
 		if (publication == null) return Outcome.NOT_CLAIMED;
-		var confirmation = Objects.requireNonNull(transport.publish(publication.event()), "Transport must report a confirmation outcome");
-		var saved = confirmation == Confirmation.CONFIRMED ? outbox.confirmed(publication)
-			: outbox.rejected(publication, PublishFailure.valueOf(confirmation.name()));
-		var outcome = !saved ? Outcome.STALE : confirmation == Confirmation.CONFIRMED ? Outcome.CONFIRMED : Outcome.RETRY_OR_EXHAUSTED;
-		log.atInfo().addKeyValue("event", "job_publication").addKeyValue("job_id", publication.event().jobId())
-			.addKeyValue("event_id", id).addKeyValue("request_id", publication.event().requestId())
-			.addKeyValue("confirmation", confirmation).addKeyValue("outcome", outcome).log("Job publication outcome");
-		return outcome;
+		try (var trace = new JobLogContext(publication.event())) {
+			var confirmation = Objects.requireNonNull(transport.publish(publication.event()), "Transport must report a confirmation outcome");
+			var saved = confirmation == Confirmation.CONFIRMED ? outbox.confirmed(publication)
+				: outbox.rejected(publication, PublishFailure.valueOf(confirmation.name()));
+			var outcome = !saved ? Outcome.STALE : confirmation == Confirmation.CONFIRMED ? Outcome.CONFIRMED : Outcome.RETRY_OR_EXHAUSTED;
+			log.atInfo().addKeyValue("event", "job_publication")
+				.addKeyValue("confirmation", confirmation).addKeyValue("outcome", outcome).log("Job publication outcome");
+			return outcome;
+		}
 	}
 
 	static void outsideTransaction() {
