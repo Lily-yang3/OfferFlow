@@ -2,7 +2,7 @@
 
 版本：1.0  
 更新日期：2026-12-02
-状态：T-01–T-07 现有手动业务与 T-08 的 M1 HTTP 基础已验收，历史记录见 task.md 第 12–19 节。T-09 离线核心及真实 RabbitMQ/独立 Worker 已完成本机专项验证，待交接复核，见第 20/22 节；运行页、提醒、素材处理器与 Agent 仍未完成。下文同时保留后续目标设计，不以架构图冒充已实现范围。
+状态：T-01–T-07 现有手动业务与 T-08 的 M1 HTTP 基础已验收，历史记录见 task.md 第 12–19 节。T-09 离线核心及真实 RabbitMQ/独立 Worker 的本机后端基础已完成交接复核，见第 20/22 节；运行页、提醒、素材处理器与 Agent 仍未完成。下文同时保留后续目标设计，不以架构图冒充已实现范围。
 
 产品目标以 [prd.md](prd.md) 为准；执行顺序、人工决策和“先审查后逐单元测试”的流程以 [task.md](task.md) 为准。原审阅稿、架构图片和评测格式样例保留，不在此冒充新实现成果。
 
@@ -259,7 +259,7 @@ CANCEL_REQUESTED / CANCELLED / EXPIRED
 
 `RabbitPublisher` 为每个事件创建独立 connection/channel，以增加连接开销换取明确的 confirm/return 关联。消息使用 `deliveryMode=2`、`mandatory=true`，`messageId=eventId`、`correlationId=requestId`，只包含任务元数据。5.30.0 客户端先同步调用 return listener 再处理后续 confirm；本轮实际验证未路由的 return+ack、满队列 NACK 和确认不确定重发。`CONFIRMED` 必须是本次发布已确认且没有退回，不代表已被消费。connect/handshake/channel RPC 各 3 秒、confirm 5 秒、shutdown 1 秒、heartbeat 10 秒；关闭 SDK 自动连接/拓扑恢复，重试计数仍由持久任务/Outbox 负责。
 
-`RabbitConsumer` 手动确认，先核对类型、编码、持久属性和所有 envelope 字段与数据库记录；消息中的身份不能授予权限。有效结果和下一事件提交后才 ack，重复/已有领取/过时事件根据权威状态处理；未知持久化或 ack 结果不假装完成，而是停止 runtime，让重投与租约恢复继续收敛。非法消息 reject 到诊断队列，不无限 requeue。
+`RabbitConsumer` 手动确认，解码时核对 `contentType/contentEncoding/type`，将 `messageId/correlationId` 分别绑定 envelope 的 `eventId/requestId`，再由持久任务服务核对 envelope 字段与数据库记录；消息中的身份不能授予权限。持久投递属性由 Publisher 设置为 `deliveryMode=2`，不是 consumer 当前的解码检查项。有效结果和下一事件提交后才 ack，重复/已有领取/过时事件根据权威状态处理；未知持久化或 ack 结果不假装完成，而是停止 runtime，让重投与租约恢复继续收敛。非法消息 reject 到诊断队列，不无限 requeue。
 
 `NOT_READY` 不能直接 ack 掉唯一消息，也不能无限 `basicNack(requeue=true)`。`deferDelivery` 按输入 → job → step → outbox 加锁，持久重排同 event、递增派发 generation 后才 ack；保留发布累计次数/额度、阶段执行预算和退避。迟到 publisher 确认因代次不匹配不能覆盖重排。额度已耗尽时保留 `FAILED` 并走既有 owner/CAS 恢复入口；只有 `PENDING` 带未来 `available_at`，`FAILED` 必须为 NULL。首轮集成发现并修复过终态 due 不符合既有 V5 约束的问题，未修改迁移或放宽断言。
 
