@@ -225,7 +225,7 @@ public class JobService {
 		var due = step.nextAttemptAt().isAfter(now) ? step.nextAttemptAt() : now;
 		var state = row.publishAttempts() < row.publishLimit() ? PublishState.PENDING : PublishState.FAILED;
 		// Invalidate an in-flight publisher too: its late confirm must not erase the durable deferral.
-		changed(mapper.deferPublication(row, state, due, now));
+		changed(mapper.deferPublication(row, state, state == PublishState.PENDING ? due : null, now));
 		return state;
 	}
 
