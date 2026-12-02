@@ -211,7 +211,10 @@ class ReminderCoreIT {
 			}));
 			try {
 				await(held);
-				var project = pool.submit(() -> reminders.advance(owner, row.id()));
+				var started = new CountDownLatch(1);
+				var project = pool.submit(() -> { started.countDown(); return reminders.advance(owner, row.id()); });
+				await(started);
+				assertThatThrownBy(() -> project.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
 				release.countDown();
 				assertThat(close.get(10, TimeUnit.SECONDS).minutes()).isEmpty();
 				assertThat(project.get(10, TimeUnit.SECONDS)).isFalse();
@@ -232,7 +235,10 @@ class ReminderCoreIT {
 			try {
 				await(held);
 				assertThat(count("notifications")).isZero();
-				var close = pool.submit(() -> save(List.of(), 1));
+				var started = new CountDownLatch(1);
+				var close = pool.submit(() -> { started.countDown(); return save(List.of(), 1); });
+				await(started);
+				assertThatThrownBy(() -> close.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
 				release.countDown();
 				assertThat(project.get(10, TimeUnit.SECONDS)).isTrue();
 				assertThat(close.get(10, TimeUnit.SECONDS).minutes()).isEmpty();
@@ -283,14 +289,47 @@ class ReminderCoreIT {
 			}));
 			try {
 				await(held);
-				var projection = pool.submit(() -> reminders.advance(owner, row.id()));
-				while (jobMapper.now().isBefore(start.plusMillis(20))) Thread.sleep(25);
+				assertThat(jobMapper.now()).isBefore(start);
+				var started = new CountDownLatch(1);
+				var projection = pool.submit(() -> { started.countDown(); return reminders.advance(owner, row.id()); });
+				await(started);
+				assertThatThrownBy(() -> projection.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+				while (jobMapper.now().isBefore(start.plusMillis(20))) {
+					assertThat(System.nanoTime()).isLessThan(deadline);
+					Thread.sleep(25);
+				}
 				release.countDown();
 				assertThat(blocker.get(10, TimeUnit.SECONDS)).isTrue();
 				assertThat(projection.get(10, TimeUnit.SECONDS)).isTrue();
 			} finally { release.countDown(); }
 		}
 		assertThat(mapper.row(owner, row.id()).state()).isEqualTo(State.EXPIRED);
+		assertThat(count("notifications")).isZero();
+	}
+
+	@Test void inputInvalidationAndProjectionSerializeThroughTheSameRealDatabaseLock() throws Exception {
+		var row = queued(); complete(row);
+		var job = jobs.get(owner, row.jobId());
+		var held = new CountDownLatch(1);
+		var release = new CountDownLatch(1);
+		try (var pool = Executors.newFixedThreadPool(2)) {
+			var invalidation = pool.submit(() -> new TransactionTemplate(transactions).execute(status -> {
+				jobs.invalidateInput(owner, job.inputSnapshotId(), job.inputRevision());
+				held.countDown(); await(release); return true;
+			}));
+			try {
+				await(held);
+				var started = new CountDownLatch(1);
+				var projection = pool.submit(() -> { started.countDown(); return reminders.advance(owner, row.id()); });
+				await(started);
+				assertThatThrownBy(() -> projection.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				release.countDown();
+				assertThat(invalidation.get(10, TimeUnit.SECONDS)).isTrue();
+				assertThat(projection.get(10, TimeUnit.SECONDS)).isTrue();
+			} finally { release.countDown(); }
+		}
+		assertThat(mapper.row(owner, row.id()).problem()).isEqualTo(Problem.INPUT_UNAVAILABLE);
 		assertThat(count("notifications")).isZero();
 	}
 

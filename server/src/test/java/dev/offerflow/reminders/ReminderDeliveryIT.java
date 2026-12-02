@@ -96,6 +96,7 @@ class ReminderDeliveryIT {
 		var publisher = new RabbitPublisher(rabbit, json);
 		for (int n = 0; n < 2; n++) assertThat(publisher.publish(event)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
 		until(() -> duplicateReceipts(event.eventId()) >= 2, Duration.ofSeconds(10));
+		until(() -> jobMapper.outbox(alice.id, row.jobId()).getFirst().state() == JobModels.PublishState.PUBLISHED, Duration.ofSeconds(10));
 		stopWorker();
 		assertThat(noticeCount()).isEqualTo(1);
 		startWorker();
