@@ -49,6 +49,7 @@ import dev.offerflow.calendar.CalendarMapper;
 import dev.offerflow.calendar.CalendarService;
 import dev.offerflow.calendar.CalendarModels;
 import dev.offerflow.common.AppException;
+import dev.offerflow.jobs.JobModels;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -65,6 +66,7 @@ class BusinessApiIT {
 	@Autowired JdbcTemplate db;
 	@Autowired CalendarService calendarService;
 	@Autowired dev.offerflow.jobs.JobService jobs;
+	@Autowired dev.offerflow.jobs.OutboxService outbox;
 	@Autowired PlatformTransactionManager transactions;
 	@MockitoSpyBean ApplicationMapper applications;
 	@MockitoSpyBean CalendarMapper calendar;
@@ -117,6 +119,56 @@ class BusinessApiIT {
 		try (var anonymous = HttpClient.newHttpClient()) {
 			assertStatus(anonymous.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString()), 401);
 		}
+	}
+
+	@Test
+	void exhaustedDispatchResumesOnlyThroughExplicitRecoveryWithoutChangingEventOrExecutionBudget() throws Exception {
+		var spec = new JobModels.Spec("synthetic", "v1", "{\"outage\":\"" + UUID.randomUUID() + "\"}", List.of("probe"), 2);
+		var job = jobs.submit(alice.id, UUID.randomUUID(), spec);
+		var eventId = job.dispatches().getFirst().id();
+		for (var attempt = 1; attempt <= 8; attempt++) {
+			db.update("UPDATE outbox_events SET available_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=? AND state='PENDING'", eventId.toString());
+			var publication = outbox.claim(eventId, UUID.randomUUID());
+			assertThat(publication).isNotNull();
+			assertThat(outbox.rejected(publication, JobModels.PublishFailure.NACKED)).isTrue();
+		}
+		var exhausted = jobs.get(alice.id, job.id());
+		assertThat(exhausted.state()).isEqualTo(JobModels.JobState.QUEUED);
+		assertThat(exhausted.steps().getFirst().attempt()).isZero();
+		assertThat(exhausted.dispatches().getFirst().state()).isEqualTo(JobModels.PublishState.FAILED);
+		assertThat(exhausted.dispatches().getFirst().publishAttempts()).isEqualTo(8);
+		assertThat(outbox.due(100)).doesNotContain(eventId);
+		assertThat(outbox.claim(eventId, UUID.randomUUID())).isNull();
+		assertThat(jobs.recover(job.id())).isFalse();
+		assertThat(jobs.submit(alice.id, UUID.randomUUID(), spec).id()).isEqualTo(job.id());
+
+		var path = "/api/jobs/" + job.id();
+		var retryPath = path + "/dispatches/" + eventId + "/retry";
+		var response = alice.write("POST", retryPath, Map.of("version", exhausted.version()), null);
+		assertStatus(response, 200);
+		var recovered = body(response);
+		assertThat(recovered.get("version").asLong()).isEqualTo(exhausted.version() + 1);
+		assertThat(recovered.get("dispatches").size()).isEqualTo(1);
+		assertThat(recovered.get("dispatches").get(0).get("id").asString()).isEqualTo(eventId.toString());
+		assertThat(recovered.get("dispatches").get(0).get("publish_attempts").asInt()).isEqualTo(8);
+		assertThat(recovered.get("dispatches").get(0).get("publish_limit").asInt()).isEqualTo(16);
+		assertStatus(alice.write("POST", retryPath, Map.of("version", exhausted.version()), null), 409);
+
+		var resumed = outbox.claim(eventId, UUID.randomUUID());
+		assertThat(resumed).isNotNull();
+		assertThat(outbox.confirmed(resumed)).isTrue();
+		var lease = jobs.claim(resumed.event(), UUID.randomUUID()).lease();
+		assertThat(lease).isNotNull();
+		assertThat(jobs.complete(lease, "{\"recovered\":true}")).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var completed = jobs.get(alice.id, job.id());
+		assertThat(completed.state()).isEqualTo(JobModels.JobState.COMPLETED);
+		assertThat(completed.steps().getFirst().attempt()).isEqualTo(1);
+		assertThat(completed.steps().getFirst().maxAttempts()).isEqualTo(2);
+		assertThat(completed.dispatches()).hasSize(1);
+		assertThat(completed.dispatches().getFirst().publishAttempts()).isEqualTo(9);
+		assertStatus(alice.write("POST", retryPath, Map.of("version", completed.version()), null), 409);
+		assertThat(jobs.get(alice.id, job.id())).isEqualTo(completed);
+		assertThat(body(alice.get(path)).get("state").asString()).isEqualTo("COMPLETED");
 	}
 
 	@Test
