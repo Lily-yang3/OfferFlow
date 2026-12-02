@@ -119,7 +119,7 @@ class AssetCoreIT {
 		assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(() ->
 			db.update("UPDATE assets SET received_bytes=NULL WHERE owner_id=? AND id=?", owner.toString(), fresh.id().toString()))
 			.satisfies(failure -> {
-				assertThat(failure.getSQLException()).isNotNull();
+				Assertions.assertNotNull(failure.getSQLException());
 				assertThat(failure.getSQLException().getErrorCode()).isEqualTo(3819);
 				assertThat(failure.getSQLException().getMessage()).contains("ck_asset_digest");
 			});
