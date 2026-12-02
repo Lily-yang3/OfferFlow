@@ -211,6 +211,24 @@ public class JobService {
 		return false;
 	}
 
+	public PublishState deferDelivery(@NotNull Envelope event) {
+		checkEvent(event);
+		var locked = lock(event.jobId(), null);
+		var job = locked.job();
+		var step = step(job, event.stepId());
+		if (JobRules.terminal(job.state()) || !locked.input().available()
+				|| locked.input().revision() != job.inputRevision() || step.attempt() + 1 != event.attempt()
+				|| (step.state() != StepState.QUEUED && step.state() != StepState.RETRY_WAIT)) return null;
+		var row = mapper.outboxForUpdate(event.eventId());
+		if (row.state() == PublishState.PENDING || row.state() == PublishState.FAILED) return row.state();
+		var now = mapper.now();
+		var due = step.nextAttemptAt().isAfter(now) ? step.nextAttemptAt() : now;
+		var state = row.publishAttempts() < row.publishLimit() ? PublishState.PENDING : PublishState.FAILED;
+		// Invalidate an in-flight publisher too: its late confirm must not erase the durable deferral.
+		changed(mapper.deferPublication(row, state, due, now));
+		return state;
+	}
+
 	@Transactional(readOnly = true)
 	public java.util.List<UUID> expiredJobs(@Min(1) @Max(100) int limit) { return mapper.expiredJobs(limit); }
 

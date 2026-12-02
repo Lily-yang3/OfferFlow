@@ -555,6 +555,57 @@ class JobsCoreIT {
 	}
 
 	@Test
+	void earlyDeliveryRearmsTheSameEventAndFencesALatePublisherWithoutResettingEitherBudget() {
+		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
+		var event = event(job, 1);
+		var publishing = outbox.claim(event.eventId(), UUID.randomUUID());
+		db.update("UPDATE job_steps SET next_attempt_at=UTC_TIMESTAMP(6)+INTERVAL 30 SECOND WHERE id=?", event.stepId().toString());
+		assertThat(jobs.claim(event, UUID.randomUUID()).status()).isEqualTo(ClaimStatus.NOT_READY);
+		assertThat(jobs.deferDelivery(event)).isEqualTo(PublishState.PENDING);
+		assertThat(outbox.confirmed(publishing)).isFalse();
+		assertThat(outbox.due(100)).doesNotContain(event.eventId());
+		assertThat(step(job).attempt()).isZero();
+		assertThat(jobs.get(owner, job.id()).dispatches()).singleElement().satisfies(dispatch -> {
+			assertThat(dispatch.id()).isEqualTo(event.eventId());
+			assertThat(dispatch.publishAttempts()).isEqualTo(1);
+			assertThat(dispatch.publishLimit()).isEqualTo(8);
+		});
+		db.update("UPDATE job_steps SET next_attempt_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=?", event.stepId().toString());
+		publicationReady(event.eventId());
+		assertThat(outbox.confirmed(outbox.claim(event.eventId(), UUID.randomUUID()))).isTrue();
+		var result = new JobWorker(jobs, Map.of("probe", input -> "{}"), UUID.randomUUID(), json).process(event);
+		assertThat(result.persistence()).isEqualTo(FinishStatus.COMMITTED);
+		assertThat(step(job).attempt()).isEqualTo(1);
+		assertThat(jobs.deferDelivery(event)).isNull();
+	}
+
+	@Test
+	void earlyDeliveryAtThePublicationLimitRequiresTheExistingExplicitRecoveryAction() {
+		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "probe"));
+		var event = event(job, 1);
+		for (var attempt = 0; attempt < 7; attempt++) {
+			publicationReady(event.eventId());
+			outbox.rejected(outbox.claim(event.eventId(), UUID.randomUUID()), PublishFailure.UNKNOWN);
+		}
+		publicationReady(event.eventId());
+		var last = outbox.claim(event.eventId(), UUID.randomUUID());
+		db.update("UPDATE job_steps SET next_attempt_at=UTC_TIMESTAMP(6)+INTERVAL 30 SECOND WHERE id=?", event.stepId().toString());
+		assertThat(jobs.deferDelivery(event)).isEqualTo(PublishState.FAILED);
+		assertThat(outbox.confirmed(last)).isFalse();
+		assertThat(outbox.due(100)).doesNotContain(event.eventId());
+		var current = jobs.get(owner, job.id());
+		var recovered = jobs.retryDispatch(owner, job.id(), event.eventId(), current.version());
+		assertThat(recovered.dispatches()).singleElement().satisfies(dispatch -> {
+			assertThat(dispatch.id()).isEqualTo(event.eventId());
+			assertThat(dispatch.publishAttempts()).isEqualTo(8);
+			assertThat(dispatch.publishLimit()).isEqualTo(16);
+			assertThat(dispatch.state()).isEqualTo(PublishState.PENDING);
+		});
+		assertThat(step(job).attempt()).isZero();
+		assertThat(count("outbox_recoveries")).isEqualTo(1);
+	}
+
+	@Test
 	void aDifferentJvmReadsCommittedCheckpointBeforeRunningTheNextStage() throws Exception {
 		var job = jobs.submit(owner, UUID.randomUUID(), spec(2, "first", "second"));
 		var first = process("run", event(job, 1));

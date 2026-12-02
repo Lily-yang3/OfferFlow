@@ -1,0 +1,48 @@
+package dev.offerflow.jobs;
+
+import org.apache.ibatis.annotations.Mapper;
+import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.boot.Banner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnNotWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import tools.jackson.databind.json.JsonMapper;
+
+public final class WorkerProcess {
+	private WorkerProcess() {}
+
+	@org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+	@ConditionalOnNotWebApplication
+	@EnableAutoConfiguration
+	@EnableConfigurationProperties(RabbitSettings.class)
+	@MapperScan(basePackages = {"dev.offerflow.jobs", "dev.offerflow.common"}, annotationClass = Mapper.class)
+	@Import({JobService.class, OutboxService.class})
+	static class Configuration {
+		@Bean
+		UserDetailsService noInteractiveAuthentication() {
+			return username -> { throw new UsernameNotFoundException("Worker has no interactive authentication"); };
+		}
+
+		@Bean
+		RabbitJobRuntime jobRuntime(RabbitSettings settings, JobService jobs, OutboxService outbox,
+				ListableBeanFactory beans, JsonMapper json) {
+			return new RabbitJobRuntime(settings, jobs, outbox, beans.getBeansOfType(JobWorker.Handler.class), json);
+		}
+	}
+
+	public static void run(String[] arguments) {
+		var application = new SpringApplication(Configuration.class);
+		application.setWebApplicationType(WebApplicationType.NONE);
+		application.setBannerMode(Banner.Mode.OFF);
+		try (var context = application.run(arguments)) {
+			context.getBean(RabbitJobRuntime.class).run();
+		}
+	}
+}

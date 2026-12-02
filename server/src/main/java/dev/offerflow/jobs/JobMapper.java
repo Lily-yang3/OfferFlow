@@ -162,4 +162,12 @@ public interface JobMapper {
 			AND publish_attempts=#{row.publishAttempts} AND publish_limit=#{row.publishLimit}
 		""")
 	int retryPublication(@Param("row") OutboxRow row, @Param("limit") int limit, @Param("due") Instant due, @Param("now") Instant now);
+
+	@Update("""
+		UPDATE outbox_events SET state=#{state},generation=generation+1,publisher_id=NULL,lease_until=NULL,
+			available_at=#{due},updated_at=#{now}
+		WHERE id=#{row.id} AND generation=#{row.generation} AND state IN ('PUBLISHING','PUBLISHED')
+		""")
+	int deferPublication(@Param("row") OutboxRow row, @Param("state") PublishState state,
+		@Param("due") Instant due, @Param("now") Instant now);
 }

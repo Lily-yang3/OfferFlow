@@ -34,7 +34,6 @@ public final class JobWorker {
 	public JobWorker(JobService jobs, Map<String, Handler> handlers, UUID worker, JsonMapper json) {
 		this.jobs = Objects.requireNonNull(jobs); this.handlers = Map.copyOf(handlers);
 		this.worker = Objects.requireNonNull(worker); this.json = Objects.requireNonNull(json);
-		if (handlers.isEmpty()) throw new IllegalArgumentException("An explicit worker handler registry is required");
 	}
 
 	public Receipt process(Envelope event) {

@@ -91,6 +91,16 @@ class JobWorkerTest {
 		verifyNoInteractions(jobs);
 	}
 
+	@Test
+	void anExplicitEmptyRegistryFailsUnsupportedWorkInsteadOfPretendingToProcessIt() {
+		when(jobs.claim(event, worker)).thenReturn(new Claim(ClaimStatus.ACQUIRED, lease));
+		when(jobs.fail(lease, Failure.UNSUPPORTED_STEP)).thenReturn(FinishStatus.COMMITTED);
+		var result = new JobWorker(jobs, Map.of(), worker, json).process(event);
+		assertThat(result.failure()).isEqualTo(Failure.UNSUPPORTED_STEP);
+		assertThat(result.persistence()).isEqualTo(FinishStatus.COMMITTED);
+		verify(jobs, never()).complete(any(), any());
+	}
+
 	private JobWorker runner(JobWorker.Handler handler) {
 		return new JobWorker(jobs, Map.of("probe", handler), worker, json);
 	}

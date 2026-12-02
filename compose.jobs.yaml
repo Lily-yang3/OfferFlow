@@ -1,0 +1,30 @@
+name: ${OFFERFLOW_JOBS_PROJECT:?Use node scripts/jobs.mjs broker}
+
+services:
+  rabbitmq:
+    image: rabbitmq@sha256:50df801ac16185a0610c69959ca5f311b391eea6f04a65214f56f585cb1d4515
+    platform: linux/arm64
+    pull_policy: never
+    hostname: offerflow-jobs
+    environment:
+      RABBITMQ_DEFAULT_USER: ${OFFERFLOW_RABBIT_USERNAME:?}
+      RABBITMQ_DEFAULT_PASS: ${OFFERFLOW_RABBIT_PASSWORD:?}
+      RABBITMQ_DEFAULT_VHOST: ${OFFERFLOW_RABBIT_VIRTUALHOST:?}
+    ports:
+      - "127.0.0.1:${OFFERFLOW_RABBIT_PORT:?}:5672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    labels:
+      dev.offerflow.workspace: ${OFFERFLOW_WORKSPACE_ID:?}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    stop_grace_period: 30s
+
+volumes:
+  rabbitmq-data:
+    labels:
+      dev.offerflow.workspace: ${OFFERFLOW_WORKSPACE_ID:?}

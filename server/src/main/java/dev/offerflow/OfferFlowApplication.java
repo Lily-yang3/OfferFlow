@@ -7,7 +7,11 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class OfferFlowApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(OfferFlowApplication.class, args);
+		if (args.length > 0 && args[0].equals("--worker")) {
+			dev.offerflow.jobs.WorkerProcess.run(java.util.Arrays.copyOfRange(args, 1, args.length));
+		} else {
+			SpringApplication.run(OfferFlowApplication.class, args);
+		}
 	}
 
 }
