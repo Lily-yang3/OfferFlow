@@ -133,7 +133,7 @@ export function CalendarEditor({ editor, owner, date, zone, onSaved, onClose }: 
 
   return <section className="panel calendar-editor" aria-labelledby="calendar-editor-title">
     <div className="section-heading">
-      <div><span className="section-label">{isEvent ? '正式日程 · 不会自动发送提醒' : '明确留给准备的时间 · 不代表忙碌预约'}</span>
+      <div><span className="section-label">{isEvent ? '正式日程 · 面试提醒需单独设置' : '明确留给准备的时间 · 不代表忙碌预约'}</span>
         <h2 id="calendar-editor-title" ref={titleRef} tabIndex={-1}>{record ? isEvent ? '编辑日程 / 改期' : '编辑可用窗口' : isEvent ? '新增日程' : '新增可用窗口'}</h2></div>
       <button className="text-button" onClick={onClose} disabled={busy}>关闭编辑</button>
     </div>

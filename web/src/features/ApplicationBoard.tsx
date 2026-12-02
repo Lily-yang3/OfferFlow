@@ -163,7 +163,7 @@ export function ApplicationBoard() {
       )}
       {applications.hasNextPage && <button className="button button--plain load-more" disabled={applications.isFetchingNextPage}
         onClick={() => { void applications.fetchNextPage() }}>加载更多投递</button>}
-      <aside className="scope-note"><strong>下一步也有记录</strong><p>可在“我的总览”核对完整数据，在“问题与学习”复盘和安排准备时间。自动提醒、录音处理和 Agent 仍在后续计划中；这里不会调用任何模型。</p></aside>
+      <aside className="scope-note"><strong>下一步也有记录</strong><p>可在“我的总览”核对完整数据，在“问题与学习”复盘和安排准备时间。面试轮次可设置站内提醒并上传原件；语音转写、OCR 和 Agent 仍在后续计划中，这里不会调用任何模型。</p></aside>
     </main>
   )
 }
