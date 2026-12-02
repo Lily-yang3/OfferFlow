@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import dev.offerflow.common.AppException;
@@ -15,6 +16,7 @@ import static org.mockito.Mockito.*;
 
 class AssetTransfersTest {
 	@TempDir Path temp;
+	@BeforeEach void canonicalTemporaryDirectory() throws java.io.IOException { temp = temp.toRealPath(); }
 	private final AssetService assets = mock(AssetService.class);
 	private final OriginalStore store = mock(OriginalStore.class);
 	private final UUID owner = UUID.randomUUID();

@@ -8,12 +8,14 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 import dev.offerflow.common.AppException;
 import static org.assertj.core.api.Assertions.*;
 
 class AssetSpoolTest {
 	@TempDir Path temp;
+	@BeforeEach void canonicalTemporaryDirectory() throws IOException { temp = temp.toRealPath(); }
 
 	@Test void hashesCompleteBytesAndDeletesThePrivateFileWhenClosed() throws Exception {
 		byte[] bytes = "synthetic bounded original".getBytes(java.nio.charset.StandardCharsets.UTF_8);
