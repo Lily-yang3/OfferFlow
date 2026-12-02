@@ -296,13 +296,13 @@ class AssetCoreIT {
 	void dispatchRecoveryReusesTheExistingEventAndDoesNotCreateAnotherVerificationRun() {
 		var queued = queued();
 		var event = queued.verification().dispatches().getFirst();
-		db.update("UPDATE outbox_events SET state='FAILED',publish_attempts=8,available_at=NULL,last_error='UNKNOWN' WHERE id=?", event.eventId().toString());
+		db.update("UPDATE outbox_events SET state='FAILED',publish_attempts=8,available_at=NULL,last_error='UNKNOWN' WHERE id=?", event.id().toString());
 		var failed = assets.get(owner, queued.id());
 		assertThat(failed.problem()).isEqualTo(Problem.DISPATCH_FAILED);
 		var retried = assets.retry(owner, queued.id(), UUID.randomUUID(), new VersionInput(failed.version()));
 		assertThat(retried.verification().id()).isEqualTo(queued.verification().id());
 		var recovered = retried.verification().dispatches().getFirst();
-		assertThat(recovered.eventId()).isEqualTo(event.eventId());
+		assertThat(recovered.id()).isEqualTo(event.id());
 		assertThat(recovered.publishAttempts()).isEqualTo(8);
 		assertThat(recovered.publishLimit()).isEqualTo(16);
 		assertThat(recovered.state()).isEqualTo(JobModels.PublishState.PENDING);
@@ -355,7 +355,7 @@ class AssetCoreIT {
 		return assets.complete(owner, stored.id(), UUID.randomUUID(), new VersionInput(stored.version()));
 	}
 	private JobModels.Lease claim(JobModels.JobView job) {
-		var event = jobMapper.envelope(job.dispatches().getLast().eventId());
+		var event = jobMapper.envelope(job.dispatches().getLast().id());
 		var claim = jobs.claim(event, UUID.randomUUID());
 		assertThat(claim.status()).isEqualTo(JobModels.ClaimStatus.ACQUIRED);
 		return claim.lease();

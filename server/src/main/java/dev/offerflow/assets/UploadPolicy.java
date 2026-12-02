@@ -24,7 +24,7 @@ public final class UploadPolicy {
 		var format = extension(input.fileName());
 		if (format.kind() != input.kind()) throw invalid("FILE_TYPE_MISMATCH", "文件名与所选素材类型不一致。");
 		if (input.bytes() <= 0 || input.bytes() > byteLimit(input.kind())) {
-			throw new AppException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_SIZE_LIMIT", "文件为空或超过该类型的大小限制。");
+			throw new AppException(HttpStatus.CONTENT_TOO_LARGE, "FILE_SIZE_LIMIT", "文件为空或超过该类型的大小限制。");
 		}
 		var declared = input.declaredContentType();
 		if (declared != null && !declared.isBlank()) {

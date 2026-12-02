@@ -156,7 +156,7 @@ public class AssetService {
 		var job = purpose == Purpose.VERIFY ? current.verification() : current.cleanup();
 		var failedDispatch = dispatch(job);
 		if (failedDispatch != null) {
-			jobs.retryDispatch(owner, job.id(), failedDispatch.eventId(), job.version());
+			jobs.retryDispatch(owner, job.id(), failedDispatch.id(), job.version());
 			changed(mapper.touch(row, jobMapper.now()));
 		} else {
 			var next = newRun(row, purpose);
