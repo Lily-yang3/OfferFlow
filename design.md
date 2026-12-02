@@ -351,7 +351,7 @@ locator / extracted_content_ref / extractor_version
 
 `ProviderAdapter` 隔离报价与单次调用，当前只有 `DemoProvider/demo-v1`，无真实 endpoint、SDK 重试或供应商回退。它仅使用已核验的格式/时长/页数生成固定模拟结果，不读取原件正文。普通配置默认关闭；`local` profile 默认开启，可用 `OFFERFLOW_PARSING_DEMO_ENABLED=false` 关闭。`GET /api/parsing/capabilities` 明确能力，客户端仍需逐次意图确认，所有结果携带 `simulated=true`；API 与 Worker 必须使用一致配置。
 
-新增 V10，不修改九个已应用迁移。`material_parses` 保存不可变 source version/hash、媒体事实、处理版本、报价、场景、job、root 与 previous；组合外键保持 owner/原件/job 一致，同前驱只有一个 successor。创建/重试采用 owner+操作幂等键并锁资产，拒绝墓碑、未核验来源、旧版本及同原件活动任务。解析列表按创建时间/ID 游标分页。素材删除沿现有资产锁，使所有活动解析输入失效，再创建原件清理任务。
+新增 V10，不修改九个已应用迁移。`material_parses` 保存不可变 source version/hash、媒体事实、处理版本、报价、场景、job、root 与 previous；组合外键保持 owner/原件/job 一致，同前驱只有一个 successor。根行的数据库 `root_id` 为 NULL，读取映射为自身 ID，后继仍用非空组合外键指向根，避免 MySQL RESTRICT 自引用让根行永远无法清除；不采用关闭外键或级联删除。创建/重试采用 owner+操作幂等键并锁资产，拒绝墓碑、未核验来源、旧版本及同原件活动任务。解析列表按创建时间/ID 游标分页。素材删除沿现有资产锁，使所有活动解析输入失效，再创建原件清理任务。
 
 Handler 的准备事务按 **资产 → input/job/step → 全局/账号/根预算 → 预留行** 锁序执行：先验证当前 lease，再插入引用 step 的预留，避免外键共享锁先于 input 锁形成反向竞争；提交后才调用 Provider。不信任传入 Lease 正文，来源恢复自持久 job/run/input，并重查原件版本、摘要和媒体事实。结算只锁三层预算/预留，不反向取得资产或任务锁。
 

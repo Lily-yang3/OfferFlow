@@ -134,6 +134,21 @@ class ParsingCoreIT {
 		assertThat(usageMapper.row(alice.id, complete.result().reservationId()).state()).isEqualTo(UsageModels.State.SETTLED);
 	}
 
+	@Test void retryLineageKeepsOriginalForeignKeysWithoutAnUndeletableRootSelfReference() {
+		var first = submit(ready(alice, 1), Scenario.SUCCESS);
+		var cancelled = jobs.cancel(alice.id, first.job().id(), first.job().version());
+		var next = parses.retry(alice.id, first.id(), UUID.randomUUID(), new JobModels.VersionInput(cancelled.version()));
+		assertThat(next.rootId()).isEqualTo(first.id());
+		var other = submit(ready(alice, 1), Scenario.SUCCESS);
+		assertThatThrownBy(() -> db.update("UPDATE material_parses SET root_id=? WHERE id=?", other.id().toString(), next.id().toString()))
+			.isInstanceOf(DataIntegrityViolationException.class);
+		assertThatThrownBy(() -> db.update("DELETE FROM material_parses WHERE id=?", first.id().toString()))
+			.isInstanceOf(DataIntegrityViolationException.class);
+		assertThat(db.update("DELETE FROM material_parses WHERE id=?", next.id().toString())).isEqualTo(1);
+		assertThat(db.update("DELETE FROM material_parses WHERE id=?", first.id().toString())).isEqualTo(1);
+		assertThat(parses.get(alice.id, other.id()).id()).isEqualTo(other.id());
+	}
+
 	@Test void rateLimitRetriesOnlyThroughTheDurableJobAndKeepsBothInvocationRecords() {
 		var queued = submit(ready(alice, 1), Scenario.RATE_LIMIT_ONCE);
 		assertThat(worker(handler).process(event(queued)).failure()).isEqualTo(JobModels.Failure.TRANSIENT_FAILURE);

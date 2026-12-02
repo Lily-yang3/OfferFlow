@@ -9,7 +9,7 @@ import dev.offerflow.parsing.ParsingModels.*;
 
 @Mapper
 public interface ParsingMapper {
-	String COLUMNS = "id,owner_id,asset_id,root_id,previous_id,job_id,source_version,source_sha256,media_json,"
+	String COLUMNS = "id,owner_id,asset_id,COALESCE(root_id,id) AS root_id,previous_id,job_id,source_version,source_sha256,media_json,"
 		+ "scenario,processor_version,quote_json,problem,created_at";
 
 	@Select("SELECT " + COLUMNS + " FROM material_parses WHERE owner_id=#{owner} AND id=#{id}")
@@ -40,7 +40,7 @@ public interface ParsingMapper {
 	@Insert("""
 		INSERT INTO material_parses (id,owner_id,asset_id,root_id,previous_id,job_id,source_version,source_sha256,
 			media_json,scenario,processor_version,quote_json,created_at)
-		VALUES (#{id},#{ownerId},#{assetId},#{rootId},#{previousId},#{jobId},#{sourceVersion},#{sourceSha256},
+		VALUES (#{id},#{ownerId},#{assetId},NULLIF(#{rootId},#{id}),#{previousId},#{jobId},#{sourceVersion},#{sourceSha256},
 			#{mediaJson},#{scenario},#{processorVersion},#{quoteJson},#{createdAt})
 		""")
 	void insert(Row row);

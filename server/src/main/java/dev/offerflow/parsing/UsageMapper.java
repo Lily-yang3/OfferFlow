@@ -72,7 +72,7 @@ public interface UsageMapper {
 			COUNT(*) AS calls
 		FROM usage_reservations u JOIN material_parses p ON p.owner_id=u.owner_id AND p.id=u.parse_id
 			JOIN job_steps s ON s.owner_id=u.owner_id AND s.job_id=u.job_id AND s.id=u.step_id
-		WHERE u.owner_id=#{owner} AND p.root_id=#{root}
+		WHERE u.owner_id=#{owner} AND (p.root_id=#{root} OR p.id=#{root})
 		""")
 	Totals totals(@Param("owner") UUID owner, @Param("root") UUID root);
 }

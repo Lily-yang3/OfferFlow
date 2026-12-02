@@ -2,7 +2,7 @@ CREATE TABLE material_parses (
     id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     owner_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     asset_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    root_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    root_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin,
     previous_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin,
     job_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     source_version BIGINT NOT NULL,
@@ -27,7 +27,8 @@ CREATE TABLE material_parses (
     CONSTRAINT ck_parse_json CHECK (JSON_VALID(media_json) AND JSON_VALID(quote_json)),
     CONSTRAINT ck_parse_scenario CHECK (scenario IN ('SUCCESS', 'RATE_LIMIT_ONCE', 'TIMEOUT_UNKNOWN', 'INVALID_RESPONSE')),
     CONSTRAINT ck_parse_demo CHECK (processor_version = 'demo-v1'),
-    CONSTRAINT ck_parse_lineage CHECK ((previous_id IS NULL AND root_id = id) OR (previous_id IS NOT NULL AND previous_id <> id AND root_id <> id)),
+    CONSTRAINT ck_parse_lineage CHECK ((previous_id IS NULL AND root_id IS NULL)
+        OR (previous_id IS NOT NULL AND previous_id <> id AND root_id IS NOT NULL AND root_id <> id)),
     CONSTRAINT ck_parse_problem CHECK (problem IS NULL OR problem IN (
         'RATE_LIMITED', 'TIMEOUT_UNKNOWN', 'INVALID_RESPONSE', 'MISSING_CHUNKS', 'BUDGET_EXCEEDED',
         'PRICE_UNKNOWN', 'SOURCE_UNAVAILABLE', 'DISPATCH_FAILED', 'EXECUTION_FAILED', 'INPUT_UNAVAILABLE'))
