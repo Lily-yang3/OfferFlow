@@ -178,10 +178,10 @@ input::placeholder, textarea::placeholder { color: #8a9b8d; font-weight: 400; }
 .workspace-nav a { padding: 8px 16px; border-radius: 8px; font-size: 14px; color: #5d7863; }
 .workspace-nav a.active { background: #e1eddf; color: #215d47; font-weight: 650; }
 .timezone-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 22px; padding: 15px 20px; background: #eaf0e5; border-radius: 10px; font-size: 13px; }
-.timezone-summary p { flex-basis: 100%; color: #67795d; font-size: 12px; }
 .timezone-summary strong { overflow-wrap: anywhere; }
 .timezone-onboarding { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; padding: 22px 24px; border: 1px solid #b6d2c3; border-radius: 12px; background: #eaf4ef; color: #355c46; }
 .timezone-onboarding-copy { flex: 1 1 420px; min-width: 0; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.timezone-onboarding .section-label { color: inherit; }
 .timezone-onboarding h2 { font-size: 20px; color: #215d47; }
 .timezone-onboarding p { font-size: 14px; }
 .timezone-onboarding .button { min-height: 44px; }

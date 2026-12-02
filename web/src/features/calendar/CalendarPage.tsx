@@ -105,7 +105,7 @@ export function CalendarPage() {
       </div> : <span>显示时区 <strong>{zone}</strong></span>}
       <button ref={settingsAction} className={needsConfirmation ? 'button' : 'text-button'} aria-expanded={Boolean(settingsEditor)}
         aria-controls={settingsEditor ? 'calendar-timezone-editor' : undefined}
-        onClick={() => { setSettingsEditor(settings.data); setEditor(null) }}>
+        onClick={() => { if (settings.data) { setSettingsEditor(settings.data); setEditor(null) } }}>
         {needsConfirmation ? '先确认时区' : '更改时区'}
       </button>
     </section>}

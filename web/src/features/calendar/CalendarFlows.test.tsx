@@ -129,7 +129,7 @@ describe('calendar interactions (not layout measurements)', () => {
     expect(screen.queryByRole('heading', { name: '先确认日历时区' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeDisabled()
     available = true
-    await events.click(screen.getByRole('button', { name: '重试' }))
+    await events.click(screen.getByRole('button', { name: '重新加载' }))
     await events.click(await screen.findByRole('button', { name: '先确认时区' }))
     await events.click(screen.getByRole('button', { name: '选择上海时区' }))
     await events.click(screen.getByRole('button', { name: '确认使用此时区' }))
