@@ -289,6 +289,9 @@ class RabbitBrokerIT {
 	void realBrokerOutageExhaustionNeedsExplicitRecoveryAndPreservesTheEvent() throws Exception {
 		var job = submit(2, "probe");
 		var event = event(job);
+		var buffered = submit(1, "probe");
+		var bufferedEvent = event(buffered);
+		assertThat(dispatcher().dispatch(bufferedEvent.eventId())).isEqualTo(Outcome.CONFIRMED);
 		var identity = ownedBroker();
 		docker("stop", "--time", "20", identity);
 		try {
@@ -299,6 +302,15 @@ class RabbitBrokerIT {
 			assertThat(jobs.get(owner, job.id()).dispatches().getFirst().state()).isEqualTo(PublishState.FAILED);
 			assertThat(step(job).attempt()).isZero();
 		} finally { startBroker(identity); }
+		try (var connection = settings.connectionFactory().newConnection("offerflow-persistent-message-check");
+				var channel = connection.createChannel()) {
+			var survived = get(channel, settings.queue());
+			assertThat(survived.getProps().getMessageId()).isEqualTo(bufferedEvent.eventId().toString());
+			deliver(consumer(channel, new AtomicInteger()), survived);
+		}
+		assertThat(jobs.get(owner, buffered.id()).state()).isEqualTo(JobState.COMPLETED);
+		assertThat(jobs.get(owner, buffered.id()).dispatches()).singleElement()
+			.satisfies(dispatch -> assertThat(dispatch.publishAttempts()).isEqualTo(1));
 		assertThat(dispatcher().dispatch(event.eventId())).isEqualTo(Outcome.NOT_CLAIMED);
 		var current = jobs.get(owner, job.id());
 		jobs.retryDispatch(owner, current.id(), event.eventId(), current.version());
