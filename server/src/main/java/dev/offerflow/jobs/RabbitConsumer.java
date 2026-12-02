@@ -25,6 +25,7 @@ final class RabbitConsumer extends DefaultConsumer {
 	}
 
 	@Override public void handleDelivery(String tag, com.rabbitmq.client.Envelope delivery, AMQP.BasicProperties properties, byte[] body) {
+		Envelope trusted = null;
 		try {
 			final Envelope event;
 			try {
@@ -41,6 +42,7 @@ final class RabbitConsumer extends DefaultConsumer {
 				reject(delivery.getDeliveryTag(), "INVALID_JOB_EVENT");
 				return;
 			}
+			trusted = event;
 			try (var trace = new JobLogContext(event)) {
 				var deferred = receipt.claim() == ClaimStatus.NOT_READY ? jobs.deferDelivery(event) : null;
 				getChannel().basicAck(delivery.getDeliveryTag(), false);
@@ -50,6 +52,13 @@ final class RabbitConsumer extends DefaultConsumer {
 			}
 		} catch (IOException | RuntimeException unexpected) {
 			// Do not ack or start an AMQP requeue loop after an unknown database/handler/ack outcome.
+			if (trusted != null) {
+				try (var trace = new JobLogContext(trusted)) {
+					log.atWarn().addKeyValue("event", "job_delivery_unsettled")
+						.addKeyValue("error_type", unexpected.getClass().getSimpleName())
+						.log("Delivery acknowledgement is uncertain; a duplicate may arrive after recovery");
+				}
+			}
 			failure.accept(unexpected);
 		}
 	}

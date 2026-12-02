@@ -9,7 +9,6 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import dev.offerflow.jobs.JobModels.Failure;
-import dev.offerflow.jobs.JobModels.Lease;
 
 /** Synthetic processors only; the context, consumer, publisher and recovery loop are production implementations. */
 public final class BrokerProcessProbe {
@@ -29,8 +28,8 @@ public final class BrokerProcessProbe {
 				return "{\"stage\":\"second\",\"prior_result\":\"" + lease.checkpoints().getFirst().resultId() + "\"}";
 			};
 		}
-		@Bean JobWorker.Handler transientFailure() { return lease -> { throw new JobWorker.WorkFailure(Failure.TRANSIENT_FAILURE); }; }
-		@Bean JobWorker.Handler crashOnce() {
+		@Bean("transient-failure") JobWorker.Handler transientFailure() { return lease -> { throw new JobWorker.WorkFailure(Failure.TRANSIENT_FAILURE); }; }
+		@Bean("crash-once") JobWorker.Handler crashOnce() {
 			return lease -> {
 				if (lease.event().attempt() == 1) Runtime.getRuntime().halt(86);
 				return "{\"recovered\":true}";

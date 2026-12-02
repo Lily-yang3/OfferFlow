@@ -232,6 +232,38 @@ class RabbitBrokerIT {
 	}
 
 	@Test @Order(7)
+	void aLateWorkerCannotOverwriteTheResultOfAReplacementDeliveredThroughRabbitMQ() throws Exception {
+		var job = submit(2, "probe");
+		var original = event(job);
+		assertThat(dispatcher().dispatch(original.eventId())).isEqualTo(Outcome.CONFIRMED);
+		var acquired = new CountDownLatch(1);
+		var release = new CountDownLatch(1);
+		try (var first = admin.createChannel(); var second = admin.createChannel();
+				var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			var message = get(first, settings.queue());
+			var oldWorker = new JobWorker(jobs, Map.of("probe", lease -> {
+				acquired.countDown(); await(release); return "{\"stale\":true}";
+			}), UUID.randomUUID(), json);
+			var future = executor.submit(() -> deliver(new RabbitConsumer(first, oldWorker, jobs, json,
+				failure -> { throw new AssertionError("Unexpected old-worker failure", failure); }), message));
+			try {
+				assertThat(acquired.await(10, TimeUnit.SECONDS)).isTrue();
+				expire(job);
+				assertThat(jobs.recover(job.id())).isTrue();
+				var next = mapper.envelope(jobs.get(owner, job.id()).dispatches().stream().filter(item -> item.attempt() == 2).findFirst().orElseThrow().id());
+				until(() -> outbox.due(100).contains(next.eventId()), Duration.ofSeconds(5));
+				assertThat(dispatcher().dispatch(next.eventId())).isEqualTo(Outcome.CONFIRMED);
+				deliver(consumer(second, new AtomicInteger()), get(second, settings.queue()));
+				assertThat(step(job).resultJson()).isEqualTo("{}");
+			} finally { release.countDown(); }
+			future.get(10, TimeUnit.SECONDS);
+		}
+		assertThat(step(job).resultJson()).isEqualTo("{}");
+		assertThat(step(job).attempt()).isEqualTo(2);
+		assertThat(step(job).generation()).isEqualTo(2);
+	}
+
+	@Test @Order(8)
 	void anEarlyDeliveryReturnsToTheDurableOutboxInsteadOfBeingLostOrBusyRequeued() throws Exception {
 		var job = submit(2, "probe");
 		var event = event(job);
@@ -253,7 +285,7 @@ class RabbitBrokerIT {
 		assertThat(step(job).attempt()).isEqualTo(1);
 	}
 
-	@Test @Order(8)
+	@Test @Order(9)
 	void realBrokerOutageExhaustionNeedsExplicitRecoveryAndPreservesTheEvent() throws Exception {
 		var job = submit(2, "probe");
 		var event = event(job);
@@ -283,9 +315,9 @@ class RabbitBrokerIT {
 		assertThat(jobs.get(owner, job.id()).state()).isEqualTo(JobState.COMPLETED);
 	}
 
-	@Test @Order(9)
+	@Test @Order(10)
 	void anIndependentProductionRuntimePersistsItsFiniteRetryBudgetThroughRealConsumption() throws Exception {
-		var job = submit(2, "transientFailure");
+		var job = submit(2, "transient-failure");
 		var child = start("normal");
 		until(() -> jobs.get(owner, job.id()).state() == JobState.FAILED, Duration.ofSeconds(30));
 		assertThat(child.process().isAlive()).isTrue();
@@ -298,9 +330,9 @@ class RabbitBrokerIT {
 		assertThat(step(job).attempt()).isEqualTo(2);
 	}
 
-	@Test @Order(10)
+	@Test @Order(11)
 	void processDeathAfterClaimRecoversFromDatabaseWithANewLeaseAndFiniteAttempt() throws Exception {
-		var job = submit(2, "crashOnce");
+		var job = submit(2, "crash-once");
 		var first = start("normal");
 		finish(first, 86);
 		assertThat(step(job).state()).isEqualTo(StepState.RUNNING);
@@ -314,7 +346,7 @@ class RabbitBrokerIT {
 		assertThat(json.readTree(step(job).resultJson()).get("recovered").asBoolean()).isTrue();
 	}
 
-	@Test @Order(11)
+	@Test @Order(12)
 	void brokerAndWorkerRestartPreserveTheCommittedCheckpointAndResumeOnlyTheUnfinishedStage() throws Exception {
 		var job = submit(2, "first", "second");
 		var first = start("pause-second");
@@ -414,9 +446,9 @@ class RabbitBrokerIT {
 		var workspace = System.getenv("OFFERFLOW_TEST_WORKSPACE_ID");
 		if (workspace == null || !workspace.matches("[a-f0-9]{12}") || container == null
 				|| !container.equals("offerflow-" + workspace + "-jobs-rabbitmq-1")) throw new IllegalStateException("Explicit owned broker identity is required");
-		var info = json.readTree(docker("inspect", container, "--format", "{{json .}}"));
-		assertThat(info.path("Config").path("Labels").path("dev.offerflow.workspace").asString()).isEqualTo(workspace);
-		assertThat(info.path("Config").path("Labels").path("com.docker.compose.project").asString()).isEqualTo("offerflow-" + workspace + "-jobs");
+		var info = json.readTree(docker("inspect", container, "--format", "{{json .Config.Labels}}"));
+		assertThat(info.path("dev.offerflow.workspace").asString()).isEqualTo(workspace);
+		assertThat(info.path("com.docker.compose.project").asString()).isEqualTo("offerflow-" + workspace + "-jobs");
 		return container;
 	}
 	private void startBroker(String container) throws Exception {

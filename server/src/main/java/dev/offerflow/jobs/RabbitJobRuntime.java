@@ -24,10 +24,10 @@ public final class RabbitJobRuntime implements AutoCloseable {
 	private final CompletableFuture<Void> stopped = new CompletableFuture<>();
 	private final AtomicBoolean closing = new AtomicBoolean();
 	private final java.util.concurrent.ExecutorService consumerExecutor =
-		Executors.newSingleThreadExecutor(Thread.ofPlatform().name("offerflow-job-consumer").factory());
+		Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("offerflow-job-consumer").factory());
 	private final java.util.concurrent.ScheduledExecutorService pump =
-		Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("offerflow-job-pump").factory());
-	private Connection connection;
+		Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("offerflow-job-pump").factory());
+	private volatile Connection connection;
 
 	public RabbitJobRuntime(RabbitSettings settings, JobService jobs, OutboxService outbox,
 			Map<String, JobWorker.Handler> handlers, JsonMapper json) {
@@ -60,6 +60,7 @@ public final class RabbitJobRuntime implements AutoCloseable {
 			throw new IllegalStateException("Job worker stopped; inspect its structured failure event and restart explicitly after recovery");
 		} catch (InterruptedException interrupted) {
 			Thread.currentThread().interrupt();
+			log.atInfo().addKeyValue("event", "job_runtime_interrupted").log("Worker shutdown was requested");
 		} finally {
 			close();
 		}

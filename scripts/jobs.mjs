@@ -17,7 +17,8 @@ const docker = (args, options = {}) => exec('docker', ['--context', 'desktop-lin
 
 async function privateConfig(name) {
   const path = join(root, name)
-  if (await realpath(path) !== path || ((await stat(path)).mode & 0o077) !== 0) {
+  const info = await stat(path)
+  if (await realpath(path) !== path || !info.isFile() || (info.mode & 0o077) !== 0) {
     throw new Error(`${name} must be a workspace-owned regular private file (mode 600).`)
   }
   return parseConfig(await readFile(path, 'utf8'))
@@ -99,12 +100,26 @@ async function main(command) {
   const env = await privateConfig('.env')
   const app = await privateConfig('.env.app')
   const dbPort = checkedPort(env.OFFERFLOW_DB_PORT, 33077)
+  const database = JSON.parse((await docker(['inspect', `offerflow-${workspace}-mysql-1`, '--format',
+    '{"labels":{{json .Config.Labels}},"state":{{json .State}},"ports":{{json .NetworkSettings.Ports}}}'])).stdout)
+  const dbBindings = database.ports['3306/tcp']
+  if (database.labels['dev.offerflow.workspace'] !== workspace ||
+      database.labels['com.docker.compose.project'] !== `offerflow-${workspace}` ||
+      !database.state.Running || database.state.Health?.Status !== 'healthy' || dbBindings?.length !== 1 ||
+      dbBindings[0].HostIp !== '127.0.0.1' || dbBindings[0].HostPort !== String(dbPort)) {
+    throw new Error('The owned application database must be healthy on its configured loopback port.')
+  }
   const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/java') : 'java'
   const version = await exec(java, ['-version'], { timeout: 5000 })
   requireJava25(version.stdout + version.stderr)
   const jar = join(root, 'server/target/offerflow-server-0.1.0-SNAPSHOT.jar')
   await stat(jar)
-  const child = spawn(java, ['-jar', jar, '--worker', '--spring.profiles.active=local'], {
+  const jarTool = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/jar') : 'jar'
+  const contents = await exec(jarTool, ['--list', '--file', jar], { timeout: 10_000, maxBuffer: 1024 * 1024 })
+  if (!contents.stdout.split('\n').includes('BOOT-INF/classes/dev/offerflow/jobs/WorkerProcess.class')) {
+    throw new Error('This JAR predates the independent worker entry. Build the current source before starting a worker.')
+  }
+  const child = spawn(java, ['-Dspring.main.web-application-type=none', '-jar', jar, '--worker', '--spring.profiles.active=local'], {
     cwd: join(root, 'server'), stdio: 'inherit',
     env: { ...config.env, ...app, OFFERFLOW_DB_URL:
       `jdbc:mysql://127.0.0.1:${dbPort}/offerflow?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true` },

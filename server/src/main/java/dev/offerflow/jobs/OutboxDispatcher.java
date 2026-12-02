@@ -31,13 +31,20 @@ public final class OutboxDispatcher {
 		var publication = outbox.claim(id, publisher);
 		if (publication == null) return Outcome.NOT_CLAIMED;
 		try (var trace = new JobLogContext(publication.event())) {
-			var confirmation = Objects.requireNonNull(transport.publish(publication.event()), "Transport must report a confirmation outcome");
-			var saved = confirmation == Confirmation.CONFIRMED ? outbox.confirmed(publication)
-				: outbox.rejected(publication, PublishFailure.valueOf(confirmation.name()));
-			var outcome = !saved ? Outcome.STALE : confirmation == Confirmation.CONFIRMED ? Outcome.CONFIRMED : Outcome.RETRY_OR_EXHAUSTED;
-			log.atInfo().addKeyValue("event", "job_publication")
-				.addKeyValue("confirmation", confirmation).addKeyValue("outcome", outcome).log("Job publication outcome");
-			return outcome;
+			try {
+				var confirmation = Objects.requireNonNull(transport.publish(publication.event()), "Transport must report a confirmation outcome");
+				var saved = confirmation == Confirmation.CONFIRMED ? outbox.confirmed(publication)
+					: outbox.rejected(publication, PublishFailure.valueOf(confirmation.name()));
+				var outcome = !saved ? Outcome.STALE : confirmation == Confirmation.CONFIRMED ? Outcome.CONFIRMED : Outcome.RETRY_OR_EXHAUSTED;
+				log.atInfo().addKeyValue("event", "job_publication")
+					.addKeyValue("confirmation", confirmation).addKeyValue("outcome", outcome).log("Job publication outcome");
+				return outcome;
+			} catch (RuntimeException failure) {
+				log.atError().addKeyValue("event", "job_publication_failed")
+					.addKeyValue("error_type", failure.getClass().getSimpleName())
+					.log("Publication outcome could not be persisted; its durable lease must be recovered");
+				throw failure;
+			}
 		}
 	}
 

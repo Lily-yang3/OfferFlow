@@ -77,8 +77,24 @@ class JobWorkerTest {
 	void unexpectedHandlerFailurePropagatesForDurableLeaseRecoveryAndRestoresTrace() {
 		MDC.put("request_id", "outer");
 		when(jobs.claim(event, worker)).thenReturn(new Claim(ClaimStatus.ACQUIRED, lease));
-		var crash = new IllegalStateException("Synthetic worker crash");
-		assertThatThrownBy(() -> runner(context -> { throw crash; }).process(event)).isSameAs(crash);
+		var crash = new IllegalStateException("synthetic-private-exception-marker");
+		var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(JobWorker.class);
+		var events = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>() {
+			@Override protected void append(ch.qos.logback.classic.spi.ILoggingEvent event) {
+				event.prepareForDeferredProcessing();
+				super.append(event);
+			}
+		};
+		events.start();
+		logger.addAppender(events);
+		try {
+			assertThatThrownBy(() -> runner(context -> { throw crash; }).process(event)).isSameAs(crash);
+			assertThat(events.list).singleElement().satisfies(logged -> {
+				assertThat(logged.getMDCPropertyMap()).containsEntry("event_id", event.eventId().toString());
+				assertThat(logged.getFormattedMessage()).doesNotContain(crash.getMessage());
+				assertThat(logged.getThrowableProxy()).isNull();
+			});
+		} finally { logger.detachAppender(events); events.stop(); }
 		assertThat(MDC.getCopyOfContextMap()).containsExactlyInAnyOrderEntriesOf(Map.of("request_id", "outer"));
 		verify(jobs, never()).complete(any(), any());
 		verify(jobs, never()).fail(any(), any());

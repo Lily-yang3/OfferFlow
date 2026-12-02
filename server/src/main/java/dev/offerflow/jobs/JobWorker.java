@@ -42,7 +42,8 @@ public final class JobWorker {
 		try (var trace = new JobLogContext(event)) {
 			if (claim.status() != ClaimStatus.ACQUIRED) return recorded(new Receipt(claim.status(), null, null));
 			var lease = claim.lease();
-			try (var heartbeat = Executors.newSingleThreadScheduledExecutor()) {
+			try (var heartbeat = Executors.newSingleThreadScheduledExecutor(
+					Thread.ofPlatform().daemon().name("offerflow-job-heartbeat").factory())) {
 				var lost = new AtomicBoolean();
 				var renewal = heartbeat.scheduleWithFixedDelay(() -> {
 					if (lost.get()) return;
@@ -71,6 +72,11 @@ public final class JobWorker {
 				} finally {
 					renewal.cancel(false);
 				}
+			} catch (RuntimeException failure) {
+				log.atError().addKeyValue("event", "job_execution_failed")
+					.addKeyValue("error_type", failure.getClass().getSimpleName())
+					.log("Execution stopped with an uncertain outcome; the durable lease must be recovered");
+				throw failure;
 			}
 		}
 	}
