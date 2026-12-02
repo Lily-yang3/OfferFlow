@@ -24,7 +24,7 @@ T-10 离线核心 `8e32b55` / 文档 `313a092` 已获协调者直接复核，原
 
 T-11 后端冻结 `604cef1`、最后两处能力文案修正 `0dbd02b` 已更新到本机预览。最终证据包括后端 25 个定向单元、前端 68 个不同单元（文案修正后重跑其中 18 项）、101 个真实 DB/HTTP/升级执行、8 个真实队列/生产 Worker 执行（3 个显式扫描、5 个自动 Quartz 执行），以及 25 项真实 Chrome 断言、10 张最终截图。自动调度使用 `Quartz 2.5.2` JDBC JobStore；其固定四文件、628,926 字节已经单独获批并校验收齐。关闭时的真实数据库锁竞争、故障恢复、失败原始记录和证据边界见第 26 节，不把显式扫描或重复重跑累计成新覆盖。
 
-**T-12 正在实施，尚未验收或更新展示服务。** 素材中的新“模拟解析”明确不读取原件内容、不做 ASR/OCR、不调用外部服务；用于验证持久结果、有限重试和模拟用量。现有依赖足够，本批没有新增下载。开发、冻结、自审、正式测试及发布证据另记 task.md 第 27 节，不借用 T-11 的通过结果。
+**T-12 模拟解析已完成本机专项验收并更新展示，待协调者直接交接复核。** 最终生产冻结为 `489ec68`；后端定向单元 33、前端 31、真实核心/升级 20、耦合回归 99、真实存储/队列/生产 Worker 5 项通过，最终 Chrome 为 22 项断言、11 张截图，发布只读检查另 5 项。新面板明确不读取原件内容、不做 ASR/OCR、不调用外部服务；用于演示持久结果、有限重试和模拟用量。本批没有新增下载；冻结、自审、失败修正与证据边界见 task.md 第 27 节，不把重跑累计成新覆盖或模型质量成绩。
 
 ## 文档与目录
 
@@ -202,11 +202,19 @@ node scripts/assets.mjs status
 
 `.env.assets` 为 `0600` 且被忽略，不打印或提交。存储为 RustFS `1.0.7` 固定 arm64 镜像、专用卷与 `127.0.0.1:9007`，不发布 console；SDK 使用 `2.59.15` / URLConnection。离线构建校验工作区绑定的固定清单，使用签名本地 APT 源及 `--network=none --pull=false`，不在 macOS 安装媒体工具。新克隆没有这些被忽略的缓存或私有配置，不能直接把命令当作已准备环境。
 
-配置就绪后，按上节启动 API，并在另一个设置好 Java 25 的终端运行 `node scripts/jobs.mjs worker`。API 与 Worker 都读取素材配置，但不会互相启动。当前 `job_runtime_ready` 的 `handler_count=3` 包含两个素材 Handler 与提醒 Handler；T-10 历史的计数 2 保留在第 25 节。存储状态或 Web 绿灯不证明 Worker 已运行。Worker 前台进程用所属终端 Ctrl+C 停止；不要按进程名批量停止。`node scripts/assets.mjs stop-storage` 只停本工作区存储、保留卷和屏障，不应在处理期间随意执行。
+配置就绪后，按上节启动 API，并在另一个设置好 Java 25 的终端运行 `node scripts/jobs.mjs worker`。API 与 Worker 都读取素材配置，但不会互相启动。素材及模拟解析均开启时，当前 `job_runtime_ready` 的 `handler_count=4` 包含两个素材、一个提醒及一个模拟解析 Handler；关闭模拟解析时为 3，T-10 历史的计数 2 保留在第 25 节。存储状态或 Web 绿灯不证明 Worker 已运行。Worker 前台进程用所属终端 Ctrl+C 停止；不要按进程名批量停止。`node scripts/assets.mjs stop-storage` 只停本工作区存储、保留卷和屏障，不应在处理期间随意执行。
 
 上传经后端有界暂存和完整 SHA-256，S3 条件创建不可复用键；浏览器没有 S3 凭据、PUT 授权或原件直链。真实 FFmpeg/Poppler 容器无网络、只读、非 root、无 DB/S3 凭据，限制 CPU/RAM/PID/临时空间/时间。核验通过后，代理每次核对完整原件字节与当前访问资格。删除立即阻止新读取，后台用永久零字节同键屏障替换活动原件，清理失败仍明确显示；不能撤回已开始的读取、已下载文件、备份或存储介质残留。
 
 每个 run 最多三次自动尝试；显式重试新增 run，派发耗尽沿用 T-09 的同事件有限恢复。独立 Worker 每 60 秒最多扫描 25 个弃传记录，一小时窗口过期后进入清理。当前不做转写、OCR、内容提取、AI 总结、恶意软件扫描/CDR、完整 T-14 或高可用；不将有限格式和资源限制称作“完全安全”。
+
+## 模拟解析：结果、有限重试与用量
+
+进入投递详情 → 某轮“面试素材 / 上传” → 核验通过的素材 → “查看解析演示”。明确勾选模拟说明后，可选择正常结果、首次限流、用量未知的超时或无效返回。文字、时间段、页码均来自固定模拟规则，与原件内容无关，不是面试证据。只有原件的上传/核验是真实处理；不调用识别供应商，不产生真实费用。
+
+普通配置默认关闭，`local` profile 默认开启；可在 API 与 Worker 的环境中一致设置 `OFFERFLOW_PARSING_DEMO_ENABLED=false` 关闭。不能只改一端配置或以 Web 健康替代 Worker 就绪。结果与用量保存在 MySQL，刷新不会新建任务；每轮最多三次自动尝试，显式重试新增任务，但整组共享六次调用/600 模拟额度。账号和全实例还分别受 UTC 日 1,000/10,000 额度与 200/2,000 调用限制。
+
+已结算、处理中预留、用量未知分开显示；未知仍占额度，不假装免费。取消不发布迟到正文，也不抹去已发生的模拟用量。删除原件立即阻止新的解析读取，包括已完成正文；历史解析与账本的物理清理仍属于 T-14。真实识别、证据引用与转写修订没有因此完成。
 
 ## 先审查，再逐单元验证
 
@@ -219,7 +227,8 @@ npm --prefix web run test:unit -- src/components/BackendHealth.test.tsx \
   src/api/client.test.ts src/features/BusinessFlows.test.tsx \
   src/features/calendar/time.test.ts src/features/calendar/CalendarFlows.test.tsx \
   src/features/learning/LearningFlows.test.tsx src/features/OverviewPage.test.tsx \
-  src/features/assets/InterviewAssets.test.tsx src/features/notifications/NotificationFlows.test.tsx
+  src/features/assets/InterviewAssets.test.tsx src/features/notifications/NotificationFlows.test.tsx \
+  src/features/parsing/MaterialParsing.test.tsx
 node --test scripts/local.test.mjs
 ```
 
@@ -241,7 +250,7 @@ node --test scripts/local.test.mjs
   -Dmaven.repo.local="$PWD/../.cache/m2" verify
 ```
 
-Surefire 负责 `*Test`，Failsafe 默认排除 `RabbitBrokerIT`、`AssetStorageIT` 和 `ReminderDeliveryIT`；没有执行的显式套件不计通过。普通 MySQL 集成不要求 broker；真实 broker 套件必须显式选择，并使用另一个预先准备的 `offerflow_jobs_test_*` 合成库，不能指向日常库或普通集成库。集成验证实际 HTTP、owner/CSRF/CAS、并发与回滚；升级核对旧数据、历史派发状态及已应用校验和。HTTP 测试显式启用与生产相同的 JMX。不会自动拉取 Testcontainers/Ryuk。
+Surefire 负责 `*Test`，Failsafe 默认排除 `RabbitBrokerIT`、`AssetStorageIT`、`ReminderDeliveryIT` 及 `ParsingCoreIT`、`ParsingMigrationIT`、`ParsingDeliveryIT`；这些需要显式选择和各自独立的环境，没有执行不计通过。普通 MySQL 集成不要求 broker；真实 broker 套件使用另一个预先准备的 `offerflow_jobs_test_*` 合成库，不能指向日常库或普通集成库。集成验证实际 HTTP、owner/CSRF/CAS、并发与回滚；升级核对旧数据、历史派发状态及已应用校验和。HTTP 测试显式启用与生产相同的 JMX。不会自动拉取 Testcontainers/Ryuk。
 
 broker 套件需将私有 `.env.jobs` 中的 `OFFERFLOW_RABBIT_*` 值安全传入进程环境，并指定 `OFFERFLOW_TEST_DB_URL`、`OFFERFLOW_TEST_WORKSPACE_ID` 和 `OFFERFLOW_TEST_RABBIT_CONTAINER`。测试会核对工作区/Compose 归属，且会停止/重启该专用 broker；不能连接其他环境。编译及单元通过后运行：
 
@@ -256,6 +265,8 @@ broker 套件需将私有 `.env.jobs` 中的 `OFFERFLOW_RABBIT_*` 值安全传�
 T-10 的 `AssetStorageIT` 需要真实私有存储、固定 Inspector、RabbitMQ 和专用合成 schema/bucket/队列/spool，必须显式选择；会对该存储容器做停启实验，不能在别人上传时随意重跑。第 25 节给出本工作区执行器与源码绑定：先定向单元，再生命周期/升级，再真实套件，最后真实 Chrome。仅使用合成素材，没有外发个人资料或模型调用。
 
 T-11 的 `ReminderDeliveryIT` 显式使用新建 `offerflow_upgrade_reminderlive_<12位十六进制>` 库、随机队列和生产子 JVM；`OFFERFLOW_ASSETS_ENABLED=false` 隔离素材。该套件不停止共享 broker，而只删除自己的随机队列注入依赖故障。第 26 节列出本工作区命令和各层证据；关闭 Quartz 的三个显式扫描 case 不能算自动调度验收，其余五次执行默认开启真实 JDBC 调度。
+
+T-12 的 `ParsingCoreIT`/`ParsingMigrationIT` 使用新的 `offerflow_upgrade_parsingcore_*` 库；核心中的媒体事实 fixture 不冒充真实文件核验。`ParsingDeliveryIT` 另用 `offerflow_upgrade_parsinglive_*` 库、独立 bucket/队列/spool，真正上传并核验合成 WAV/PNG/PDF，再经生产 Worker 调用明确模拟的 Provider。它只停止自己创建的子进程，不停共享 broker/存储。命令、失败原始记录、时间加速与浏览器正常退避的区别见第 27 节。
 
 报告分别在 `server/target/surefire-reports/`、`server/target/failsafe-reports/`；前端构建在 `web/dist/`。实际执行结果、审查摘要及浏览器证据统一登记在 `task.md`，这些命令本身不是通过证据。
 

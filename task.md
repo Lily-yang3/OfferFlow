@@ -136,7 +136,7 @@ M4 的协议和观测工作在依赖允许时提前开展；安全和测试随�
 | T-09 | 完成（本机后端基础） | `b411ffd` 离线核心 + `6ce5941` 真实 RabbitMQ/生产 Worker 已获协调者直接交接复核，见第 22 节；素材处理器后续由 T-10 接入，AI 与通用运行页仍未完成 | T-02、T-08 | G-02（本次两个固定批次已批准） | 重复消息、重启和迟到 Worker 不重复或覆盖有效结果；真实 broker 与注入边界分别记录，不承诺外部副作用 exactly-once |
 | T-10 | 完成（本机素材闭环） | `298ff6f` 的真实私有存储、核验/清理 Handler、受保护 HTTP 与页面已获协调者直接交接复核；`310dd12` 另修正登录说明并定向复验，见第 25.6 节；离线历史及本轮证据见第 24/25 节，不含 ASR/OCR/AI | T-03、T-09 | G-02（本次固定清单已批准）、G-06（真实数据前） | 后端核验对象与归属；异常显式；同字节原件访问、迟到写入和删除边界一致 |
 | T-11 | 完成（本机站内提醒闭环） | 默认关闭的版本化面试提醒、站内未读/分页/已读及对应面试；真实 Quartz JDBC、Outbox/RabbitMQ/生产 Worker、重启与有界停止已完成直接交接复核，见 §26 | T-05、T-09 | G-08（仅站内）、G-02（固定 Quartz 批次已批准） | 旧资格失效；有效完成结果原子物化；已生成与已读分开；不擅自对外发送 |
-| T-12 | 实施中，尚待冻结/审查/正式验证 | 音频/图片/PDF 适配契约、明确模拟供应商、转写合并、用量账本 | T-09、T-10 | 无 | 无真实调用也能验证解析结果、费用预留、错误映射和统一重试；见第 27 节 |
+| T-12 | 完成（本机模拟解析，待交接复核） | 音频/图片/PDF 适配契约、明确模拟供应商、结果合并、持久用量账本；`489ec68` 已更新本机，见第 27 节 | T-09、T-10 | 无 | 无真实调用也能验证持久结果、额度预留、有限重试、失效与删除边界；不代表真实 ASR/OCR |
 | T-13 | 待开始 | 证据结构、定位、转写修订、版本失效与当前面试检索 | T-04、T-12 | 无 | 引用定位真实来源，旧版本报告可追溯但标记失效 |
 | T-14 | 待开始 | 墓碑、在途任务防写回、派生文件/缓存/索引清理 | T-09、T-10、T-13 | G-06（真实数据前） | 删除后新读取/结果发布受阻，清理真实进度可见，不承诺无法兑现的链接撤回 |
 | T-15 | 待开始 | 在批准范围内接通真实 ASR/视觉/文本适配器并做小范围契约验证 | T-08、T-12、T-13 | G-03、G-04、G-05、G-06 | 能力、价格、超时、授权和用量记录有证据，不用样例冒充真实结果 |
@@ -1461,7 +1461,7 @@ node .cache/verification/reminders-2026-12-02/browser-check.mjs browser-v7
 
 ### 27.1 范围与实施状态
 
-T-11 收口 `f3e529c219d0d32d91e64d0e17c3736cfa0942a8` 后，用户先询问下一步，再明确“继续进行”，因此开始既定 T-12，不是重复开展 T-11 或提前接入真实识别。当前代码和测试正在形成首个冻结点，**尚未执行正式测试、构建、真实基础设施验收或更新展示服务**。
+T-11 收口 `f3e529c219d0d32d91e64d0e17c3736cfa0942a8` 后，用户先询问下一步，再明确“继续进行”，因此开始既定 T-12，不是重复开展 T-11 或提前接入真实识别。首稿记录时尚未执行正式测试、构建、真实基础设施验收或更新展示；后续冻结、失败修正与本机完成结果接续记录于 §27.3–27.7，不把首稿改写为当时已经通过。
 
 本批只用现有依赖，新增下载为零；不外发资料、不收费调用、不做 ASR/OCR，不开展 T-13/T-14/T-15、Agent、SSE、通用运行页、分包或部署。明确模拟的 Provider 不读取原件内容，返回有模拟标志的固定样例；真正的原件上传/核验仍沿用已验收 T-10 链路。设计与产品语义见 design.md §6.4、prd.md FR-04。
 
@@ -1472,3 +1472,75 @@ T-11 收口 `f3e529c219d0d32d91e64d0e17c3736cfa0942a8` 后，用户先询问下�
 `.cache/verification/parsing-2026-12-02/runtime-before.json` 保存当前 T-11 的 API/代理 UP、manager 83600、26 张既有业务表 217 行、九个迁移、四配置/容器卷/JAR/前端实际字节摘要。动态 Quartz 表单列排除；不会把 T-11 的 22 表基线当成本批基线。日常服务和原数据保持，不在运行中覆盖 JAR。
 
 首次离线 API 类型生成因新路径 YAML 缩进错误失败，修正后生成成功；`generation-v1.log`、`generation-failure-v1.json` 与 `generation-v2.log` 保留。这是冻结前代码生成错误，不是正式测试失败、缺依赖或网络下载，也不能以生成成功代替类型/行为验收。
+
+### 27.3 冻结、自审与真实失败修正
+
+首个功能/测试冻结为 `4f2f037dbd08661c064fb583653422d61d16b523`，相对 T-11 涉及 41 文件。实施者直接自审生产、测试、迁移、契约/类型/UI 与删除/Worker 接入，检查资产→输入/任务→三层预算的锁序、事务外 Provider、有效完成检查点发布、当前 owner/source/hash/generation 绑定、六调用共享上限、未知用量不释放与前端错误隐藏缓存。自审不等于独立审计，`review-<SHA>.json` 记录的是运行测试前的判断，不冒充测试结果。
+
+首轮 `unit-v1` 在测试编译时失败，**没有执行单元**：两个模型通配导入造成 `Problem` 歧义，`SQLException` 实现 Iterable 造成 AssertJ 重载歧义。`web-v1` 为 30/31，重挂载 fixture 清空 QueryClient 后未恢复 session，生产正确拒绝无 owner 请求。仅修四份测试文件，冻结 `11f73dcd59d9be677f2fdb10b9af126d40cb5fdc`，复查后单元 33/33、前端 31/31；没有弱化认证或把失败改成跳过。
+
+真实数据库 `core-v1` 共 19 次，3 通过、2 failure、14 error。V10 根行 `root_id=id` 的 RESTRICT 自引用让 MySQL 拒绝删除根；teardown 失败留下满额全局预算，污染后续案例。当时 V10 尚未发布日常库，因此修正其根存储为 NULL，读取用 `COALESCE(root_id,id)` 保持公共身份，写入用 `NULLIF`，用量聚合显式覆盖根与后继；successor 的 owner/source/root/previous 外键继续保留，不禁用 FK 或引入 cascade。
+
+新增真实回归要求跨原件 lineage 更新与删除被引用根失败、先叶后根可成功清除。修正冻结 `489ec68f768d34892cd1d0262d02dc4073e81ea2`，逐项复查后先重跑后端单元，再在新独立 schema 跑完整核心/升级。原失败 schema 不修补复用，报告与删除前计数保留。V1–V9 未改；本次发布后 V10 已应用，今后只能追加迁移。
+
+### 27.4 正式分层结果与边界
+
+下表为最终选定执行，不把重复重跑相加；各层不是 80 个系统设计/40 个模型场景的执行成绩。
+
+| 层级 | 最终证据 | 结果与实际范围 |
+|---|---|---|
+| 后端定向单元 | `unit-v3-reports`，`489ec68` | 33/33：UploadPolicy 9、JobWorker 7、解析 Handler 4、Provider 3、合并器 6、预算规则 4 |
+| 前端定向单元 | `web-v2-vitest.json`，`11f73dc` | 31/31：解析 7、素材 6、client 8、既有业务/登录 10；后续根存储修正没有改这些字节 |
+| 核心/升级 | `core-v2-reports`，`489ec68` | 20/20：ParsingCoreIT 19、V9→V10 升级 1；真实 HTTP、锁/事务/预算/旧 lease/删除竞争，媒体事实 fixture 不算真实原件 |
+| 耦合回归 | `regression-v1-reports` | 99/99：BusinessApiIT 65、AssetCoreIT 15、ReminderCoreIT 19 |
+| 真实文件/队列/生产 Worker | `live-v1-reports`、`live-v1-runtime/` | 5/5：真实合成 WAV/PNG/PDF 上传核验、重复投递/重启、有限失败、删除迟到消息、持预算锁时强杀恢复 |
+| 类型/契约/构建 | `types-v1`、`contract-v1`、`build-v1` | 均退出 0；最终构建包含类型检查，生成契约未产生额外差异；不是浏览器布局证据 |
+| 真实 Chrome | `browser-v5/result.json` | 22 项断言、11 张截图；自审截图及真实布局/对比度，非实体手机或完整无障碍认证 |
+| 发布只读检查 | `release/smoke/result.json` | 5 项断言、2 张截图：原账号登录、模拟 capability、看板、通知 API、退出保护；不创建业务或下载原件 |
+
+真实联调共启动九个生产子 JVM；一次 `SIGKILL` 为明确故障注入（137），其余正常 `SIGTERM` 停止（143），均无额外强杀清理。强杀发生于专用库的真实预算行锁等待，恢复证明未提交预留回滚、有效新代次不会重复记账。没有停止共享 broker/存储。live 中租约/退避时间有明确加速；浏览器使用正常生产退避，不能混称自然等待或线上网络故障。
+
+有效解析提案只能经 `JobService.complete` 当前租约/输入门控后读取；数据库屏障案例覆盖取消、删除、旧租约仍返回的情况。已经开始的实际模拟调用即使后来失效，已知用量仍结算、未知仍占额；不会凭最终任务失败假称未调用。音频合并采用固定重叠窗口与严格完全相同区间去重，缺片/非法范围/无效文本失败，无法识别显式标记，不是实际识别质量实验。
+
+### 27.5 浏览器失败、修正与页面证据
+
+浏览器使用独立 schema/bucket/队列/spool、临时 4197/8097/9431 端口与现有 Chrome。上传两页合成 PDF 并经真实生产核验；解析/取消/重试/删除经 UI 和生产 HTTP，不直接写成功状态或账本，不手动扫描/派发。脚本与 bridge 每次修改后重新审阅并记录 SHA。
+
+保留三次 helper 错误：v1 使用 JDK25 source launcher 时 package 与文件路径不符，main 未运行；改用现有 javac 编译后执行。v2 错把 UI route 猜成 `/assets`，改为点击真实“面试素材 / 上传”链接。v3 的辅助 probe 错猜 nested asset-list 路径；上传与核验已经成功，随后改用现有 `/api/assets?application=...&interview=...`。没有修改生产路由迁就脚本。
+
+v4 的 21 项断言/10 张截图成功保留；截图复查发现其 503 fixture 缺 `request_id/retryable/details`，实际覆盖的是错误正文不合契约，不是有效依赖错误。v5 保留该拒绝案例，另增加契约合法 503 和精确提示断言，重新审阅后完整执行 **22/22、11 图**。这两种 503 都是浏览器本地响应注入，不是实际停库；恢复后真实读取正常，缓存结果在失败期间隐藏、提交禁用。
+
+浏览器验证三次未知调用后停止、显式重试累计六次/12 模拟额度未知且不提供第七次；无效返回没有正文但已知用量保留；停自有 Worker 后排队显示零调用，取消不生成正文，重试/重启后仅完成一次。六条记录分页不重复，刷新不新建；第二账号读取 404，删除后已完成正文也 404。末态六条 UNKNOWN 共 12,000,000 微额度、三条 SETTLED 共 6,000,000 微额度，仅属合成实验。
+
+已直接查看最终 1280/320 成功页、320 未知耗尽和两种错误页。实测根宽等于视口、交互元素不重叠，新文本最低计算对比度 **5.076813571310059:1**；键盘可到达明确确认后的提交按钮，保留绿色/中性设计。完整截图和计算值见 `browser-v5/`，早期截图不覆盖。原生 Browser 可读取已发布登录页，但一个补充 JS 健康探针超时；不将该动作记为成功，也不据此推断服务故障，独立 Chrome 与实际 HTTP 另有成功证据。
+
+### 27.6 本机发布、保留与复验
+
+发布前保存旧 JAR/前端和精确进程指纹，先有界停止对应自有 Worker/controller、API/web manager，确认旧进程消失后才打包，没有覆盖运行中的 JAR。首个发布 helper 错误地假定旧 manager 不拥有数据库生命周期；实际正常停止 manager 时同一专属 MySQL 也停止，故在 Maven 执行前得到 `false unhealthy` 并中止。保存停止日志和 `stop-v1-failure.json`，通过既有 `local.mjs database`、禁止 pull 的入口恢复同一容器/卷后继续；这不是未知来源停机或测试失败。
+
+离线打包得到 JAR SHA-256 `eb2be8239856013dbeaac9ee665210a29f3d911ec077094c5cb8a1bf07922155`，48,975,796 bytes；243 个应用类全部 major 69/minor 0，并与已测 target 字节逐项相同，10 个迁移一致。119 个嵌入库中 118 个匹配已测缓存，打包专属 `spring-boot-jarmode-tools-4.1.2.jar` 与原已接受 JAR 一致，没有补下载。实际 API 与 Worker 均运行 Oracle Java 25.0.4。
+
+发布已验收 `build-v1-dist` 的 HTML/JS/CSS 后，通过 HTTP 逐份核对：HTML SHA-256 `6d3d99cdf9531737866c10a6653932530f47ac94eeaede64fb8dc4f08f5a5d5c`；JS `index-BVTxPOXU.js` 为 581,862 bytes、SHA-256 `18ce51a6abda81a52b5d0094d632124deb7d70a80ff643746b289f2cdcd616df`；CSS `index-Bwg0HZEI.css` 为 30,535 bytes、SHA-256 `9bcd4fc04de7d185c92986d26d0592b7523f135d3d8667efde7c93db4a9a136f`。500 kB 构建提示保留，没有通过提高阈值或分包扩大本批。
+
+本机入口仍为 `http://127.0.0.1:4187`，API8087、MySQL33077、RabbitMQ56777、RustFS9007。独立 Worker 实际就绪 `handler_count=4`，Quartz 为 JDBC JobStoreTX；页面健康不替代这些信号。入口为投递详情 → 某轮“面试素材 / 上传” → 已核验素材 → “查看解析演示”。API 已更新，需重新登录；原账号密码不变，不保证关机时提醒或自动常驻。
+
+`runtime-before/tested/pre-release/released/final.json` 证明原 **26 张业务表、217 条记录**规范化摘要、四私有配置、原容器指纹与自有卷不变，V1–V9 checksum 保持，只追加 V10；Quartz 动态调度表单独排除。此处不是 T-11 的 22 表基线。精确清除三个本批 core/live schema，保留失败库删除前计数/迁移；browser-v1 空 schema 补充清除，其余浏览器轮次退出自有进程、删除各自 schema/bucket/路由/spool/profile。没有清空日常库、共享测试基线、原件或卷。
+
+本工作区的原始命令如下，已用标签不可覆盖；复跑须新标签、匹配干净源码和相应自审记录。脚本是保存的本机验收辅助，不是新克隆自带的 CI 门禁：
+
+```bash
+node .cache/verification/parsing-2026-12-02/run-validation.mjs unit unit-v3
+node .cache/verification/parsing-2026-12-02/run-validation.mjs web web-v2
+node .cache/verification/parsing-2026-12-02/run-validation.mjs core core-v2
+node .cache/verification/parsing-2026-12-02/run-validation.mjs regression regression-v1
+node .cache/verification/parsing-2026-12-02/run-validation.mjs live live-v1
+node .cache/verification/parsing-2026-12-02/browser-check.mjs browser-v5
+```
+
+执行器使用现有 Maven 缓存及 `--offline`，Java 集成走 `test-compile failsafe:integration-test failsafe:verify`，不会重新打包运行 JAR；解析核心/升级/真实交付三个套件默认排除，必须显式选择独立库。具体 argv、源码和起止时间在各 `*-scope.json`/`*-execution.json`；类型、契约和构建分别为 `types-v1`、`contract-v1`、`build-v1`，不把前端命令标签写成后端套件。私有配置只通过进程环境传入，不写入记录。
+
+### 27.7 保存与交接边界
+
+完整证据位于 `.cache/verification/parsing-2026-12-02/`：冻结/复查、原始失败与成功 XML/JSON、生产子 JVM 日志、真实竞争结果、Chrome 驱动/bridge/截图、发布字节与数据保留。会话保存独立 `files/offerflow-parsing-evidence-2026-12-02.tar.gz` 及索引 JSON；归档回读、逐文件 SHA/Git 绑定和敏感值检查结果以索引为准。排除私有配置、依赖、运行/回滚 JAR、Chrome profile 和 spool，运行日志先取静态快照；不覆盖 T-10/T-11 档案。
+
+本批实现与本机专项验收完成，**最终协调者直接交接复核尚待完成**；展示服务保留，不自动开始 T-13。解析仍是模拟结果，真实 ASR/OCR、引用与纠错、完整派生清理、真实供应商费用对账、Agent、通用运行页、HA、公网部署和模型质量实验均未因此交付。原 80 个系统设计注册表/40 个模型场景状态不改，不承诺整个平台或零缺陷。
