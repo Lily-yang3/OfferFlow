@@ -95,7 +95,7 @@ describe('calendar interactions (not layout measurements)', () => {
     expect(screen.getByLabelText('时区')).toHaveFocus()
     expect(screen.getByLabelText('时区')).toHaveValue('UTC')
     await events.click(screen.getByRole('button', { name: '选择上海时区' }))
-    await events.click(screen.getByRole('button', { name: '取消', exact: true }))
+    await events.click(screen.getByRole('button', { name: '取消' }))
     expect(action).toHaveFocus()
     expect(writes).toEqual([])
     expect(screen.getByRole('button', { name: '＋ 新增日程' })).toBeDisabled()
