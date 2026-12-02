@@ -56,7 +56,8 @@ class RequestIdsTest {
 
 	@Test
 	void notificationAndReminderResourceIdsRemainBoundedMetricLabels() throws Exception {
-		try (var metrics = new SimpleMeterRegistry()) {
+		var metrics = new SimpleMeterRegistry();
+		try {
 			for (var area : java.util.List.of("notifications", "reminders")) {
 				for (int n = 0; n < 2; n++) {
 					new RequestIds(metrics).doFilter(new MockHttpServletRequest("POST", "/api/" + area + "/" + UUID.randomUUID() + "/read"),
@@ -65,7 +66,7 @@ class RequestIdsTest {
 				assertThat(metrics.get("offerflow.http.requests").tags("area", area, "method", "POST", "outcome", "2xx").timer().count()).isEqualTo(2);
 			}
 			assertThat(metrics.getMeters()).hasSize(2);
-		}
+		} finally { metrics.close(); }
 	}
 
 	@Test
