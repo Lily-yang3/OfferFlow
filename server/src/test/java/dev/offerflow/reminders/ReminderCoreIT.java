@@ -8,6 +8,7 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -394,10 +395,20 @@ class ReminderCoreIT {
 
 	@Test void failureReasonAndDueTimeCannotBeLostThroughNullableOrInconsistentDatabaseWrites() {
 		var row = queued();
-		assertThatThrownBy(() -> db.update("UPDATE interview_reminders SET state='FAILED',problem=NULL WHERE id=?", row.id().toString()))
-			.isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_reminder_problem");
-		assertThatThrownBy(() -> db.update("UPDATE interview_reminders SET due_at=starts_at WHERE id=?", row.id().toString()))
-			.isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_reminder_due");
+		assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(() ->
+			db.update("UPDATE interview_reminders SET state='FAILED',problem=NULL WHERE id=?", row.id().toString()))
+			.satisfies(failure -> {
+				Assertions.assertNotNull(failure.getSQLException());
+				assertThat(failure.getSQLException().getErrorCode()).isEqualTo(3819);
+				assertThat(failure.getSQLException().getMessage()).contains("ck_reminder_problem");
+			});
+		assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(() ->
+			db.update("UPDATE interview_reminders SET due_at=starts_at WHERE id=?", row.id().toString()))
+			.satisfies(failure -> {
+				Assertions.assertNotNull(failure.getSQLException());
+				assertThat(failure.getSQLException().getErrorCode()).isEqualTo(3819);
+				assertThat(failure.getSQLException().getMessage()).contains("ck_reminder_due");
+			});
 		assertThat(mapper.row(owner, row.id()).state()).isEqualTo(State.QUEUED);
 	}
 
