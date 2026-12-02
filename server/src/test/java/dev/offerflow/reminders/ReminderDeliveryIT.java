@@ -62,7 +62,7 @@ class ReminderDeliveryIT {
 		assertThat(rabbit.port()).isEqualTo(56777);
 		Files.writeString(evidence.resolve("scope.json"), json.writeValueAsString(Map.of("schema",
 			db.queryForObject("SELECT DATABASE()", String.class), "queue", rabbit.queue(), "exchange", rabbit.exchange(),
-			"scan_modes", "Three explicit-scan adapter tests plus four automatic Quartz JDBC executions; see each method",
+			"scan_modes", "Three explicit-scan adapter tests plus five automatic Quartz JDBC executions; see each method",
 			"handler", "production reminder.prepare", "transport", "RabbitPublisher and RabbitConsumer")));
 		Files.writeString(Path.of("target/reminder-worker-classpath.txt"), System.getProperty("surefire.test.class.path"));
 	}
@@ -239,8 +239,15 @@ class ReminderDeliveryIT {
 			"notifications", 2, "expired", 1, "coalesced", 1, "disabled", 1, "manual_scans", 0)));
 	}
 
-	@ParameterizedTest @ValueSource(booleans = {false, true})
-	void automaticInterruptedProjectionRecoversCheckpointWithoutRerunningItsHandler(boolean force) throws Exception {
+	@ParameterizedTest @ValueSource(strings = {"SIGTERM", "SIGKILL", "QUEUE_DELETE"})
+	void automaticInterruptedProjectionRecoversCheckpointWithoutRerunningItsHandler(String fault) throws Exception {
+		boolean force = fault.equals("SIGKILL");
+		var prefix = switch (fault) {
+			case "SIGTERM" -> "normal-stop";
+			case "SIGKILL" -> "forced-stop";
+			case "QUEUE_DELETE" -> "dependency-stop";
+			default -> throw new IllegalArgumentException("Unexpected fault mode");
+		};
 		var reminder = configure(alice, alice.interview, jobMapper.now().plusSeconds(1800), List.of(60)).reminders().getFirst().id();
 		startWorker(true);
 		until(() -> {
@@ -263,14 +270,20 @@ class ReminderDeliveryIT {
 			Thread.sleep(150);
 			assertThat(db.queryForObject("SELECT COUNT(*) FROM QRTZ_FIRED_TRIGGERS WHERE STATE='EXECUTING'", Integer.class)).isEqualTo(1);
 			long stopping = System.nanoTime();
-			if (force) worker.destroyForcibly(); else worker.destroy();
+			if (fault.equals("QUEUE_DELETE")) {
+				try (var connection = broker(); var channel = connection.createChannel()) { channel.queueDelete(rabbit.queue()); }
+			} else if (force) worker.destroyForcibly(); else worker.destroy();
 			boolean stoppedInTime = worker.waitFor(8, TimeUnit.SECONDS);
-			Files.writeString(evidence.resolve(force ? "forced-stop.json" : "normal-stop.json"), json.writeValueAsString(Map.of(
-				"signal", force ? "SIGKILL" : "SIGTERM", "stopped_within_8000ms", stoppedInTime,
+			Files.writeString(evidence.resolve(prefix + ".json"), json.writeValueAsString(Map.of(
+				"fault", fault, "stopped_within_8000ms", stoppedInTime,
 				"elapsed_ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stopping),
 				"calendar_lock_still_held", true, "external_escalation_before_observation", false)));
 			assertThat(stoppedInTime).as("Normal stop may not rely on the cleanup's later SIGKILL fallback").isTrue();
 			if (!force) assertThat(Files.readString(workerLog)).contains("reminder_scheduler_stopped").doesNotContain("reminder_scheduler_stop_timeout");
+			if (fault.equals("QUEUE_DELETE")) {
+				assertThat(worker.exitValue()).isNotZero();
+				assertThat(Files.readString(workerLog)).contains("job_runtime_failed");
+			}
 			stopWorker();
 			held.rollback();
 		}
@@ -281,9 +294,9 @@ class ReminderDeliveryIT {
 		assertThat(jobMapper.steps(alice.id, row.jobId()).getFirst().attempt()).isEqualTo(1);
 		if (force) assertThat(Files.readString(workerLog)).contains("\"recovering\":true");
 		assertThat(mapper.row(alice.id, reminder).state()).isEqualTo(State.GENERATED);
-		Files.writeString(evidence.resolve(force ? "crash-checkpoint.json" : "stop-checkpoint.json"), json.writeValueAsString(Map.of(
+		Files.writeString(evidence.resolve(prefix + "-checkpoint.json"), json.writeValueAsString(Map.of(
 			"checkpoint", checkpoint, "attempts", 1, "notifications_before_restart", 0, "notifications_after_restart", 1,
-			"fault", (force ? "SIGKILL" : "SIGTERM") + " owned production worker while Quartz projection waits on a real calendar row lock",
+			"fault", fault + " owned production worker while Quartz projection waits on a real calendar row lock",
 			"manual_scans", 0)));
 	}
 
