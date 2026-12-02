@@ -199,6 +199,7 @@ SSE 按运行保存有限的递增序号与阶段事件。重连先取当前快�
 
 - `GET /calendar` 按 `[from,to)` 读取同一事务快照（设置、含已取消的事件、有效准备窗口），范围最多 62 天、每类 500 条，超限明确失败而不静默截断。前端首批按周请求。
 - `GET/PUT /calendar/settings` 保存显式确认的 IANA 显示时区，用日历 revision 防止覆盖。V2/V3 原样继承 `users.time_zone`，权威显示时区保存在 `calendar_state`；旧字段只作初始值，已有用户的确认标记为 false，新用户惰性建立状态行。登录和 `/auth/me` 都读取日历显示设置，不依赖登录时缓存的旧时区。
+- 2026-12-02 的首用引导仅在已读取的 `time_zone_confirmed=false` 时显示说明卡和“先确认时区”主按钮；两个禁用新增按钮用 `aria-describedby` 指向原因。已确认仍显示紧凑设置栏，未取得设置时显示加载/错误而不是未确认提示。复用原 SettingsEditor、owner/revision 和缓存失效逻辑，打开后焦点移到表单标题，关闭返回入口；选择上海只改变草稿，确认才写入。1280/320 实际布局、键盘与错误恢复证据见 task.md 第 23 节，不用 DOM 属性测试代替排版验收。
 - `POST /calendar/events`、`GET/PUT /calendar/events/{id}`、`POST /calendar/events/{id}/cancel` 管理正式事件；对应 `/calendar/availability` 路径管理准备窗口。创建返回原 id 的幂等重放，修改/取消检查资源 version，所有实际变化递增日历 revision。
 - V2 新建 `calendar_state`、`calendar_events`、`availability_windows`，只增加 interviews 的归属关联唯一键，不改写 V1。外键约束 `(owner,application,interview)` 一致，生成列唯一键保证一轮一条有效预约。轮次视图通过 JOIN 读取预约，轮次表不保存另一份时间。
 - 所有日历写入先建立/锁定 owner 的 `calendar_state`，持锁后以 current read 检查关联、版本、冲突、窗口与期限，再写记录与修订。锁查询只锁 state，禁止 JOIN FOR UPDATE 独占 users，避免与建 state 的外键 S 锁构成反向等待；V3 为此追加显示时区列，不改已应用迁移。CalendarService 是手动及后续学习/AI 写入的统一入口；取消轮次也经此入口，避免竞态留下孤立有效预约。无网络/模型/提醒发送处于事务持锁区。
