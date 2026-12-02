@@ -23,11 +23,12 @@ public final class WorkerProcess {
 	@EnableAutoConfiguration
 	@EnableConfigurationProperties(RabbitSettings.class)
 	@MapperScan(basePackages = {"dev.offerflow.jobs", "dev.offerflow.common", "dev.offerflow.assets",
-		"dev.offerflow.calendar", "dev.offerflow.applications", "dev.offerflow.reminders"}, annotationClass = Mapper.class)
+		"dev.offerflow.calendar", "dev.offerflow.applications", "dev.offerflow.reminders", "dev.offerflow.parsing"}, annotationClass = Mapper.class)
 	@Import({JobService.class, OutboxService.class, dev.offerflow.assets.AssetService.class, dev.offerflow.assets.AssetConfiguration.class,
 		dev.offerflow.common.CoreConfiguration.class, dev.offerflow.calendar.CalendarService.class,
 		dev.offerflow.reminders.ReminderSchedule.class, dev.offerflow.reminders.ReminderService.class,
-		dev.offerflow.reminders.ReminderConfiguration.class, dev.offerflow.reminders.ReminderMaintenance.class})
+		dev.offerflow.reminders.ReminderConfiguration.class, dev.offerflow.reminders.ReminderMaintenance.class,
+		dev.offerflow.parsing.ParsingConfiguration.class, dev.offerflow.parsing.ParsingService.class, dev.offerflow.parsing.UsageBudgetService.class})
 	static class Configuration {
 		@Bean
 		UserDetailsService noInteractiveAuthentication() {

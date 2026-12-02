@@ -864,7 +864,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Immediately tombstone new access, invalidate verification and queue a fenced cleanup. DELETING is not deletion success. DELETED requires a persisted empty-object barrier proof; it does not retract already-started reads, downloaded files, backups or derived content. */
+        /** @description Immediately tombstone new access, invalidate verification and every nonterminal parsing input under the same asset lock, and queue a fenced cleanup. Parsing reads refuse deleted sources. DELETING is not deletion success. DELETED requires a persisted empty-object barrier proof; it does not retract already-started reads, downloaded files, backups or physically erase retained parsing checkpoints. */
         post: operations["deleteOriginal"];
         delete?: never;
         options?: never;
@@ -888,6 +888,90 @@ export interface paths {
         get: operations["downloadVerifiedOriginal"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/parsing/capabilities": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["parsingCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/parses": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        get: operations["materialParses"];
+        put?: never;
+        /** @description Explicit DEMO request for a READY original. Results are synthetic fixtures, not ASR/OCR or evidence of uploaded content. Asset lock serializes creation with deletion and prevents concurrent active parses of the same original. Source digest/version, job/input, Outbox and idempotency are committed together. */
+        post: operations["createMaterialParse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/parses/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get: operations["materialParse"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/parses/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires current job version and can_retry. Recover an exhausted dispatch without resetting counters, or append one successor for a failed/cancelled execution. The root request's six-call/600-credit simulated budget is shared across retries; unknown usage remains reserved. No permanent invalid-result retry. */
+        post: operations["retryMaterialParse"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1325,6 +1409,91 @@ export interface components {
             /** Format: date-time */
             checked_at: string;
         };
+        ParsingCapabilities: {
+            demo_enabled: boolean;
+            /** @constant */
+            real_provider_enabled: false;
+            /** @constant */
+            processor_version: "demo-v1";
+        };
+        /** @enum {string} */
+        ParsingScenario: "SUCCESS" | "RATE_LIMIT_ONCE" | "TIMEOUT_UNKNOWN" | "INVALID_RESPONSE";
+        /** @enum {string|null} */
+        ParsingProblem: "RATE_LIMITED" | "TIMEOUT_UNKNOWN" | "INVALID_RESPONSE" | "MISSING_CHUNKS" | "BUDGET_EXCEEDED" | "PRICE_UNKNOWN" | "SOURCE_UNAVAILABLE" | "DISPATCH_FAILED" | "EXECUTION_FAILED" | "INPUT_UNAVAILABLE" | null;
+        CreateMaterialParse: {
+            asset_version: number;
+            scenario: components["schemas"]["ParsingScenario"];
+            /**
+             * @description Explicit acknowledgment that content and locations are fixtures
+             * @constant
+             */
+            demo_acknowledged: true;
+        };
+        ParsingSegment: {
+            /** @description Stable within this immutable result */
+            id: string;
+            start_millis: number | null;
+            end_millis: number | null;
+            page: number | null;
+            /** @description Empty only for explicitly unrecognized content; synthetic in demo-v1 */
+            text: string;
+            unrecognized: boolean;
+        };
+        ParsingResult: {
+            /** Format: uuid */
+            parse_id: string;
+            /** Format: uuid */
+            asset_id: string;
+            source_sha256: string;
+            /** @constant */
+            processor_version: "demo-v1";
+            /** @constant */
+            simulated: true;
+            /** Format: uuid */
+            reservation_id: string;
+            segments: components["schemas"]["ParsingSegment"][];
+        };
+        /** @description Integer micro-credits only, not money or a real price. Unknown invocations retain their full reservation, including expired leases or process loss. UTC-day owner/global admission limits also apply server-side. Remaining does not promise future admission. */
+        ParsingUsage: {
+            /** @constant */
+            currency: "DEMO_CREDIT";
+            limit_micros: number;
+            settled_micros: number;
+            reserved_micros: number;
+            unknown_micros: number;
+            calls: number;
+            /** @constant */
+            call_limit: 6;
+            remaining_micros: number;
+        };
+        MaterialParse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            asset_id: string;
+            /** Format: uuid */
+            root_id: string;
+            /** Format: uuid */
+            previous_id: string | null;
+            source_version: number;
+            source_sha256: string;
+            /** @constant */
+            processor_version: "demo-v1";
+            /** @constant */
+            simulated: true;
+            scenario: components["schemas"]["ParsingScenario"];
+            /** Format: date-time */
+            created_at: string;
+            job: components["schemas"]["ProcessingJob"];
+            problem: components["schemas"]["ParsingProblem"];
+            result: components["schemas"]["ParsingResult"] | null;
+            usage: components["schemas"]["ParsingUsage"];
+            can_retry: boolean;
+        };
+        MaterialParsePage: {
+            items: components["schemas"]["MaterialParse"][];
+            next_cursor: string | null;
+        };
         /** @enum {string} */
         AssetKind: "AUDIO" | "IMAGE" | "PDF";
         InitializeAsset: {
@@ -1474,6 +1643,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Persistent job and simulated usage. Result text appears only for an available committed checkpoint whose run/source/generation/settled invocation match. No source body, provider credential or external URL is returned. */
+        MaterialParse: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["MaterialParse"];
+            };
+        };
         /** @description Current persistent asset state; object key, upload token and credentials are never exposed. Stale versions return 409. */
         Asset: {
             headers: {
@@ -3184,6 +3362,121 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    parsingCapabilities: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Explicit deployment capabilities. Only the local profile enables synthetic parsing by default; no real provider or fallback exists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParsingCapabilities"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    materialParses: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: number;
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned persistent history, newest created_at/id first. Deleted or foreign sources return 404 without result text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialParsePage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createMaterialParse: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMaterialParse"];
+            };
+        };
+        responses: {
+            201: components["responses"]["MaterialParse"];
+            default: components["responses"]["Error"];
+        };
+    };
+    materialParse: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["MaterialParse"];
+            default: components["responses"]["Error"];
+        };
+    };
+    retryMaterialParse: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["AssetVersion"];
+        responses: {
+            200: components["responses"]["MaterialParse"];
             default: components["responses"]["Error"];
         };
     };

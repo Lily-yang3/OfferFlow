@@ -90,6 +90,7 @@ T-01 只安装 React/TypeScript/Vite、Spring Boot Web/Validation/Actuator 和�
 | `resume_versions`、`jd_snapshots` | owner_id、asset_id、内容版本、创建时间，追加而非覆盖 |
 | `calendar_state`、`calendar_events` | 每用户 revision、显示时区与确认状态；事件开始/结束、类型、版本 |
 | `assets`、`asset_runs` | V7 离线核心：owner/投递/面试组合归属、不可复用对象键、上传摘要/阶段/期限、版本、删除意图及核验/清理任务历史 |
+| `material_parses`、`usage_budgets`、`usage_reservations` | T-12/V10：原件版本/摘要绑定、重试根/前驱、模拟解析任务；三层额度与按执行代次预留/结算 |
 | `asset_versions` | 后续提取版本与来源链；本批未实现 |
 | `evidence_items` | 资源与版本、模态、定位信息、提取器版本、派生内容引用 |
 | `job_input_snapshots`、`processing_jobs`、`job_steps` | 持久输入、阶段、attempt、租约、领取代次、结果与检查点 |
@@ -345,6 +346,22 @@ locator / extracted_content_ref / extractor_version
 `MediaInspector` 使用固定镜像内的 ffprobe/ffmpeg/pdfinfo/pdftoppm，检查 magic、真实格式和完整解码；PDF 全页渲染成功还须没有诊断输出。容器无网络、只读、非 root、无 DB/S3 凭据，仅挂载单个只读输入；1 CPU、512 MiB RAM、64 PID、cap-drop ALL、no-new-privileges，工作/tmp tmpfs 分别 64/16 MiB。探测/解码限时 15/65 秒，宿主等待再加 15 秒；工具输出仅在内存有界保留 64 KiB，清理异常明确记录。限制格式不是全面恶意软件防护。
 
 真实 API、六种格式、完整字节变更拒绝、存储故障耗尽/显式恢复、弃传、强杀 Worker/代次接管与 Chrome 证据见 task.md 第 25 节。租约/退避/一小时期限由受限 fixture 加速的部分明确记录，不称自然等待。素材 UI 按两秒查询活动状态，显式刷新重读同一 owner 范围；不扩展通用运行页或 SSE。
+
+### 6.4 T-12 明确模拟的解析与用量（实施中）
+
+`ProviderAdapter` 隔离报价与单次调用，当前只有 `DemoProvider/demo-v1`，无真实 endpoint、SDK 重试或供应商回退。它仅使用已核验的格式/时长/页数生成固定模拟结果，不读取原件正文。普通配置默认关闭；`local` profile 默认开启，可用 `OFFERFLOW_PARSING_DEMO_ENABLED=false` 关闭。`GET /api/parsing/capabilities` 明确能力，客户端仍需逐次意图确认，所有结果携带 `simulated=true`；API 与 Worker 必须使用一致配置。
+
+新增 V10，不修改九个已应用迁移。`material_parses` 保存不可变 source version/hash、媒体事实、处理版本、报价、场景、job、root 与 previous；组合外键保持 owner/原件/job 一致，同前驱只有一个 successor。创建/重试采用 owner+操作幂等键并锁资产，拒绝墓碑、未核验来源、旧版本及同原件活动任务。解析列表按创建时间/ID 游标分页。素材删除沿现有资产锁，使所有活动解析输入失效，再创建原件清理任务。
+
+Handler 的准备事务按 **资产 → input/job/step → 全局/账号/根预算 → 预留行** 锁序执行：先验证当前 lease，再插入引用 step 的预留，避免外键共享锁先于 input 锁形成反向竞争；提交后才调用 Provider。不信任传入 Lease 正文，来源恢复自持久 job/run/input，并重查原件版本、摘要和媒体事实。结算只锁三层预算/预留，不反向取得资产或任务锁。
+
+正文先作为提案返回，只有 `JobService.complete` 接纳当前 lease/generation/input 后才保存到原有 `job_steps.result_json`。读取还要求未删原件、有效完成状态、run/source/处理版本/代次绑定以及匹配的已结算预留；禁止 Handler 先写可见正文。取消、失效、旧租约不会产生新正文；实际调用用量独立结算，不因任务失效假装未发生。删除后新读返回 404；历史物理清除未提前纳入本批。
+
+`TranscriptAssembler` 采用 10 分钟窗口/10 秒重叠，60 分钟最多七片，乱序按片号合并；缺片、重复片号、越界/非法文本失败。仅不同片内文本和全局起止时间完全相同才去重，不能删掉真实重复措辞；无法识别必须显式标记且正文为空。PDF 每页必须有片段或显式未知，图片不虚构页码/区域。每份结果最多 100 片、每片 120 字符及整体 20,000 字符；`s1...` 是结果内部序号，不是 T-13 的证据 ID。
+
+模拟报价使用 `DEMO_CREDIT/demo-units-v1`，整数微额度，按音频向上取整分钟、图片一份、PDF 页数预留，每单位 1,000,000 微额度；不代表真实价格。root 共享 600 额度/六调用，账号 UTC 日 1,000/200，全局 UTC 日 10,000/2,000。三层预算同事务原子准入，失败全部回滚，唯一 `(owner,step,generation)` 防重复计账。限流明确未执行时结算零；格式错误但用量已知仍结算；未知/超报用量保持预留并拒绝成功。进程丢失留下的 `RESERVED` 在 lease 失效或代次改变后对外显示未知，不能无依据释放或按零记账；迟到已知回执可幂等结算，但不能恢复旧正文。
+
+没有真实供应商费用对账、真实转写/OCR/模型质量结论、通用运行页、来源引用修订或完整 T-14。正式自审、分层测试、失败修正与部署状态见 task.md 第 27 节。
 
 ## DES-07：Agent 与受控工具
 

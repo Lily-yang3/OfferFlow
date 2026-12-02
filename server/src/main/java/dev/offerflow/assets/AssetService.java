@@ -216,6 +216,10 @@ public class AssetService {
 	}
 
 	private void deleteLocked(Row row) {
+		for (var id : mapper.activeParsingJobs(row.ownerId(), row.id())) {
+			var job = jobs.get(row.ownerId(), id);
+			if (job.inputAvailable()) jobs.invalidateInput(row.ownerId(), job.inputSnapshotId(), job.inputRevision());
+		}
 		if (row.verificationJobId() != null) {
 			var job = jobs.get(row.ownerId(), row.verificationJobId());
 			if (job.inputAvailable()) jobs.invalidateInput(row.ownerId(), job.inputSnapshotId(), job.inputRevision());

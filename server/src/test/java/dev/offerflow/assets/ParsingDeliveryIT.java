@@ -1,0 +1,391 @@
+package dev.offerflow.assets;
+
+import java.io.IOException;
+import java.net.*;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.*;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import software.amazon.awssdk.services.s3.S3Client;
+import tools.jackson.databind.json.JsonMapper;
+import dev.offerflow.jobs.*;
+import dev.offerflow.parsing.*;
+import dev.offerflow.parsing.ParsingModels.*;
+import static org.assertj.core.api.Assertions.*;
+
+/** Real originals, HTTP, MySQL, RabbitMQ and production worker; its demo adapter deliberately does not recognize bytes. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("integration")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class ParsingDeliveryIT {
+	@Value("${local.server.port}") int port;
+	@Autowired AssetService assets;
+	@Autowired AssetMapper assetMapper;
+	@Autowired AssetSettings settings;
+	@Autowired S3Client s3;
+	@Autowired ParsingService parses;
+	@Autowired UsageBudgetService usage;
+	@Autowired JobService jobs;
+	@Autowired JobMapper jobMapper;
+	@Autowired JdbcTemplate db;
+	@Autowired JsonMapper json;
+	@Autowired PasswordEncoder passwords;
+	private Path evidence, workerLog;
+	private Process worker;
+	private RabbitSettings rabbit;
+	private Client client;
+	private int workerNumber;
+	private boolean isolated, routesCreated;
+
+	@BeforeAll void boundaries() throws Exception {
+		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_upgrade_parsinglive_[a-f0-9]{12}");
+		assertThat(settings.endpoint().toString()).isEqualTo("http://127.0.0.1:9007");
+		assertThat(settings.bucket()).matches("offerflow-parsing-it-[a-f0-9]{12}");
+		assertThat(settings.spoolDirectory().toString()).contains("parsing-2026-12-02");
+		assertThat(parses.capabilities().demoEnabled()).isTrue();
+		assertThat(parses.capabilities().realProviderEnabled()).isFalse();
+		rabbit = new RabbitSettings("127.0.0.1", Integer.parseInt(System.getenv("OFFERFLOW_RABBIT_PORT")),
+			System.getenv("OFFERFLOW_RABBIT_USERNAME"), System.getenv("OFFERFLOW_RABBIT_PASSWORD"),
+			System.getenv("OFFERFLOW_RABBIT_VIRTUALHOST"), "offerflow.parsing.it." + UUID.randomUUID(),
+			"offerflow.parsing.it." + UUID.randomUUID(), "parsing");
+		assertThat(rabbit.port()).isEqualTo(56777);
+		isolated = true;
+		evidence = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "parsing-delivery-evidence-");
+		Files.writeString(Path.of("target/parsing-delivery-evidence-dir.txt"), evidence.toString());
+		Files.writeString(evidence.resolve("scope.json"), json.writeValueAsString(Map.of("schema",
+			db.queryForObject("SELECT DATABASE()", String.class), "bucket", settings.bucket(), "queue", rabbit.queue(),
+			"exchange", rabbit.exchange(), "adapter", DemoProvider.VERSION, "simulated", true,
+			"real_external_calls", 0, "source_verification", "Production S3 store and network-disabled media inspector")));
+	}
+
+	@BeforeEach void account() throws Exception { routesCreated = false; client = new Client(); }
+
+	@AfterEach void cleanup() throws Exception {
+		stopWorker(false);
+		if (routesCreated) {
+			try (var connection = broker(); var channel = connection.createChannel()) {
+				channel.queueDelete(rabbit.queue()); channel.queueDelete(rabbit.queue() + ".rejected");
+				channel.exchangeDelete(rabbit.exchange()); channel.exchangeDelete(rabbit.exchange() + ".rejected");
+			}
+		}
+		if (client == null) return;
+		for (var key : db.queryForList("SELECT object_key FROM assets WHERE owner_id=?", String.class, client.id.toString())) {
+			s3.deleteObject(b -> b.bucket(settings.bucket()).key(key));
+		}
+		db.update("DELETE FROM usage_reservations WHERE owner_id=?", client.id.toString());
+		for (var id : db.queryForList("SELECT id FROM material_parses WHERE owner_id=? ORDER BY created_at DESC,id DESC", String.class, client.id.toString())) {
+			db.update("DELETE FROM material_parses WHERE owner_id=? AND id=?", client.id.toString(), id);
+		}
+		for (var table : List.of("usage_budgets", "asset_runs", "assets", "outbox_recoveries", "outbox_events", "job_steps",
+				"processing_jobs", "job_input_snapshots", "idempotency_records", "interviews", "applications")) {
+			db.update("DELETE FROM " + table + " WHERE owner_id=?", client.id.toString());
+		}
+		db.update("DELETE FROM users WHERE id=?", client.id.toString());
+		client.http.close();
+		db.update("DELETE FROM usage_budgets WHERE owner_id IS NULL AND budget_key LIKE 'demo:global:%'");
+	}
+
+	@AfterAll void emptyOwnedBucket() {
+		if (!isolated) return;
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM assets", Integer.class)).isZero();
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM usage_reservations", Integer.class)).isZero();
+		assertThat(s3.listObjectsV2(b -> b.bucket(settings.bucket())).contents()).isEmpty();
+		s3.deleteBucket(b -> b.bucket(settings.bucket()));
+	}
+
+	@Test void everyExistingKindUsesRealVerifiedMetadataAndExplicitlySyntheticDurableText() throws Exception {
+		var sources = new LinkedHashMap<String, byte[]>();
+		sources.put("synthetic.wav", SyntheticAssets.wav());
+		sources.put("synthetic.png", SyntheticAssets.image("png", 24, 16));
+		sources.put("synthetic.pdf", SyntheticAssets.pdf(2, false, 1));
+		var queued = new LinkedHashMap<String, UUID>();
+		for (var entry : sources.entrySet()) queued.put(entry.getKey(), upload(entry.getKey(), entry.getValue()).id());
+		startWorker();
+		var results = new ArrayList<Map<String, Object>>();
+		for (var entry : queued.entrySet()) {
+			var ready = waitAsset(entry.getValue(), AssetModels.State.READY);
+			assertThat(ready.media().sha256()).isEqualTo(SyntheticAssets.sha256(sources.get(entry.getKey())));
+			var requested = create(ready, Scenario.SUCCESS);
+			var done = waitParse(requested.id(), JobModels.JobState.COMPLETED, 1);
+			assertThat(done.result().simulated()).isTrue();
+			assertThat(done.result().sourceSha256()).isEqualTo(ready.media().sha256());
+			assertThat(done.result().segments()).allSatisfy(segment -> assertThat(segment.text()).contains("模拟"));
+			assertThat(client.get("/api/assets/" + ready.id() + "/original").body()).isEqualTo(sources.get(entry.getKey()));
+			assertThat(done.usage().calls()).isEqualTo(1);
+			assertThat(done.usage().settledMicros()).isEqualTo(ready.kind() == AssetModels.Kind.PDF ? 2_000_000 : 1_000_000);
+			switch (ready.kind()) {
+				case AUDIO -> {
+					assertThat(done.result().segments().getFirst().startMillis()).isZero();
+					assertThat(done.result().segments().getFirst().endMillis()).isEqualTo(1000);
+					assertThat(done.result().segments().getFirst().page()).isNull();
+				}
+				case IMAGE -> assertThat(done.result().segments().getFirst().page()).isNull();
+				case PDF -> assertThat(done.result().segments()).extracting(Segment::page).containsExactly(1, 2);
+			}
+			results.add(Map.of("file", entry.getKey(), "verified_media", ready.media(), "parse", done));
+		}
+		Files.writeString(evidence.resolve("three-kind-results.json"), json.writeValueAsString(results));
+	}
+
+	@Test void pendingWorkSurvivesProductionRestartAndRedeliveryDoesNotChangeCheckpointOrUsage() throws Exception {
+		var source = upload("synthetic.pdf", SyntheticAssets.pdf(1, false, 1));
+		startWorker();
+		var ready = waitAsset(source.id(), AssetModels.State.READY);
+		stopWorker(false);
+		var queued = create(ready, Scenario.SUCCESS);
+		assertThat(queued.job().state()).isEqualTo(JobModels.JobState.QUEUED);
+		assertThat(queued.usage().calls()).isZero();
+		startWorker();
+		var complete = waitParse(queued.id(), JobModels.JobState.COMPLETED, 1);
+		var event = jobMapper.envelope(complete.job().dispatches().getFirst().id());
+		var publisher = new RabbitPublisher(rabbit, json);
+		for (int n = 0; n < 2; n++) assertThat(publisher.publish(event)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
+		until(() -> receipts(event.eventId(), "DUPLICATE") >= 2, Duration.ofSeconds(15));
+		until(() -> jobMapper.outbox(client.id, complete.job().id()).getFirst().state() == JobModels.PublishState.PUBLISHED, Duration.ofSeconds(10));
+		stopWorker(false);
+		startWorker();
+		var restored = parse(client.get("/api/parses/" + queued.id()), 200);
+		assertThat(restored.result()).isEqualTo(complete.result());
+		assertThat(restored.usage()).isEqualTo(complete.usage());
+		assertThat(restored.job().steps().getFirst().resultId()).isEqualTo(complete.job().steps().getFirst().resultId());
+		Files.writeString(evidence.resolve("restart-redelivery.json"), json.writeValueAsString(Map.of(
+			"job", restored.job().id(), "checkpoint", restored.job().steps().getFirst().resultId(),
+			"attempts", restored.job().steps().getFirst().attempt(), "calls", restored.usage().calls(),
+			"duplicate_messages", 2, "queue_before_worker_restart", true)));
+	}
+
+	@Test void productionDemoFailuresKeepTheirUsageAndShareTheFiniteAutomaticAndExplicitRetryBudget() throws Exception {
+		var source = upload("synthetic.pdf", SyntheticAssets.pdf(1, false, 1));
+		startWorker();
+		var ready = waitAsset(source.id(), AssetModels.State.READY);
+		var limited = create(ready, Scenario.RATE_LIMIT_ONCE);
+		var rate = waitParse(limited.id(), JobModels.JobState.RETRY_WAIT, 1);
+		assertThat(rate.problem()).isEqualTo(Problem.RATE_LIMITED);
+		assertThat(rate.usage().settledMicros()).isZero();
+		due(rate.job().id());
+		var resumed = waitParse(limited.id(), JobModels.JobState.COMPLETED, 2);
+		assertThat(resumed.usage().calls()).isEqualTo(2);
+		assertThat(resumed.usage().settledMicros()).isEqualTo(1_000_000);
+		var timeout = create(ready, Scenario.TIMEOUT_UNKNOWN);
+		var exhausted = exhaust(timeout);
+		assertThat(exhausted.usage().unknownMicros()).isEqualTo(3_000_000);
+		var key = UUID.randomUUID();
+		var input = new JobModels.VersionInput(exhausted.job().version());
+		var next = parse(client.write("/api/parses/" + exhausted.id() + "/retry", input, key), 200);
+		assertThat(parse(client.write("/api/parses/" + exhausted.id() + "/retry", input, key), 200).id()).isEqualTo(next.id());
+		var finalFailure = exhaust(next);
+		assertThat(finalFailure.usage().calls()).isEqualTo(6);
+		assertThat(finalFailure.usage().unknownMicros()).isEqualTo(6_000_000);
+		assertThat(finalFailure.usage().settledMicros()).isZero();
+		assertThat(finalFailure.canRetry()).isFalse();
+		assertStatus(client.write("/api/parses/" + next.id() + "/retry",
+			new JobModels.VersionInput(finalFailure.job().version()), UUID.randomUUID()), 409);
+		var invalid = create(ready, Scenario.INVALID_RESPONSE);
+		var rejected = waitParse(invalid.id(), JobModels.JobState.FAILED, 1);
+		assertThat(rejected.problem()).isEqualTo(Problem.INVALID_RESPONSE);
+		assertThat(rejected.canRetry()).isFalse();
+		assertThat(rejected.result()).isNull();
+		assertThat(rejected.usage().settledMicros()).isEqualTo(1_000_000);
+		Files.writeString(evidence.resolve("finite-failure-recovery.json"), json.writeValueAsString(Map.of(
+			"rate_limit", rate, "resumed", resumed, "timeout_first", exhausted, "timeout_final", finalFailure, "invalid", rejected,
+			"backoff", "Durable retry timestamps explicitly accelerated in this isolated test; provider outcomes are synthetic")));
+	}
+
+	@Test void deletionInvalidatesQueuedParsingAndARealLateMessageCannotReopenTheResult() throws Exception {
+		var source = upload("synthetic.pdf", SyntheticAssets.pdf(1, false, 1));
+		startWorker();
+		var ready = waitAsset(source.id(), AssetModels.State.READY);
+		stopWorker(false);
+		var queued = create(ready, Scenario.SUCCESS);
+		var event = jobMapper.envelope(queued.job().dispatches().getFirst().id());
+		assertStatus(client.write("/api/assets/" + ready.id() + "/delete",
+			new AssetModels.VersionInput(ready.version()), UUID.randomUUID()), 200);
+		assertStatus(client.get("/api/parses/" + queued.id()), 404);
+		startWorker();
+		waitAsset(ready.id(), AssetModels.State.DELETED);
+		assertThat(new RabbitPublisher(rabbit, json).publish(event)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
+		until(() -> receipts(event.eventId(), "STALE") >= 1, Duration.ofSeconds(15));
+		assertThat(jobs.get(client.id, queued.job().id()).state()).isEqualTo(JobModels.JobState.EXPIRED);
+		assertThat(usage.summary(client.id, queued.id()).calls()).isZero();
+		assertThat(jobMapper.steps(client.id, queued.job().id()).getFirst().resultJson()).isNull();
+		assertStatus(client.get("/api/parses/" + queued.id()), 404);
+		assertStatus(client.get("/api/assets/" + queued.assetId() + "/parses"), 404);
+		var marker = s3.headObject(b -> b.bucket(settings.bucket()).key(assetMapper.row(client.id, ready.id()).objectKey()));
+		assertThat(marker.contentLength()).isZero();
+		assertThat(marker.metadata()).containsEntry("offerflow-deleted", "permanent-empty-v1");
+		Files.writeString(evidence.resolve("deleted-late-delivery.json"), json.writeValueAsString(Map.of(
+			"asset", ready.id(), "parse", queued.id(), "late_event", event.eventId(), "state", "EXPIRED",
+			"calls", 0, "result_read_http_status", 404, "retained_original_bytes", 0)));
+	}
+
+	@Test void killedProductionAdmissionRollsBackItsReservationAndRecoversOneChargedInvocation() throws Exception {
+		var source = upload("synthetic.pdf", SyntheticAssets.pdf(1, false, 1));
+		startWorker();
+		var ready = waitAsset(source.id(), AssetModels.State.READY);
+		var key = "demo:global:" + jobMapper.now().atOffset(java.time.ZoneOffset.UTC).toLocalDate();
+		db.update("INSERT INTO usage_budgets (budget_key,limit_micros,call_limit) VALUES (?,10000000000,2000)", key);
+		var dataSource = Objects.requireNonNull(db.getDataSource());
+		View requested;
+		try (var held = dataSource.getConnection()) {
+			held.setAutoCommit(false);
+			try (var lock = held.prepareStatement("SELECT budget_key FROM usage_budgets WHERE budget_key=? FOR UPDATE")) {
+				lock.setString(1, key);
+				try (var row = lock.executeQuery()) { assertThat(row.next()).isTrue(); }
+			}
+			requested = create(ready, Scenario.SUCCESS);
+			until(() -> db.queryForObject("""
+				SELECT COUNT(*) FROM information_schema.processlist WHERE DB=DATABASE() AND COMMAND='Query'
+				AND INFO LIKE 'INSERT INTO usage_budgets%'
+				""", Integer.class) > 0, Duration.ofSeconds(15));
+			assertThat(jobs.get(client.id, requested.job().id()).state()).isEqualTo(JobModels.JobState.RUNNING);
+			assertThat(usage.summary(client.id, requested.id()).calls()).isZero();
+			stopWorker(true);
+			held.rollback();
+		}
+		assertThat(usage.summary(client.id, requested.id()).calls()).isZero();
+		db.update("UPDATE job_steps SET lease_until=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE job_id=? AND state='RUNNING'", requested.job().id().toString());
+		startWorker();
+		var complete = waitParse(requested.id(), JobModels.JobState.COMPLETED, 2);
+		assertThat(complete.usage().calls()).isEqualTo(1);
+		assertThat(complete.usage().settledMicros()).isEqualTo(1_000_000);
+		assertThat(complete.usage().unknownMicros()).isZero();
+		Files.writeString(evidence.resolve("killed-admission-recovery.json"), json.writeValueAsString(Map.of(
+			"job", complete.job().id(), "attempts", 2, "durable_invocations", 1, "settled_micros", 1_000_000,
+			"fault", "SIGKILL of the owned production worker blocked before admission commit on a real usage-budget row lock",
+			"lease", "The isolated lease timestamp was accelerated after the killed transaction rolled back")));
+	}
+
+	private AssetModels.View upload(String name, byte[] bytes) throws Exception {
+		var format = UploadPolicy.extension(name);
+		var fresh = asset(client.write("/api/assets", new AssetModels.Initialize(client.application, client.interview,
+			name, format.contentType(), format.kind(), bytes.length), UUID.randomUUID()), 201);
+		var stored = asset(client.send("PUT", "/api/assets/" + fresh.id() + "/content?version=" + fresh.version(), bytes,
+			Map.of("Content-Type", "application/octet-stream", "X-CSRF-TOKEN", client.csrf(), "X-Expected-User", client.id.toString())), 200);
+		return asset(client.write("/api/assets/" + stored.id() + "/complete",
+			new AssetModels.VersionInput(stored.version()), UUID.randomUUID()), 200);
+	}
+	private View create(AssetModels.View asset, Scenario scenario) throws Exception {
+		return parse(client.write("/api/assets/" + asset.id() + "/parses", new Create(asset.version(), scenario, true), UUID.randomUUID()), 201);
+	}
+	private AssetModels.View waitAsset(UUID id, AssetModels.State state) throws Exception {
+		until(() -> assets.get(client.id, id).state() == state, Duration.ofSeconds(90));
+		return asset(client.get("/api/assets/" + id), 200);
+	}
+	private View waitParse(UUID id, JobModels.JobState state, int attempt) throws Exception {
+		until(() -> {
+			var current = parses.get(client.id, id);
+			return current.job().state() == state && current.job().steps().getFirst().attempt() == attempt;
+		}, Duration.ofSeconds(40));
+		return parse(client.get("/api/parses/" + id), 200);
+	}
+	private View exhaust(View view) throws Exception {
+		for (int attempt = 1; attempt < 3; attempt++) {
+			waitParse(view.id(), JobModels.JobState.RETRY_WAIT, attempt);
+			due(view.job().id());
+		}
+		return waitParse(view.id(), JobModels.JobState.FAILED, 3);
+	}
+	private void due(UUID job) {
+		db.update("UPDATE job_steps SET next_attempt_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE job_id=? AND state='RETRY_WAIT'", job.toString());
+		db.update("UPDATE outbox_events SET available_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE job_id=? AND state='PENDING'", job.toString());
+	}
+	private long receipts(UUID event, String claim) {
+		try {
+			return Files.readAllLines(workerLog).stream().filter(line -> line.startsWith("{")).map(json::readTree)
+				.filter(node -> node.has("event") && node.has("event_id") && node.has("claim")
+					&& node.get("event").asString().equals("job_execution") && node.get("event_id").asString().equals(event.toString())
+					&& node.get("claim").asString().equals(claim)).count();
+		} catch (IOException failure) { throw new IllegalStateException(failure); }
+	}
+	private void startWorker() throws Exception {
+		assertThat(worker).isNull();
+		var classpath = System.getProperty("surefire.test.class.path");
+		assertThat(classpath).isNotBlank();
+		workerLog = evidence.resolve("production-worker-" + (++workerNumber) + ".log");
+		var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-cp", classpath,
+			dev.offerflow.OfferFlowApplication.class.getName(), "--worker", "--spring.profiles.active=integration",
+			"--offerflow.rabbit.exchange=" + rabbit.exchange(), "--offerflow.rabbit.queue=" + rabbit.queue(),
+			"--offerflow.rabbit.routing-key=" + rabbit.routingKey(), "--offerflow.parsing.demo-enabled=true");
+		worker = builder.redirectErrorStream(true).redirectOutput(workerLog.toFile()).start();
+		until(() -> {
+			assertThat(worker.isAlive()).as("Production worker exited; inspect %s", workerLog).isTrue();
+			try { return Files.readString(workerLog).contains("\"event\":\"job_runtime_ready\""); }
+			catch (IOException failure) { throw new IllegalStateException(failure); }
+		}, Duration.ofSeconds(40));
+		assertThat(Files.readString(workerLog)).contains("\"handler_count\":4", "\"event\":\"reminder_scheduler_ready\"");
+		routesCreated = true;
+	}
+	private void stopWorker(boolean injectedKill) throws Exception {
+		if (worker == null) return;
+		if (injectedKill) worker.destroyForcibly(); else worker.destroy();
+		boolean forcedCleanup = !worker.waitFor(10, TimeUnit.SECONDS);
+		if (forcedCleanup) worker.destroyForcibly();
+		assertThat(worker.waitFor(10, TimeUnit.SECONDS)).isTrue();
+		Files.writeString(Path.of(workerLog + ".json"), json.writeValueAsString(Map.of(
+			"main", "dev.offerflow.OfferFlowApplication --worker", "pid", worker.pid(), "exit_code", worker.exitValue(),
+			"production_handlers", true, "provider", DemoProvider.VERSION, "real_external_calls", 0,
+			"injected_sigkill", injectedKill, "forced_cleanup", forcedCleanup)));
+		worker = null;
+		assertThat(forcedCleanup).as("Normal stop must not rely on external escalation").isFalse();
+	}
+	private com.rabbitmq.client.Connection broker() throws Exception {
+		var factory = new com.rabbitmq.client.ConnectionFactory();
+		factory.setHost(rabbit.host()); factory.setPort(rabbit.port()); factory.setUsername(rabbit.username());
+		factory.setPassword(rabbit.password()); factory.setVirtualHost(rabbit.virtualHost()); factory.setAutomaticRecoveryEnabled(false);
+		return factory.newConnection("offerflow-parsing-integration");
+	}
+	private static void until(BooleanSupplier ready, Duration timeout) throws Exception {
+		long end = System.nanoTime() + timeout.toNanos();
+		while (!ready.getAsBoolean()) {
+			if (System.nanoTime() >= end) throw new AssertionError("Timed out waiting for real parsing infrastructure");
+			Thread.sleep(100);
+		}
+	}
+	private View parse(HttpResponse<byte[]> response, int status) { assertStatus(response, status); return json.readValue(response.body(), View.class); }
+	private AssetModels.View asset(HttpResponse<byte[]> response, int status) {
+		assertStatus(response, status); return json.readValue(response.body(), AssetModels.View.class);
+	}
+	private static void assertStatus(HttpResponse<byte[]> response, int status) { assertThat(response.statusCode()).isEqualTo(status); }
+	private final class Client {
+		final UUID id = UUID.randomUUID(), application = UUID.randomUUID(), interview = UUID.randomUUID();
+		final HttpClient http = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+			.connectTimeout(Duration.ofSeconds(5)).build();
+		Client() throws Exception {
+			var username = "parse-live-" + id;
+			var password = UUID.randomUUID().toString();
+			db.update("INSERT INTO users (id,username,password_hash,display_name,time_zone,created_at) VALUES (?,?,?,'Synthetic parsing','UTC',UTC_TIMESTAMP(6))",
+				id.toString(), username, passwords.encode(password));
+			db.update("INSERT INTO applications (id,owner_id,company_name,job_title,stage,created_at,updated_at) VALUES (?,?,'Synthetic parsing','Synthetic role','INTERVIEWING',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+				application.toString(), id.toString());
+			db.update("INSERT INTO interviews (id,owner_id,application_id,round_name,status,created_at,updated_at) VALUES (?,?,?,'Synthetic round','COMPLETED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+				interview.toString(), id.toString(), application.toString());
+			assertStatus(send("POST", "/api/auth/login", ("username=" + username + "&password=" + password).getBytes(StandardCharsets.UTF_8),
+				Map.of("Content-Type", "application/x-www-form-urlencoded", "X-CSRF-TOKEN", csrf())), 200);
+		}
+		String csrf() throws Exception {
+			var response = send("GET", "/api/auth/csrf", null, Map.of());
+			assertStatus(response, 200); return json.readTree(response.body()).get("token").asString();
+		}
+		HttpResponse<byte[]> get(String path) throws Exception { return send("GET", path, null, Map.of("X-Expected-User", id.toString())); }
+		HttpResponse<byte[]> write(String path, Object body, UUID key) throws Exception {
+			var headers = new HashMap<>(Map.of("Content-Type", "application/json", "X-CSRF-TOKEN", csrf(), "X-Expected-User", id.toString()));
+			if (key != null) headers.put("Idempotency-Key", key.toString());
+			return send("POST", path, json.writeValueAsBytes(body), headers);
+		}
+		HttpResponse<byte[]> send(String method, String path, byte[] body, Map<String, String> headers) throws Exception {
+			var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(120))
+				.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body));
+			headers.forEach(request::header);
+			return http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+		}
+	}
+}

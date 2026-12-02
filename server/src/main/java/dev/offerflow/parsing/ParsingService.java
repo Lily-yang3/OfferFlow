@@ -1,0 +1,211 @@
+package dev.offerflow.parsing;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*;
+import org.springframework.validation.annotation.Validated;
+import tools.jackson.databind.json.JsonMapper;
+import dev.offerflow.assets.*;
+import dev.offerflow.common.*;
+import dev.offerflow.common.ListQuery.Page;
+import dev.offerflow.jobs.*;
+import dev.offerflow.parsing.ParsingModels.*;
+
+@Service
+@Validated
+@Transactional(isolation = Isolation.READ_COMMITTED)
+public class ParsingService {
+	public static final String STEP = "material.parse";
+	private final ParsingMapper mapper;
+	private final AssetMapper assetMapper;
+	private final AssetService assets;
+	private final JobMapper jobMapper;
+	private final JobService jobs;
+	private final UsageMapper usageMapper;
+	private final UsageBudgetService usage;
+	private final IdempotencyMapper idempotency;
+	private final ParsingSettings settings;
+	private final ProviderAdapter provider;
+	private final JsonMapper json;
+
+	public ParsingService(ParsingMapper mapper, AssetMapper assetMapper, AssetService assets, JobMapper jobMapper,
+			JobService jobs, UsageMapper usageMapper, UsageBudgetService usage, IdempotencyMapper idempotency,
+			ParsingSettings settings, ProviderAdapter provider, JsonMapper json) {
+		this.mapper = mapper; this.assetMapper = assetMapper; this.assets = assets; this.jobMapper = jobMapper;
+		this.jobs = jobs; this.usageMapper = usageMapper; this.usage = usage; this.idempotency = idempotency;
+		this.settings = settings; this.provider = provider; this.json = json;
+	}
+
+	public Capabilities capabilities() { return new Capabilities(settings.demoEnabled(), false, DemoProvider.VERSION); }
+	private record CreateCommand(UUID assetId, Create input) {}
+	private record RetryCommand(UUID parseId, JobModels.VersionInput input) {}
+
+	public View create(@NotNull UUID owner, @NotNull UUID asset, @NotNull UUID key, @NotNull @Valid Create input) {
+		enabled();
+		var candidate = UUID.randomUUID();
+		var previous = reserve(owner, "CREATE_MATERIAL_PARSE", key, new CreateCommand(asset, input), candidate);
+		if (!candidate.equals(previous)) return get(owner, previous);
+		var original = lockedOriginal(owner, asset);
+		if (original.version() != input.assetVersion()) throw AppException.conflict();
+		var media = ready(owner, asset);
+		if (mapper.active(owner, asset) != 0) throw conflict("PARSING_IN_PROGRESS", "这份素材已有解析任务，请等待、刷新或先取消该任务。");
+		return newRun(owner, candidate, candidate, null, original, media, input.scenario(), provider.quote(media));
+	}
+
+	public View retry(@NotNull UUID owner, @NotNull UUID id, @NotNull UUID key, @NotNull @Valid JobModels.VersionInput input) {
+		enabled();
+		var nonce = UUID.randomUUID();
+		var previous = reserve(owner, "RETRY_MATERIAL_PARSE", key, new RetryCommand(id, input), nonce);
+		if (!nonce.equals(previous)) return get(owner, previous);
+		var row = owned(owner, id);
+		var original = lockedOriginal(owner, row.assetId());
+		var current = jobs.lockForProjection(owner, row.jobId());
+		if (current.version() != input.version()) throw AppException.conflict();
+		var view = view(row);
+		if (!view.canRetry()) throw conflict("PARSING_NOT_RETRYABLE", "当前任务不能重试，或这组演示的共享次数/额度已用尽。");
+		View result;
+		if (current.failedDispatch() != null) {
+			jobs.retryDispatch(owner, current.id(), current.failedDispatch().id(), current.version());
+			result = get(owner, id);
+		} else {
+			if (mapper.active(owner, row.assetId()) != 0) throw conflict("PARSING_IN_PROGRESS", "这份素材已有新的解析任务。");
+			result = newRun(owner, nonce, row.rootId(), id, original, ready(owner, row.assetId()), row.scenario(),
+				json.readValue(row.quoteJson(), UsageModels.Quote.class));
+		}
+		if (idempotency.bindReservedResult(owner, "RETRY_MATERIAL_PARSE", key, nonce, result.id()) != 1) throw AppException.conflict();
+		return result;
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public View get(@NotNull UUID owner, @NotNull UUID id) {
+		var row = owned(owner, id);
+		readable(owner, row.assetId());
+		return view(row);
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public Page<View> list(@NotNull UUID owner, @NotNull UUID asset, String cursor, @Min(1) @Max(50) int limit) {
+		readable(owner, asset);
+		var page = ListQuery.page(mapper.list(owner, asset, PageCursor.decode(cursor), limit + 1), limit,
+			row -> new PageCursor(row.createdAt(), row.id()));
+		return new Page<>(page.items().stream().map(this::view).toList(), page.nextCursor());
+	}
+
+	public Prepared prepare(@NotNull JobModels.Lease lease) {
+		enabled();
+		var row = forLease(lease);
+		var original = assetMapper.lock(row.ownerId(), row.assetId());
+		if (original == null || original.deleteRequestedAt() != null || !jobs.renew(lease)) {
+			throw new JobWorker.WorkFailure(JobModels.Failure.PERMANENT_FAILURE);
+		}
+		var media = ready(row.ownerId(), row.assetId());
+		var input = json.readValue(jobMapper.input(row.ownerId(), lease.event().inputSnapshotId()).content(), Input.class);
+		if (!input.equals(new Input(row.id(), row.assetId(), row.rootId(), row.sourceSha256(), row.scenario()))
+				|| row.sourceVersion() != original.version()
+				|| !row.sourceSha256().equals(original.sha256())
+				|| !media.equals(json.readValue(row.mediaJson(), AssetModels.Media.class))
+				|| !row.processorVersion().equals(DemoProvider.VERSION)) throw new IllegalStateException("Parsing source binding changed");
+		var quote = json.readValue(row.quoteJson(), UsageModels.Quote.class);
+		UsageBudgetRules.reserve(quote);
+		if (!quote.equals(provider.quote(media))) throw new ParsingFailure(Problem.PRICE_UNKNOWN);
+		var reservation = usage.reserve(row, quote, lease);
+		if (!jobs.renew(lease)) throw new JobWorker.WorkFailure(JobModels.Failure.PERMANENT_FAILURE);
+		if (mapper.problem(row.ownerId(), row.id(), null) != 1) throw new IllegalStateException("Missing parse run");
+		return new Prepared(new Source(row, media, quote), reservation, lease.event().attempt());
+	}
+
+	public boolean failure(@NotNull JobModels.Lease lease, @NotNull Problem problem) {
+		var row = forLease(lease);
+		var original = assetMapper.lock(row.ownerId(), row.assetId());
+		if (original == null || original.deleteRequestedAt() != null || !jobs.renew(lease)) return false;
+		if (mapper.problem(row.ownerId(), row.id(), problem) != 1) throw new IllegalStateException("Missing parse run");
+		return true;
+	}
+
+	private View newRun(UUID owner, UUID id, UUID root, UUID previous, AssetModels.Row original,
+			AssetModels.Media media, Scenario scenario, UsageModels.Quote quote) {
+		UsageBudgetRules.reserve(quote);
+		var input = json.writeValueAsString(new Input(id, original.id(), root, original.sha256(), scenario));
+		var job = jobs.submit(owner, id, new JobModels.Spec(STEP, DemoProvider.VERSION, input, List.of(STEP), 3));
+		mapper.insert(new Row(id, owner, original.id(), root, previous, job.id(), original.version(), original.sha256(),
+			json.writeValueAsString(media), scenario, DemoProvider.VERSION, json.writeValueAsString(quote), null, jobMapper.now()));
+		return get(owner, id);
+	}
+
+	private View view(Row row) {
+		var job = jobs.get(row.ownerId(), row.jobId());
+		var summary = usage.summary(row.ownerId(), row.rootId());
+		Problem problem = !job.inputAvailable() ? Problem.INPUT_UNAVAILABLE
+			: job.failedDispatch() != null ? Problem.DISPATCH_FAILED : row.problem();
+		Result result = null;
+		if (job.inputAvailable() && job.state() == JobModels.JobState.COMPLETED) {
+			if (!STEP.equals(job.operation()) || !DemoProvider.VERSION.equals(job.processorVersion())
+					|| job.steps().size() != 1 || !STEP.equals(job.steps().getFirst().name())
+					|| job.steps().getFirst().state() != JobModels.StepState.COMPLETED) throw new IllegalStateException("Invalid parsing job");
+			var step = jobMapper.steps(row.ownerId(), row.jobId()).getFirst();
+			result = json.readValue(step.resultJson(), Result.class);
+			var charge = result.reservationId() == null ? null : usageMapper.row(row.ownerId(), result.reservationId());
+			if (!row.id().equals(result.parseId()) || !row.assetId().equals(result.assetId())
+					|| !row.sourceSha256().equals(result.sourceSha256()) || !row.processorVersion().equals(result.processorVersion())
+					|| !result.simulated() || charge == null || !row.id().equals(charge.parseId())
+					|| !row.jobId().equals(charge.jobId()) || !step.id().equals(charge.stepId()) || step.generation() != charge.generation()
+					|| charge.state() != UsageModels.State.SETTLED || charge.problem() != null) {
+				throw new IllegalStateException("Invalid parsing checkpoint or usage binding");
+			}
+			TranscriptAssembler.validateSegments(json.readValue(row.mediaJson(), AssetModels.Media.class), result.segments());
+			problem = null;
+		} else if (job.state() == JobModels.JobState.FAILED && problem == null) problem = Problem.EXECUTION_FAILED;
+		var retry = job.inputAvailable() && mapper.successors(row.ownerId(), row.id()) == 0
+			&& (job.failedDispatch() != null || mapper.active(row.ownerId(), row.assetId()) == 0)
+			&& (job.failedDispatch() != null || job.state() == JobModels.JobState.CANCELLED
+				|| (job.state() == JobModels.JobState.FAILED && (problem == Problem.RATE_LIMITED
+					|| problem == Problem.TIMEOUT_UNKNOWN || problem == Problem.EXECUTION_FAILED)))
+			&& summary.calls() < summary.callLimit()
+			&& summary.remainingMicros() >= UsageBudgetRules.reserve(json.readValue(row.quoteJson(), UsageModels.Quote.class));
+		return new View(row.id(), row.assetId(), row.rootId(), row.previousId(), row.sourceVersion(), row.sourceSha256(),
+			row.processorVersion(), true, row.scenario(), row.createdAt(), job, problem, result, summary, retry);
+	}
+
+	private Row forLease(JobModels.Lease lease) {
+		var job = jobMapper.workerJob(lease.event().jobId());
+		if (job == null || !STEP.equals(job.operation()) || !STEP.equals(lease.stepName())) throw new IllegalStateException("Invalid parsing lease");
+		var row = mapper.byJob(job.ownerId(), job.id());
+		if (row == null) throw new IllegalStateException("Missing parsing job association");
+		return row;
+	}
+	private Row owned(UUID owner, UUID id) {
+		var row = mapper.row(owner, id); if (row == null) throw AppException.notFound(); return row;
+	}
+	private AssetModels.Row lockedOriginal(UUID owner, UUID id) {
+		var row = assetMapper.lock(owner, id);
+		if (row == null || row.deleteRequestedAt() != null) throw AppException.notFound();
+		return row;
+	}
+	private void readable(UUID owner, UUID asset) {
+		var row = assetMapper.row(owner, asset);
+		if (row == null || row.deleteRequestedAt() != null) throw AppException.notFound();
+	}
+	private AssetModels.Media ready(UUID owner, UUID asset) {
+		var view = assets.get(owner, asset);
+		if (view.state() != AssetModels.State.READY || view.media() == null) {
+			throw conflict("SOURCE_NOT_READY", "原件尚未通过核验，不能启动解析演示。");
+		}
+		return view.media();
+	}
+	private UUID reserve(UUID owner, String operation, UUID key, Object input, UUID candidate) {
+		var hash = RequestHash.of(json, input);
+		idempotency.reserve(owner, operation, key, hash, candidate, jobMapper.now());
+		var previous = idempotency.replay(owner, operation, key);
+		if (!Objects.equals(previous.requestHash(), hash)) throw conflict("IDEMPOTENCY_CONFLICT", "同一提交编号不能用于不同内容。");
+		return previous.resultId();
+	}
+	private void enabled() {
+		if (!settings.demoEnabled()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_PARSING_DISABLED", "当前服务未启用模拟解析；不会改用外部服务。");
+	}
+	private static AppException conflict(String code, String message) { return new AppException(HttpStatus.CONFLICT, code, message); }
+}

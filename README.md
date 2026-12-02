@@ -24,12 +24,14 @@ T-10 离线核心 `8e32b55` / 文档 `313a092` 已获协调者直接复核，原
 
 T-11 后端冻结 `604cef1`、最后两处能力文案修正 `0dbd02b` 已更新到本机预览。最终证据包括后端 25 个定向单元、前端 68 个不同单元（文案修正后重跑其中 18 项）、101 个真实 DB/HTTP/升级执行、8 个真实队列/生产 Worker 执行（3 个显式扫描、5 个自动 Quartz 执行），以及 25 项真实 Chrome 断言、10 张最终截图。自动调度使用 `Quartz 2.5.2` JDBC JobStore；其固定四文件、628,926 字节已经单独获批并校验收齐。关闭时的真实数据库锁竞争、故障恢复、失败原始记录和证据边界见第 26 节，不把显式扫描或重复重跑累计成新覆盖。
 
+**T-12 正在实施，尚未验收或更新展示服务。** 素材中的新“模拟解析”明确不读取原件内容、不做 ASR/OCR、不调用外部服务；用于验证持久结果、有限重试和模拟用量。现有依赖足够，本批没有新增下载。开发、冻结、自审、正式测试及发布证据另记 task.md 第 27 节，不借用 T-11 的通过结果。
+
 ## 文档与目录
 
 | 路径 | 用途 |
 |---|---|
 | [prd.md](prd.md)、[design.md](design.md)、[task.md](task.md) | 需求、设计、任务与真实验收记录 |
-| `api/openapi.yaml` | 投递、日历、学习、总览、任务、素材与提醒/通知 API；生成 `web/src/api/schema.d.ts` |
+| `api/openapi.yaml` | 投递、日历、学习、总览、任务、素材、提醒/通知及模拟解析 API；生成 `web/src/api/schema.d.ts` |
 | `web/` | React、TypeScript、React Router、TanStack Query、RHF/Zod |
 | `server/` | Java 25 开发/编译/运行、Spring Boot、Security、MyBatis-Plus、Flyway |
 | `compose.yaml` | 独立、固定摘要的 MySQL 8.4 LTS，仅绑定本机 |
@@ -152,7 +154,7 @@ HTTP 请求完成事件输出 JSON、服务器生成的 `request_id`、有限业
 
 ## 后台任务：真实队列与独立 Worker
 
-`JobService` 在一个事务内保存输入快照、任务、阶段、首条 Outbox 和幂等记录；执行结果与下一阶段事件同事务提交。Worker 从持久记录恢复 owner，以数据库时间、租约代次、输入版本和终态检查约束发布；处理器和传输等待都在事务外。生产入口 `--worker` 运行非 Web 的 `WorkerProcess` / `RabbitJobRuntime`，使用官方客户端、持久消息、durable 拓扑与手动 ack；Web 进程不连接 broker。当前启用素材时注册 `asset.verify`、`asset.cleanup`、`reminder.prepare` 三个生产 Handler；没有 AI Handler 或测试传输回退。未注册步骤持久失败为 `UNSUPPORTED_STEP`，不会伪造成功。
+`JobService` 在一个事务内保存输入快照、任务、阶段、首条 Outbox 和幂等记录；执行结果与下一阶段事件同事务提交。Worker 从持久记录恢复 owner，以数据库时间、租约代次、输入版本和终态检查约束发布；处理器和传输等待都在事务外。生产入口 `--worker` 运行非 Web 的 `WorkerProcess` / `RabbitJobRuntime`，使用官方客户端、持久消息、durable 拓扑与手动 ack；Web 进程不连接 broker。启用素材时注册 `asset.verify`、`asset.cleanup`、`reminder.prepare`；T-12 代码在明确启用模拟模式时另注册 `material.parse`，但它只调用 `DemoProvider`，没有真实 AI Handler 或测试传输回退。未注册步骤持久失败为 `UNSUPPORTED_STEP`，不会伪造成功。
 
 仅首次且 `.env.jobs` 不存在时运行 `node scripts/jobs.mjs init`，生成被忽略的 `0600` 凭据文件；不覆盖现有文件。后续在工作区根目录使用：
 

@@ -11,7 +11,7 @@ const time = z.iso.datetime({ offset: true })
 const count = z.int().nonnegative()
 const jobState = z.enum(['QUEUED', 'RUNNING', 'RETRY_WAIT', 'COMPLETED', 'FAILED', 'CANCELLED', 'EXPIRED'])
 const failure = z.enum(['TRANSIENT_FAILURE', 'PERMANENT_FAILURE', 'INVALID_RESULT', 'UNSUPPORTED_STEP', 'LEASE_EXPIRED']).nullable()
-const job = z.object({
+export const processingJobSchema = z.object({
   id: uuid, operation: z.string(), processor_version: z.string(), state: jobState, version: count,
   input_snapshot_id: uuid, input_revision: z.int().positive(), input_available: z.boolean(), created_at: time, updated_at: time,
   steps: z.array(z.object({
@@ -38,7 +38,7 @@ const asset = z.object({
     bytes: z.int().positive(), duration_millis: z.int().positive().nullable(), width: z.int().positive().nullable(),
     height: z.int().positive().nullable(), pages: z.int().positive().nullable(),
   }).nullable(),
-  verification: job.nullable(), cleanup: job.nullable(), can_confirm: z.boolean(), can_retry: z.boolean(), can_download: z.boolean(), can_recover_upload: z.boolean(),
+  verification: processingJobSchema.nullable(), cleanup: processingJobSchema.nullable(), can_confirm: z.boolean(), can_retry: z.boolean(), can_download: z.boolean(), can_recover_upload: z.boolean(),
 }) satisfies z.ZodType<Asset>
 const page = z.object({ items: z.array(asset), next_cursor: z.string().nullable() }) satisfies z.ZodType<Schemas['AssetPage']>
 

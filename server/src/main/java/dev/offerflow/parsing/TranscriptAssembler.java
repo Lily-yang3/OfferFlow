@@ -1,0 +1,129 @@
+package dev.offerflow.parsing;
+
+import java.util.*;
+import dev.offerflow.assets.AssetModels;
+import dev.offerflow.parsing.ParsingModels.*;
+
+public final class TranscriptAssembler {
+	private static final long WINDOW_MILLIS = 600_000;
+	private static final long OVERLAP_MILLIS = 10_000;
+	private static final int MAX_SEGMENTS = 100;
+	private static final int MAX_TEXT = 120;
+	private TranscriptAssembler() {}
+
+	public static List<ChunkWindow> windows(long durationMillis) {
+		if (durationMillis < 1 || durationMillis > 3_600_000) throw invalid();
+		var result = new ArrayList<ChunkWindow>();
+		for (long start = 0; start < durationMillis; start += WINDOW_MILLIS - OVERLAP_MILLIS) {
+			var duration = Math.min(WINDOW_MILLIS, durationMillis - start);
+			result.add(new ChunkWindow(result.size(), start, duration));
+			if (start + duration == durationMillis) break;
+		}
+		return List.copyOf(result);
+	}
+
+	public static List<Segment> assemble(AssetModels.Media media, ProviderResult response) {
+		if (response == null || response.audio() == null || response.fragments() == null) throw invalid();
+		if (media.format().kind() == AssetModels.Kind.AUDIO) {
+			if (!response.fragments().isEmpty()) throw invalid();
+			return audio(windows(media.durationMillis()), response.audio());
+		}
+		if (!response.audio().isEmpty() || response.fragments().isEmpty() || response.fragments().size() > MAX_SEGMENTS) throw invalid();
+		var result = new ArrayList<Segment>();
+		var pages = new HashSet<Integer>();
+		int previousPage = 0;
+		for (var fragment : response.fragments()) {
+			if (fragment == null) throw invalid();
+			text(fragment.text(), fragment.unrecognized());
+			if (media.format().kind() == AssetModels.Kind.IMAGE) {
+				if (fragment.page() != null) throw invalid();
+			} else {
+				if (fragment.page() == null || fragment.page() < 1 || fragment.page() > media.pages()
+						|| fragment.page() < previousPage) throw invalid();
+				previousPage = fragment.page();
+				pages.add(fragment.page());
+			}
+			result.add(new Segment("s" + (result.size() + 1), null, null, fragment.page(), fragment.text(), fragment.unrecognized()));
+		}
+		if (media.format().kind() == AssetModels.Kind.PDF && pages.size() != media.pages()) throw new ParsingFailure(Problem.MISSING_CHUNKS);
+		return List.copyOf(result);
+	}
+
+	public static List<Segment> audio(List<ChunkWindow> expected, List<AudioChunk> chunks) {
+		if (expected == null || expected.isEmpty() || expected.size() > 7 || chunks == null) throw invalid();
+		if (chunks.size() != expected.size()) throw new ParsingFailure(Problem.MISSING_CHUNKS);
+		var byIndex = new HashMap<Integer, AudioChunk>();
+		for (var chunk : chunks) {
+			if (chunk == null || chunk.index() < 0 || chunk.index() >= expected.size()
+					|| byIndex.putIfAbsent(chunk.index(), chunk) != null) throw invalid();
+		}
+		record Located(int chunk, long start, long end, String text, boolean unrecognized) {}
+		var positioned = new ArrayList<Located>();
+		long coveredEnd = 0;
+		for (int index = 0; index < expected.size(); index++) {
+			var window = expected.get(index);
+			if (window == null || window.index() != index || window.offsetMillis() < 0 || window.durationMillis() < 1
+					|| window.durationMillis() > WINDOW_MILLIS || window.offsetMillis() > coveredEnd
+					|| window.offsetMillis() + window.durationMillis() > 3_600_000
+					|| (index > 0 && window.offsetMillis() <= expected.get(index - 1).offsetMillis())) throw invalid();
+			coveredEnd = Math.max(coveredEnd, window.offsetMillis() + window.durationMillis());
+			var chunk = byIndex.get(index);
+			if (chunk == null) throw new ParsingFailure(Problem.MISSING_CHUNKS);
+			if (chunk.utterances() == null || chunk.utterances().isEmpty()) throw invalid();
+			for (var utterance : chunk.utterances()) {
+				if (utterance == null || utterance.startMillis() < 0 || utterance.endMillis() <= utterance.startMillis()
+						|| utterance.endMillis() > window.durationMillis()) throw invalid();
+				text(utterance.text(), utterance.unrecognized());
+				positioned.add(new Located(index, window.offsetMillis() + utterance.startMillis(),
+					window.offsetMillis() + utterance.endMillis(), utterance.text(), utterance.unrecognized()));
+				if (positioned.size() > MAX_SEGMENTS * 2) throw invalid();
+			}
+		}
+		positioned.sort(Comparator.comparingLong(Located::start).thenComparingLong(Located::end).thenComparingInt(Located::chunk));
+		var accepted = new ArrayList<Located>();
+		for (var item : positioned) {
+			// Only exact text at the same global interval in different chunks is deduplicated.
+			var duplicate = accepted.stream().anyMatch(prior -> prior.chunk() != item.chunk() && !item.unrecognized()
+				&& !prior.unrecognized() && prior.text().equals(item.text()) && prior.start() == item.start() && prior.end() == item.end());
+			if (!duplicate) accepted.add(item);
+		}
+		if (accepted.size() > MAX_SEGMENTS) throw invalid();
+		var result = new ArrayList<Segment>();
+		for (var item : accepted) result.add(new Segment("s" + (result.size() + 1), item.start(), item.end(), null, item.text(), item.unrecognized()));
+		return List.copyOf(result);
+	}
+
+	static void validateSegments(AssetModels.Media media, List<Segment> segments) {
+		if (segments == null || segments.isEmpty() || segments.size() > MAX_SEGMENTS) throw invalid();
+		long previousStart = -1;
+		int previousPage = 0;
+		var pages = new HashSet<Integer>();
+		for (int index = 0; index < segments.size(); index++) {
+			var segment = segments.get(index);
+			if (segment == null || !("s" + (index + 1)).equals(segment.id())) throw invalid();
+			text(segment.text(), segment.unrecognized());
+			if (media.format().kind() == AssetModels.Kind.AUDIO) {
+				if (segment.startMillis() == null || segment.endMillis() == null || segment.page() != null
+						|| segment.startMillis() < 0 || segment.startMillis() < previousStart
+						|| segment.endMillis() <= segment.startMillis() || segment.endMillis() > media.durationMillis()) throw invalid();
+				previousStart = segment.startMillis();
+			} else {
+				if (segment.startMillis() != null || segment.endMillis() != null) throw invalid();
+				if (media.format().kind() == AssetModels.Kind.IMAGE) {
+					if (segment.page() != null) throw invalid();
+				} else {
+					if (segment.page() == null || segment.page() < 1 || segment.page() > media.pages() || segment.page() < previousPage) throw invalid();
+					previousPage = segment.page();
+					pages.add(segment.page());
+				}
+			}
+		}
+		if (media.format().kind() == AssetModels.Kind.PDF && pages.size() != media.pages()) throw new ParsingFailure(Problem.MISSING_CHUNKS);
+	}
+
+	private static void text(String text, boolean unrecognized) {
+		if (text == null || text.length() > MAX_TEXT || text.codePoints().anyMatch(Character::isISOControl)
+				|| (unrecognized ? !text.isEmpty() : text.isBlank())) throw invalid();
+	}
+	private static ParsingFailure invalid() { return new ParsingFailure(Problem.INVALID_RESPONSE); }
+}

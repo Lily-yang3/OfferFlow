@@ -8,6 +8,7 @@ import { assetsApi } from '../../api/assets'
 import type { Asset, AssetKind } from '../../api/assets'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
+import { MaterialParsing } from '../parsing/MaterialParsing'
 
 const kinds: { value: AssetKind; label: string; accept: string; limit: number; hint: string }[] = [
   { value: 'AUDIO', label: '面试录音', accept: '.mp3,.m4a,.wav', limit: 200_000_000, hint: 'MP3 / M4A / WAV · 200 MB · 最多 60 分钟' },
@@ -117,7 +118,7 @@ function InterviewAssets({ applicationId, interviewId }: { applicationId: string
       <p className="detail-job">{application.data.job_title} · {interview.data.round_name}</p></div>
       <span className="stage-pill">{interviewStatuses.find((status) => status.value === interview.data.status)?.label}</span></div>
     <div className="asset-scope-note"><strong>私有原件 · 先核验，再访问</strong>
-      <p>仅本人可访问这轮素材。后台检查真实格式和资源限制，不会转写录音、识别图片文字或调用 AI。请仅上传你有权使用的文件。</p></div>
+      <p>仅本人可访问这轮素材。后台检查真实格式和资源限制，不会转写录音、识别图片文字或调用 AI；核验后可单独体验明确标记的模拟解析。请仅上传你有权使用的文件。</p></div>
     <section className="panel asset-upload" aria-labelledby="upload-title">
       <span className="section-label">添加到当前面试</span><h2 id="upload-title">上传一份素材</h2>
       <form className="form-stack" onSubmit={(event) => { event.preventDefault(); setMessage(''); upload.mutate() }}>
@@ -153,6 +154,7 @@ function InterviewAssets({ applicationId, interviewId }: { applicationId: string
 
 function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: string; timeZone: string; changed: () => void }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [parsingOpen, setParsingOpen] = useState(false)
   const attempt = useRef<{ action: 'complete' | 'retry' | 'delete'; version: number; key: string } | null>(null)
   const action = useMutation({
     mutationKey: ['asset-action', owner, asset.id],
@@ -197,6 +199,8 @@ function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: s
     <div className="form-actions asset-actions">
       {asset.can_download && <button className="button button--small button--plain" disabled={download.isPending || action.isPending}
         onClick={() => download.mutate()}>{download.isPending ? '正在核对原件…' : '下载已核验原件'}</button>}
+      {asset.can_download && <button className="button button--small button--plain" disabled={action.isPending}
+        aria-expanded={parsingOpen} onClick={() => setParsingOpen(value => !value)}>{parsingOpen ? '收起解析演示' : '查看解析演示'}</button>}
       {asset.can_confirm && <button className="button button--small" disabled={action.isPending} onClick={() => action.mutate('complete')}>提交后台核验</button>}
       {asset.can_recover_upload && <button className="button button--small button--plain" disabled={action.isPending} onClick={() => action.mutate('recover')}>核对存储回执</button>}
       {asset.can_retry && <button className="button button--small button--plain" disabled={action.isPending} onClick={() => action.mutate('retry')}>
@@ -205,10 +209,11 @@ function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: s
         onClick={() => setConfirmDelete(true)}>删除原件</button>}
     </div>
     {confirmDelete && !asset.delete_requested_at && <div className="asset-delete-confirm" role="group" aria-label="确认删除原件">
-      <p>确认后立即停止新读取，并排队清理这份原件。操作不能撤销，已下载的文件不会被收回。</p>
+      <p>确认后立即停止原件和解析正文的新读取，阻止在途解析发布，并排队清理原件。解析历史暂保留但不可读取，不表示全部派生数据已物理清除。操作不能撤销，已下载的文件不会被收回。</p>
       <div className="form-actions"><button className="button button--small" disabled={action.isPending} onClick={() => action.mutate('delete')}>确认删除</button>
         <button className="text-button" disabled={action.isPending} onClick={() => setConfirmDelete(false)}>保留原件</button></div>
     </div>}
     <ErrorNotice error={action.error || download.error} />
+    {asset.can_download && parsingOpen && <MaterialParsing asset={asset} owner={owner} timeZone={timeZone} />}
   </article>
 }

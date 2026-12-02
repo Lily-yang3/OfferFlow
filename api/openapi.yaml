@@ -932,7 +932,7 @@ paths:
       - {$ref: '#/components/parameters/ExpectedUser'}
     post:
       operationId: deleteOriginal
-      description: Immediately tombstone new access, invalidate verification and queue a fenced cleanup. DELETING is not deletion success. DELETED requires a persisted empty-object barrier proof; it does not retract already-started reads, downloaded files, backups or derived content.
+      description: Immediately tombstone new access, invalidate verification and every nonterminal parsing input under the same asset lock, and queue a fenced cleanup. Parsing reads refuse deleted sources. DELETING is not deletion success. DELETED requires a persisted empty-object barrier proof; it does not retract already-started reads, downloaded files, backups or physically erase retained parsing checkpoints.
       parameters:
         - {$ref: '#/components/parameters/CsrfHeader'}
         - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -961,6 +961,71 @@ paths:
             image/jpeg: {schema: {type: string, format: binary}}
             application/pdf: {schema: {type: string, format: binary}}
         default: {$ref: '#/components/responses/Error'}
+  /parsing/capabilities:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: parsingCapabilities
+      responses:
+        '200':
+          description: Explicit deployment capabilities. Only the local profile enables synthetic parsing by default; no real provider or fallback exists.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParsingCapabilities'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/parses:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: materialParses
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 5}}
+      responses:
+        '200':
+          description: Owned persistent history, newest created_at/id first. Deleted or foreign sources return 404 without result text.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialParsePage'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createMaterialParse
+      description: Explicit DEMO request for a READY original. Results are synthetic fixtures, not ASR/OCR or evidence of uploaded content. Asset lock serializes creation with deletion and prevents concurrent active parses of the same original. Source digest/version, job/input, Outbox and idempotency are committed together.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateMaterialParse'}
+      responses:
+        '201': {$ref: '#/components/responses/MaterialParse'}
+        default: {$ref: '#/components/responses/Error'}
+  /parses/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: materialParse
+      responses:
+        '200': {$ref: '#/components/responses/MaterialParse'}
+        default: {$ref: '#/components/responses/Error'}
+  /parses/{id}/retry:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: retryMaterialParse
+      description: Requires current job version and can_retry. Recover an exhausted dispatch without resetting counters, or append one successor for a failed/cancelled execution. The root request's six-call/600-credit simulated budget is shared across retries; unknown usage remains reserved. No permanent invalid-result retry.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody: {$ref: '#/components/requestBodies/AssetVersion'}
+      responses:
+        '200': {$ref: '#/components/responses/MaterialParse'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: OFFERFLOW_SESSION}
@@ -985,6 +1050,11 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/VersionInput'}
   responses:
+    MaterialParse:
+      description: Persistent job and simulated usage. Result text appears only for an available committed checkpoint whose run/source/generation/settled invocation match. No source body, provider credential or external URL is returned.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/MaterialParse'}
     Asset:
       description: Current persistent asset state; object key, upload token and credentials are never exposed. Stale versions return 409.
       content:
@@ -1433,6 +1503,86 @@ components:
       properties:
         unread_count: {type: integer, minimum: 0}
         checked_at: {type: string, format: date-time}
+    ParsingCapabilities:
+      type: object
+      required: [demo_enabled, real_provider_enabled, processor_version]
+      properties:
+        demo_enabled: {type: boolean}
+        real_provider_enabled: {type: boolean, const: false}
+        processor_version: {type: string, const: demo-v1}
+    ParsingScenario:
+      type: string
+      enum: [SUCCESS, RATE_LIMIT_ONCE, TIMEOUT_UNKNOWN, INVALID_RESPONSE]
+    ParsingProblem:
+      type: [string, 'null']
+      enum: [RATE_LIMITED, TIMEOUT_UNKNOWN, INVALID_RESPONSE, MISSING_CHUNKS, BUDGET_EXCEEDED, PRICE_UNKNOWN, SOURCE_UNAVAILABLE, DISPATCH_FAILED, EXECUTION_FAILED, INPUT_UNAVAILABLE, null]
+    CreateMaterialParse:
+      type: object
+      additionalProperties: false
+      required: [asset_version, scenario, demo_acknowledged]
+      properties:
+        asset_version: {type: integer, minimum: 0}
+        scenario: {$ref: '#/components/schemas/ParsingScenario'}
+        demo_acknowledged: {type: boolean, const: true, description: Explicit acknowledgment that content and locations are fixtures, not recognition}
+    ParsingSegment:
+      type: object
+      required: [id, start_millis, end_millis, page, text, unrecognized]
+      properties:
+        id: {type: string, pattern: '^s[1-9][0-9]*$', description: Stable within this immutable result, not a T13 evidence id}
+        start_millis: {type: [integer, 'null'], minimum: 0, maximum: 3600000}
+        end_millis: {type: [integer, 'null'], minimum: 1, maximum: 3600000}
+        page: {type: [integer, 'null'], minimum: 1, maximum: 100}
+        text: {type: string, maxLength: 120, description: Empty only for explicitly unrecognized content; synthetic in demo-v1}
+        unrecognized: {type: boolean}
+    ParsingResult:
+      type: object
+      required: [parse_id, asset_id, source_sha256, processor_version, simulated, reservation_id, segments]
+      properties:
+        parse_id: {type: string, format: uuid}
+        asset_id: {type: string, format: uuid}
+        source_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        processor_version: {type: string, const: demo-v1}
+        simulated: {type: boolean, const: true}
+        reservation_id: {type: string, format: uuid}
+        segments: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/ParsingSegment'}}
+    ParsingUsage:
+      type: object
+      required: [currency, limit_micros, settled_micros, reserved_micros, unknown_micros, calls, call_limit, remaining_micros]
+      description: Integer micro-credits only, not money or a real price. Unknown invocations retain their full reservation, including expired leases or process loss. UTC-day owner/global admission limits also apply server-side. Remaining does not promise future admission.
+      properties:
+        currency: {type: string, const: DEMO_CREDIT}
+        limit_micros: {type: integer, minimum: 0}
+        settled_micros: {type: integer, minimum: 0}
+        reserved_micros: {type: integer, minimum: 0}
+        unknown_micros: {type: integer, minimum: 0}
+        calls: {type: integer, minimum: 0, maximum: 6}
+        call_limit: {type: integer, const: 6}
+        remaining_micros: {type: integer, minimum: 0}
+    MaterialParse:
+      type: object
+      required: [id, asset_id, root_id, previous_id, source_version, source_sha256, processor_version, simulated, scenario, created_at, job, problem, result, usage, can_retry]
+      properties:
+        id: {type: string, format: uuid}
+        asset_id: {type: string, format: uuid}
+        root_id: {type: string, format: uuid}
+        previous_id: {type: [string, 'null'], format: uuid}
+        source_version: {type: integer, minimum: 0}
+        source_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        processor_version: {type: string, const: demo-v1}
+        simulated: {type: boolean, const: true}
+        scenario: {$ref: '#/components/schemas/ParsingScenario'}
+        created_at: {type: string, format: date-time}
+        job: {$ref: '#/components/schemas/ProcessingJob'}
+        problem: {$ref: '#/components/schemas/ParsingProblem'}
+        result: {oneOf: [{$ref: '#/components/schemas/ParsingResult'}, {type: 'null'}]}
+        usage: {$ref: '#/components/schemas/ParsingUsage'}
+        can_retry: {type: boolean}
+    MaterialParsePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/MaterialParse'}}
+        next_cursor: {type: [string, 'null']}
     AssetKind: {type: string, enum: [AUDIO, IMAGE, PDF]}
     InitializeAsset:
       type: object

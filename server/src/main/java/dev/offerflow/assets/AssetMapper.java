@@ -101,6 +101,13 @@ public interface AssetMapper {
 		""")
 	String result(@Param("owner") UUID owner, @Param("job") UUID job);
 
+	@Select("""
+		SELECT j.id FROM material_parses p JOIN processing_jobs j ON j.owner_id=p.owner_id AND j.id=p.job_id
+		WHERE p.owner_id=#{owner} AND p.asset_id=#{asset} AND j.state IN ('QUEUED','RUNNING','RETRY_WAIT')
+		ORDER BY j.input_snapshot_id,j.id
+		""")
+	List<UUID> activeParsingJobs(@Param("owner") UUID owner, @Param("asset") UUID asset);
+
 	@Select("SELECT " + COLUMNS + """
 		 FROM assets WHERE delete_requested_at IS NULL AND verification_job_id IS NULL
 		AND upload_expires_at<=UTC_TIMESTAMP(6) ORDER BY upload_expires_at,id LIMIT #{limit}

@@ -139,6 +139,9 @@
 						<exclude>**/RabbitBrokerIT.java</exclude>
 						<exclude>**/AssetStorageIT.java</exclude>
 						<exclude>**/ReminderDeliveryIT.java</exclude>
+						<exclude>**/ParsingCoreIT.java</exclude>
+						<exclude>**/ParsingMigrationIT.java</exclude>
+						<exclude>**/ParsingDeliveryIT.java</exclude>
 					</excludes>
 				</configuration>
 				<executions>
