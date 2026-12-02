@@ -68,7 +68,7 @@ class RabbitConsumerTest {
 		deliver();
 		assertThat(failure.get()).isInstanceOf(DataAccessResourceFailureException.class);
 		verifyNoInteractions(channel);
-		when(jobs.claim(event, workerId)).thenReturn(new Claim(ClaimStatus.DUPLICATE, null));
+		doReturn(new Claim(ClaimStatus.DUPLICATE, null)).when(jobs).claim(event, workerId);
 		doThrow(new IOException("injected lost ack")).when(channel).basicAck(7, false);
 		deliver();
 		assertThat(failure.get()).isInstanceOf(IOException.class);
