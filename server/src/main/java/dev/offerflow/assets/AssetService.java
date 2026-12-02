@@ -75,6 +75,7 @@ public class AssetService {
 		var row = locked(owner, id);
 		token(row, token);
 		active(row);
+		if (!row.uploadExpiresAt().isAfter(jobMapper.now())) throw conflict("UPLOAD_NOT_OPEN", "这次上传已过期，不能再发送原件。");
 		if (row.uploadState() != UploadState.RECEIVING) throw conflict("UPLOAD_NOT_RECEIVING", "上传状态已改变。");
 		if (digest.bytes() != row.expectedBytes()) throw conflict("UPLOAD_LENGTH_MISMATCH", "收到的文件长度与上传声明不一致。");
 		changed(mapper.stage(row, digest, jobMapper.now()));
@@ -227,10 +228,14 @@ public class AssetService {
 		boolean retry = false;
 		if (row.deleteRequestedAt() != null) {
 			if (cleanup == null) throw new IllegalStateException("Deletion has no cleanup job");
-			if (cleanup.state() == JobModels.JobState.COMPLETED) {
+			if (!cleanup.inputAvailable()) {
+				state = State.DELETE_FAILED; problem = Problem.INPUT_UNAVAILABLE;
+			} else if (cleanup.state() == JobModels.JobState.COMPLETED) {
 				var proof = json.readValue(result(row, cleanup, Purpose.CLEANUP), Cleanup.class);
 				if (!row.id().equals(proof.assetId()) || !UploadPolicy.CLEANUP_STRATEGY.equals(proof.strategy())
-						|| proof.retainedBytes() != 0 || !proof.markerPresent()) throw new IllegalStateException("Invalid cleanup proof");
+						|| proof.retainedBytes() == null || proof.retainedBytes() != 0 || !proof.markerPresent()) {
+					throw new IllegalStateException("Invalid cleanup proof");
+				}
 				state = State.DELETED;
 			} else {
 				retry = retryable(cleanup);
@@ -267,7 +272,7 @@ public class AssetService {
 				if (state == State.FAILED) { problem = Problem.EXECUTION_FAILED; retry = retryable(verification); }
 			}
 		} else {
-			state = switch (row.uploadState()) {
+			state = !row.uploadExpiresAt().isAfter(jobMapper.now()) ? State.UPLOAD_EXPIRED : switch (row.uploadState()) {
 				case WAITING -> State.WAITING_UPLOAD; case RECEIVING, STORING -> State.UPLOADING;
 				case STORED -> State.WAITING_CONFIRMATION; case FAILED -> State.UPLOAD_FAILED;
 			};
@@ -281,6 +286,10 @@ public class AssetService {
 		var name = purpose == Purpose.VERIFY ? "asset.verify" : "asset.cleanup";
 		if (!name.equals(job.operation()) || job.steps().size() != 1 || !name.equals(job.steps().getFirst().name())
 				|| job.steps().getFirst().state() != JobModels.StepState.COMPLETED) throw new IllegalStateException("Invalid asset job definition");
+		var run = mapper.runByJob(row.ownerId(), job.id());
+		if (run == null || !row.id().equals(run.assetId()) || run.purpose() != purpose) {
+			throw new IllegalStateException("Asset result has no matching durable run");
+		}
 		var result = mapper.result(row.ownerId(), job.id());
 		if (result == null) throw new IllegalStateException("Missing committed asset checkpoint");
 		return result;

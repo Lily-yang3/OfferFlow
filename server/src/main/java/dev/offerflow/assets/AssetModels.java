@@ -13,7 +13,7 @@ public final class AssetModels {
 	public enum UploadFailure { READ_FAILED, LENGTH_MISMATCH, REMOTE_UNKNOWN, REMOTE_REJECTED }
 	public enum Purpose { VERIFY, CLEANUP }
 	public enum State {
-		WAITING_UPLOAD, UPLOADING, UPLOAD_FAILED, WAITING_CONFIRMATION,
+		WAITING_UPLOAD, UPLOADING, UPLOAD_FAILED, UPLOAD_EXPIRED, WAITING_CONFIRMATION,
 		QUEUED, VERIFYING, RETRY_WAIT, READY, REJECTED, FAILED, DELETING, DELETE_FAILED, DELETED
 	}
 	public enum Problem {
@@ -46,7 +46,7 @@ public final class AssetModels {
 
 	public record Media(Format format, String sha256, long bytes, Long durationMillis, Integer width, Integer height, Integer pages) {}
 	public record Verification(UUID assetId, String sha256, boolean valid, Problem problem, Media media) {}
-	public record Cleanup(UUID assetId, String strategy, long retainedBytes, boolean markerPresent) {}
+	public record Cleanup(UUID assetId, String strategy, Long retainedBytes, boolean markerPresent) {}
 	public record View(UUID id, UUID applicationId, UUID interviewId, String fileName, String declaredContentType,
 		Kind kind, long bytes, State state, long version, Instant createdAt, Instant updatedAt, Instant uploadExpiresAt,
 		Instant deleteRequestedAt, UploadFailure uploadFailure, Problem problem, Media media,

@@ -41,7 +41,7 @@ CREATE TABLE assets (
         OR (upload_state <> 'WAITING' AND upload_token IS NOT NULL)),
     CONSTRAINT ck_asset_digest CHECK (
         (sha256 IS NULL AND received_bytes IS NULL)
-        OR (sha256 IS NOT NULL AND received_bytes = expected_bytes)),
+        OR (sha256 IS NOT NULL AND received_bytes IS NOT NULL AND received_bytes = expected_bytes)),
     CONSTRAINT ck_asset_stored CHECK (upload_state NOT IN ('STORING', 'STORED') OR sha256 IS NOT NULL),
     CONSTRAINT ck_asset_version CHECK (version >= 0),
     CONSTRAINT ck_asset_expiry CHECK (upload_expires_at > created_at),

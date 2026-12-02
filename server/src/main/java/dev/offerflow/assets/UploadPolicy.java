@@ -44,6 +44,7 @@ public final class UploadPolicy {
 	}
 
 	public static Format extension(String name) {
+		if (!name.contains(".")) throw invalid("UNSUPPORTED_FILE_TYPE", "文件名需包含受支持的扩展名。");
 		return switch (name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)) {
 			case "mp3" -> Format.MP3; case "m4a" -> Format.M4A; case "wav" -> Format.WAV;
 			case "png" -> Format.PNG; case "jpg", "jpeg" -> Format.JPEG; case "pdf" -> Format.PDF;

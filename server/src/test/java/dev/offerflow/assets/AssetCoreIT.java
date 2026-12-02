@@ -123,6 +123,8 @@ class AssetCoreIT {
 		assertCode(() -> assets.stageUpload(owner, fresh.id(), UUID.randomUUID(), DIGEST), "UPLOAD_TOKEN_MISMATCH");
 		assertCode(() -> assets.stageUpload(owner, fresh.id(), receiving.uploadToken(), new Digest(HASH, 101)), "UPLOAD_LENGTH_MISMATCH");
 		assets.stageUpload(owner, fresh.id(), receiving.uploadToken(), DIGEST);
+		assertThatThrownBy(() -> db.update("UPDATE assets SET received_bytes=NULL WHERE owner_id=? AND id=?",
+			owner.toString(), fresh.id().toString())).isInstanceOf(DataIntegrityViolationException.class);
 		assertCode(() -> assets.recordStored(owner, fresh.id(), receiving.uploadToken(), new Digest("b".repeat(64), 100)), "UPLOAD_RECEIPT_MISMATCH");
 		var unknown = assets.recordUploadFailure(owner, fresh.id(), receiving.uploadToken(), UploadFailure.REMOTE_UNKNOWN);
 		assertThat(unknown.state()).isEqualTo(State.UPLOAD_FAILED);
@@ -190,11 +192,33 @@ class AssetCoreIT {
 		var queued = queued();
 		jobs.complete(claim(queued.verification()), verification(UUID.randomUUID()));
 		assertThatThrownBy(() -> assets.get(owner, queued.id())).isInstanceOf(IllegalStateException.class);
+		var wrongBytes = queued();
+		jobs.complete(claim(wrongBytes.verification()), json.writeValueAsString(new Verification(wrongBytes.id(), HASH, true, null,
+			new Media(Format.PDF, "b".repeat(64), 100, null, null, null, 1))));
+		assertThatThrownBy(() -> assets.readableOriginal(owner, wrongBytes.id())).isInstanceOf(IllegalStateException.class);
+		var wrongRun = queued();
+		var another = queued();
+		jobs.complete(claim(another.verification()), verification(wrongRun.id()));
+		db.update("UPDATE assets SET verification_job_id=? WHERE owner_id=? AND id=?",
+			another.verification().id().toString(), owner.toString(), wrongRun.id().toString());
+		assertThatThrownBy(() -> assets.readableOriginal(owner, wrongRun.id())).isInstanceOf(IllegalStateException.class);
 
-		var fresh = assets.initialize(owner, UUID.randomUUID(), input());
-		var deleting = assets.delete(owner, fresh.id(), UUID.randomUUID(), new VersionInput(fresh.version()));
-		jobs.complete(claim(deleting.cleanup()), json.writeValueAsString(new Cleanup(fresh.id(), UploadPolicy.CLEANUP_STRATEGY, 0, false)));
-		assertThatThrownBy(() -> assets.get(owner, fresh.id())).isInstanceOf(IllegalStateException.class);
+		for (var invalid : List.of("missing-marker", "nonempty", "wrong-asset", "no-fence", "null-size", "missing-size")) {
+			var fresh = assets.initialize(owner, UUID.randomUUID(), input());
+			var deleting = assets.delete(owner, fresh.id(), UUID.randomUUID(), new VersionInput(fresh.version()));
+			var proof = switch (invalid) {
+				case "missing-marker" -> new Cleanup(fresh.id(), UploadPolicy.CLEANUP_STRATEGY, 0L, false);
+				case "nonempty" -> new Cleanup(fresh.id(), UploadPolicy.CLEANUP_STRATEGY, 1L, true);
+				case "wrong-asset" -> new Cleanup(UUID.randomUUID(), UploadPolicy.CLEANUP_STRATEGY, 0L, true);
+				case "null-size", "missing-size" -> new Cleanup(fresh.id(), UploadPolicy.CLEANUP_STRATEGY, null, true);
+				default -> new Cleanup(fresh.id(), "delete-object-only", 0L, true);
+			};
+			var content = invalid.equals("missing-size")
+				? json.writeValueAsString(java.util.Map.of("asset_id", fresh.id(), "strategy", UploadPolicy.CLEANUP_STRATEGY, "marker_present", true))
+				: json.writeValueAsString(proof);
+			jobs.complete(claim(deleting.cleanup()), content);
+			assertThatThrownBy(() -> assets.get(owner, fresh.id())).isInstanceOf(IllegalStateException.class);
+		}
 	}
 
 	@Test
@@ -291,11 +315,18 @@ class AssetCoreIT {
 		var fresh = assets.initialize(owner, UUID.randomUUID(), input());
 		var receiving = assets.beginUpload(owner, fresh.id(), fresh.version());
 		db.update("UPDATE assets SET created_at=UTC_TIMESTAMP(6)-INTERVAL 2 HOUR,upload_expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 HOUR WHERE id=?", fresh.id().toString());
+		assertThat(assets.get(owner, fresh.id()).state()).isEqualTo(State.UPLOAD_EXPIRED);
+		assertCode(() -> assets.stageUpload(owner, fresh.id(), receiving.uploadToken(), DIGEST), "UPLOAD_NOT_OPEN");
 		assertThat(assets.abandoned(50)).extracting(Row::id).contains(fresh.id());
 		assertThat(assets.expire(owner, fresh.id())).isTrue();
 		assertThat(assets.expire(owner, fresh.id())).isFalse();
 		assertCode(() -> assets.stageUpload(owner, fresh.id(), receiving.uploadToken(), DIGEST), "ASSET_DELETING");
 		assertThat(count("processing_jobs")).isEqualTo(1);
+		var stored = store(assets.initialize(owner, UUID.randomUUID(), input()));
+		db.update("UPDATE assets SET created_at=UTC_TIMESTAMP(6)-INTERVAL 2 HOUR,upload_expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 HOUR WHERE id=?", stored.id().toString());
+		assertThat(assets.get(owner, stored.id()).state()).isEqualTo(State.UPLOAD_EXPIRED);
+		assertThat(assets.get(owner, stored.id()).canConfirm()).isFalse();
+		assertCode(() -> assets.complete(owner, stored.id(), UUID.randomUUID(), new VersionInput(stored.version())), "UPLOAD_NOT_COMPLETE");
 		var queued = queued();
 		db.update("UPDATE assets SET created_at=UTC_TIMESTAMP(6)-INTERVAL 2 HOUR,upload_expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 HOUR WHERE id=?", queued.id().toString());
 		assertThat(assets.expire(owner, queued.id())).isFalse();
@@ -333,7 +364,7 @@ class AssetCoreIT {
 		return json.writeValueAsString(new Verification(asset, HASH, true, null, new Media(Format.PDF, HASH, 100, null, null, null, 1)));
 	}
 	private String cleanup(UUID asset) {
-		return json.writeValueAsString(new Cleanup(asset, UploadPolicy.CLEANUP_STRATEGY, 0, true));
+		return json.writeValueAsString(new Cleanup(asset, UploadPolicy.CLEANUP_STRATEGY, 0L, true));
 	}
 	private void due(UUID job) {
 		db.update("UPDATE job_steps SET next_attempt_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE job_id=? AND state='RETRY_WAIT'", job.toString());
