@@ -2,7 +2,7 @@
 
 面向应届生的全栈求职管理与面试成长应用。目标是打通投递、日程、多模态面试复盘、学习计划和人工确认，而不是只有一个聊天接口。
 
-**现有手动业务、T-09 本机后端基础与 T-10 本机素材闭环已完成直接交接复核。** 投递、日历、问题与答案修订、学习任务和完整数据总览可在本机连贯使用。现在可从面试轮次上传录音、图片和 PDF，经真实后台核验后访问原件，并查看重试与删除状态。[task.md](task.md) 第 12–24 节保留历史分层证据，第 25 节记录本次素材闭环与后续登录说明补正。任务运行页、提醒、ASR/OCR、Agent、模型质量评测和部署仍未完成，没有启用收费模型或真实个人资料。
+**现有手动业务、T-09 本机后端基础与 T-10 本机素材闭环已完成直接交接复核；T-11 站内提醒已完成本机实现与验收，待协调者交接复核。** 投递、日历、问题与答案修订、学习任务和完整数据总览可在本机连贯使用。面试轮次支持私有原件上传、真实核验、重试与删除，也可单独开启提前提醒，在通知中心查看和标记已读。[task.md](task.md) 第 12–25 节保留历史证据，第 26 节记录本次提醒闭环。任务运行页、ASR/OCR、Agent、模型质量评测和部署仍未完成，没有启用收费模型或真实个人资料。
 
 另已并入 **T-23 离线评测基础**，仅覆盖契约校验和合成输入准备，不是系统或模型质量评测完成；整合记录见 task.md 第 14 节。
 
@@ -22,14 +22,14 @@ T-10 离线核心 `8e32b55` / 文档 `313a092` 已获协调者直接复核，原
 
 最后在 `310dd12` 修正登录页过时的能力说明，明确原件保存/本地核验已可用，转写/OCR/Agent 仍不可用。该单段文案修正经直接复查、既有 10 项业务/登录测试、构建和真实 1280/320 页面核对；仅更新前端静态文件，没有重启 API/Worker 或改变会话和业务数据，补充证据见 task.md 第 25.6 节。
 
-**T-11 正在实施，尚未完成整体验收或更新现有预览。** 本批是默认关闭的面试提前 24 小时/1 小时提醒、站内未读数、分页通知与显式已读。核心/API/页面已完成离线依赖下的真实 DB、队列及浏览器验证；随后用户单独批准 `quartz:2.5.2` 固定四文件、628,926 字节批次，已按清单收齐并校验，正在接入并验证真正的 JDBC JobStore。显式调用扫描的旧测试不替代自动调度验收；不提供进程内计时器作为替代，不承诺本机关闭时准点提醒。规则与锁边界见 PRD FR-03 和设计 DES-09.1；当前发布物仍是已接受的 T-10。
+T-11 后端冻结 `604cef1`、最后两处能力文案修正 `0dbd02b` 已更新到本机预览。最终证据包括后端 25 个定向单元、前端 68 个不同单元（文案修正后重跑其中 18 项）、101 个真实 DB/HTTP/升级执行、8 个真实队列/生产 Worker 执行（3 个显式扫描、5 个自动 Quartz 执行），以及 25 项真实 Chrome 断言、10 张最终截图。自动调度使用 `Quartz 2.5.2` JDBC JobStore；其固定四文件、628,926 字节已经单独获批并校验收齐。关闭时的真实数据库锁竞争、故障恢复、失败原始记录和证据边界见第 26 节，不把显式扫描或重复重跑累计成新覆盖。
 
 ## 文档与目录
 
 | 路径 | 用途 |
 |---|---|
 | [prd.md](prd.md)、[design.md](design.md)、[task.md](task.md) | 需求、设计、任务与真实验收记录 |
-| `api/openapi.yaml` | 投递、日历、学习、总览、任务与素材 API；生成 `web/src/api/schema.d.ts` |
+| `api/openapi.yaml` | 投递、日历、学习、总览、任务、素材与提醒/通知 API；生成 `web/src/api/schema.d.ts` |
 | `web/` | React、TypeScript、React Router、TanStack Query、RHF/Zod |
 | `server/` | Java 25 开发/编译/运行、Spring Boot、Security、MyBatis-Plus、Flyway |
 | `compose.yaml` | 独立、固定摘要的 MySQL 8.4 LTS，仅绑定本机 |
@@ -46,7 +46,7 @@ T-10 离线核心 `8e32b55` / 文档 `313a092` 已获协调者直接复核，原
 
 所有命令在**当前隔离工作区**执行，不进入主工作副本或移动硬盘目录。本批已机械承接 69 个工程文件，复用独立复制的已有 Node/Maven 依赖。Node、npm、JDK 和 Docker 使用本机现有安装。后端要求 **JDK 25 编译，Java 25 运行，Maven release 25**；本机复用已安装的 Oracle JDK 25.0.4，不下载 Java 21，不承诺其他 Java 大版本兼容。
 
-首次安装会下载依赖。当前已批准并补齐 M0、T-02–T-04、task.md 第 22.1 节的 T-09 批次及第 25.1 节的 T-10 固定批次；清单外依赖、镜像、浏览器、模型、数据集和全局工具仍需单独确认。不要把此 README 的命令示例理解为新的下载授权。
+首次安装会下载依赖。当前已批准并补齐 M0、T-02–T-04、task.md 第 22.1 节的 T-09、第 25.1 节的 T-10 及第 26.1 节的 Quartz 固定批次；清单外依赖、镜像、浏览器、模型、数据集和全局工具仍需单独确认。不要把此 README 的命令示例理解为新的下载授权。
 
 ### 1. 私有配置与数据库
 
@@ -137,6 +137,7 @@ node scripts/local.mjs stop
 - 总览聚合本人完整数据，不用第一页推算；按已保存时区计算今日、近期面试/笔试、到期跟进与未完成任务，数字可打开相同筛选的分页记录。主动刷新同时重读当前分组，统计/列表分别处理失败；刷新时间与区间明确，修订证据见 task.md 第 18 节。
 - 新增资料版本创建新的 JD/简历快照；历史内容与引用不修改。空文本明确表示未提供，不代表 AI 分析成功。
 - 面试详情中的“面试素材 / 上传”连接私有原件页面，上传、核验、失败和删除分别显示；完整字节核验后才能访问，不把原始音频核验称作转写。
+- 面试详情中的“面试详情 / 提醒”可选择提前 24 小时、1 小时或关闭；默认关闭，不替旧预约自动开启。通知中心支持未读数、分页、显式已读与对应面试入口。
 - 修改携带资源版本；冲突返回 409、保留输入并刷新服务端记录，不静默覆盖。关闭表单前应自行保留需要重新应用的草稿。
 - 创建使用用户和操作范围内的幂等键。原内容重试返回原 id；同键改内容冲突。网络结果不确定时不要通过改内容来偷偷换键重复创建。
 - 会话是单实例内存 `HttpSession`，30 分钟无操作过期；重启需重新登录，不宣称分布式会话或已完成 Redis 持久化。数据库业务数据保留。
@@ -151,7 +152,7 @@ HTTP 请求完成事件输出 JSON、服务器生成的 `request_id`、有限业
 
 ## 后台任务：真实队列与独立 Worker
 
-`JobService` 在一个事务内保存输入快照、任务、阶段、首条 Outbox 和幂等记录；执行结果与下一阶段事件同事务提交。Worker 从持久记录恢复 owner，以数据库时间、租约代次、输入版本和终态检查约束发布；处理器和传输等待都在事务外。生产入口 `--worker` 运行非 Web 的 `WorkerProcess` / `RabbitJobRuntime`，使用官方客户端、持久消息、durable 拓扑与手动 ack；Web 进程不连接 broker。启用素材后注册真实的 `asset.verify` / `asset.cleanup` 两个 Handler；没有 AI Handler 或测试传输回退。空注册表仍明确告警，未注册步骤持久失败为 `UNSUPPORTED_STEP`，不会伪造成功。
+`JobService` 在一个事务内保存输入快照、任务、阶段、首条 Outbox 和幂等记录；执行结果与下一阶段事件同事务提交。Worker 从持久记录恢复 owner，以数据库时间、租约代次、输入版本和终态检查约束发布；处理器和传输等待都在事务外。生产入口 `--worker` 运行非 Web 的 `WorkerProcess` / `RabbitJobRuntime`，使用官方客户端、持久消息、durable 拓扑与手动 ack；Web 进程不连接 broker。当前启用素材时注册 `asset.verify`、`asset.cleanup`、`reminder.prepare` 三个生产 Handler；没有 AI Handler 或测试传输回退。未注册步骤持久失败为 `UNSUPPORTED_STEP`，不会伪造成功。
 
 仅首次且 `.env.jobs` 不存在时运行 `node scripts/jobs.mjs init`，生成被忽略的 `0600` 凭据文件；不覆盖现有文件。后续在工作区根目录使用：
 
@@ -172,6 +173,16 @@ broker 使用固定 arm64 摘要、独立项目/卷与 `127.0.0.1:56777`，不�
 
 任务日志用作用域 MDC 单一提供 `request_id/job_id/step_id/event_id`，不能再以 fluent key-value 重复写这些字段；嵌套调用、重复消息和异常路径均恢复调用者上下文。发布、可信消费与处理异常只记录错误类型等受限字段，不打印输入/输出或异常正文。真实 JSON 与子 JVM 日志已检查；这不等于已完成 Agent/provider 链路、监控面板或运行页。
 
+## 面试提醒与站内通知
+
+在投递详情选择某轮“面试详情 / 提醒”，勾选提前量并保存；全部取消勾选即关闭。未预约时可先保存设置，有有效预约后才建立提醒。提前 24 小时按 UTC 经过时间计算，跨夏令时不一定是前一天同一钟点，页面按账号 IANA 时区显示。
+
+MySQL 保存业务提醒；非 Web Worker 默认启动 Quartz JDBC 扫描，每 10 秒检查一次，再经 Outbox、RabbitMQ、`reminder.prepare` 和有效完成结果物化通知。需要同时看到 `job_runtime_ready`、`reminder_scheduler_ready` 及实际扫描日志；网页健康或 broker 状态本身不是提醒就绪证明。两阶段处理不是精确到秒的闹钟，本机服务关闭时不保证准点提醒。
+
+停机恢复只补面试开始前最近一项已到期提醒，较早项合并；面试已开始则过期，不再补发。改期、取消、完成或关闭使未生成的旧资格失效；已经生成的通知不撤回，保留原计划并标注变化。列表浏览与跳转不自动标已读；单独点击“标记已读”才持久保存首次阅读时间。首版只在站内保存，不发送邮件、短信或系统推送。
+
+调度器关闭时中断在途扫描，不等待整批完成；teardown 等待上限为 5 秒，超时/失败会明确记录，不能称为在途工作都完成。依赖失败退出后需按既有入口明确恢复 Worker；未完成的资格与检查点仍在数据库。没有引入操作系统自动重启、高可用承诺或对外副作用恰好一次承诺。
+
 ## 面试素材：私有原件与真实核验
 
 在投递详情的某轮面试中打开“面试素材 / 上传”。支持 MP3/M4A/WAV、PNG/JPEG 和 PDF；上传前显示十进制大小、时长、页数和像素限制。网页可刷新重读持久状态，不显示虚构百分比。内容不合格需要换文件；依赖失败可按页面允许的动作显式重试，旧任务保留。未知存储回执只核对原件，不自动重传或覆盖。
@@ -189,7 +200,7 @@ node scripts/assets.mjs status
 
 `.env.assets` 为 `0600` 且被忽略，不打印或提交。存储为 RustFS `1.0.7` 固定 arm64 镜像、专用卷与 `127.0.0.1:9007`，不发布 console；SDK 使用 `2.59.15` / URLConnection。离线构建校验工作区绑定的固定清单，使用签名本地 APT 源及 `--network=none --pull=false`，不在 macOS 安装媒体工具。新克隆没有这些被忽略的缓存或私有配置，不能直接把命令当作已准备环境。
 
-配置就绪后，按上节启动 API，并在另一个设置好 Java 25 的终端运行 `node scripts/jobs.mjs worker`。API 与 Worker 都读取素材配置，但不会互相启动。`job_runtime_ready` 的 `handler_count=2` 才是本次素材处理器注册证据；存储状态或 Web 绿灯不证明 Worker 已运行。Worker 前台进程用所属终端 Ctrl+C 停止；不要按进程名批量停止。`node scripts/assets.mjs stop-storage` 只停本工作区存储、保留卷和屏障，不应在处理期间随意执行。
+配置就绪后，按上节启动 API，并在另一个设置好 Java 25 的终端运行 `node scripts/jobs.mjs worker`。API 与 Worker 都读取素材配置，但不会互相启动。当前 `job_runtime_ready` 的 `handler_count=3` 包含两个素材 Handler 与提醒 Handler；T-10 历史的计数 2 保留在第 25 节。存储状态或 Web 绿灯不证明 Worker 已运行。Worker 前台进程用所属终端 Ctrl+C 停止；不要按进程名批量停止。`node scripts/assets.mjs stop-storage` 只停本工作区存储、保留卷和屏障，不应在处理期间随意执行。
 
 上传经后端有界暂存和完整 SHA-256，S3 条件创建不可复用键；浏览器没有 S3 凭据、PUT 授权或原件直链。真实 FFmpeg/Poppler 容器无网络、只读、非 root、无 DB/S3 凭据，限制 CPU/RAM/PID/临时空间/时间。核验通过后，代理每次核对完整原件字节与当前访问资格。删除立即阻止新读取，后台用永久零字节同键屏障替换活动原件，清理失败仍明确显示；不能撤回已开始的读取、已下载文件、备份或存储介质残留。
 
@@ -206,7 +217,7 @@ npm --prefix web run test:unit -- src/components/BackendHealth.test.tsx \
   src/api/client.test.ts src/features/BusinessFlows.test.tsx \
   src/features/calendar/time.test.ts src/features/calendar/CalendarFlows.test.tsx \
   src/features/learning/LearningFlows.test.tsx src/features/OverviewPage.test.tsx \
-  src/features/assets/InterviewAssets.test.tsx
+  src/features/assets/InterviewAssets.test.tsx src/features/notifications/NotificationFlows.test.tsx
 node --test scripts/local.test.mjs
 ```
 
@@ -228,7 +239,7 @@ node --test scripts/local.test.mjs
   -Dmaven.repo.local="$PWD/../.cache/m2" verify
 ```
 
-Surefire 负责 `*Test`，Failsafe 默认排除 `RabbitBrokerIT` 和 `AssetStorageIT`；没有执行的显式套件不计通过。普通 MySQL 集成不要求 broker；真实 broker 套件必须显式选择，并使用另一个预先准备的 `offerflow_jobs_test_*` 合成库，不能指向日常库或普通集成库。集成验证实际 HTTP、owner/CSRF/CAS、并发与回滚；升级核对旧数据、历史派发状态及已应用校验和。HTTP 测试显式启用与生产相同的 JMX。不会自动拉取 Testcontainers/Ryuk。
+Surefire 负责 `*Test`，Failsafe 默认排除 `RabbitBrokerIT`、`AssetStorageIT` 和 `ReminderDeliveryIT`；没有执行的显式套件不计通过。普通 MySQL 集成不要求 broker；真实 broker 套件必须显式选择，并使用另一个预先准备的 `offerflow_jobs_test_*` 合成库，不能指向日常库或普通集成库。集成验证实际 HTTP、owner/CSRF/CAS、并发与回滚；升级核对旧数据、历史派发状态及已应用校验和。HTTP 测试显式启用与生产相同的 JMX。不会自动拉取 Testcontainers/Ryuk。
 
 broker 套件需将私有 `.env.jobs` 中的 `OFFERFLOW_RABBIT_*` 值安全传入进程环境，并指定 `OFFERFLOW_TEST_DB_URL`、`OFFERFLOW_TEST_WORKSPACE_ID` 和 `OFFERFLOW_TEST_RABBIT_CONTAINER`。测试会核对工作区/Compose 归属，且会停止/重启该专用 broker；不能连接其他环境。编译及单元通过后运行：
 
@@ -241,6 +252,8 @@ broker 套件需将私有 `.env.jobs` 中的 `OFFERFLOW_RABBIT_*` 值安全传�
 实际环境与最小定向命令见 task.md 第 22 节；显式套件本轮实际执行 12 项，没有用默认排除冒充通过。两种 Failsafe 定向命令都不重新打包，可保持网页运行；`verify`/`package` 则必须先停使用该 JAR 的自有进程，完成后再恢复预览。
 
 T-10 的 `AssetStorageIT` 需要真实私有存储、固定 Inspector、RabbitMQ 和专用合成 schema/bucket/队列/spool，必须显式选择；会对该存储容器做停启实验，不能在别人上传时随意重跑。第 25 节给出本工作区执行器与源码绑定：先定向单元，再生命周期/升级，再真实套件，最后真实 Chrome。仅使用合成素材，没有外发个人资料或模型调用。
+
+T-11 的 `ReminderDeliveryIT` 显式使用新建 `offerflow_upgrade_reminderlive_<12位十六进制>` 库、随机队列和生产子 JVM；`OFFERFLOW_ASSETS_ENABLED=false` 隔离素材。该套件不停止共享 broker，而只删除自己的随机队列注入依赖故障。第 26 节列出本工作区命令和各层证据；关闭 Quartz 的三个显式扫描 case 不能算自动调度验收，其余五次执行默认开启真实 JDBC 调度。
 
 报告分别在 `server/target/surefire-reports/`、`server/target/failsafe-reports/`；前端构建在 `web/dist/`。实际执行结果、审查摘要及浏览器证据统一登记在 `task.md`，这些命令本身不是通过证据。
 

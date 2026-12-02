@@ -2,7 +2,7 @@
 
 版本：1.0  
 更新日期：2026-12-02
-当前状态：阶段 0、T-05 首批日历、T-06 手动学习记录、T-07 现有业务总览与 T-08 的 M1 HTTP 基础已在隔离环境验收。第 11–21 节保留历次自审、失败修复和实际结果；第 22 节记录已完成交接复核的 T-09 本机后端基础。T-10 素材处理器和页面的本机闭环已完成直接交接复核，见第 25 节，不再以已批准的旧下载门禁解释暂停；任务运行页、提醒、ASR/OCR/AI、模型质量实验与部署仍未实现。仅做本地版本记录，不推送 GitHub。
+当前状态：阶段 0、T-05 首批日历、T-06 手动学习记录、T-07 现有业务总览与 T-08 的 M1 HTTP 基础已在隔离环境验收。第 11–21 节保留历次自审、失败修复和实际结果；第 22 节记录已完成交接复核的 T-09 本机后端基础。T-10 素材处理器和页面的本机闭环已完成直接交接复核，见第 25 节。T-11 站内提醒已完成本机实现、专项验收和预览更新，待协调者交接复核，见第 26 节；任务运行页、ASR/OCR/AI、模型质量实验与部署仍未实现。仅做本地版本记录，不推送 GitHub。
 
 最新批次：日历首次引导和 T-10 离线核心已获协调者直接交接复核，见第 23/24 节。用户随后明确批准固定下载清单并要求自主完成；T-10 私有原件、真实核验/清理与素材页面的本机闭环也已完成直接交接复核，见第 25.7 节；最后登录说明的修正与定向复验另记于第 25.6 节。固定批次之外仍须单独下载同意；本批不是 ASR/OCR/AI 或整个平台完成。
 
@@ -135,7 +135,7 @@ M4 的协议和观测工作在依赖允许时提前开展；安全和测试随�
 |---|---|---|---|---|---|
 | T-09 | 完成（本机后端基础） | `b411ffd` 离线核心 + `6ce5941` 真实 RabbitMQ/生产 Worker 已获协调者直接交接复核，见第 22 节；素材处理器后续由 T-10 接入，AI 与通用运行页仍未完成 | T-02、T-08 | G-02（本次两个固定批次已批准） | 重复消息、重启和迟到 Worker 不重复或覆盖有效结果；真实 broker 与注入边界分别记录，不承诺外部副作用 exactly-once |
 | T-10 | 完成（本机素材闭环） | `298ff6f` 的真实私有存储、核验/清理 Handler、受保护 HTTP 与页面已获协调者直接交接复核；`310dd12` 另修正登录说明并定向复验，见第 25.6 节；离线历史及本轮证据见第 24/25 节，不含 ASR/OCR/AI | T-03、T-09 | G-02（本次固定清单已批准）、G-06（真实数据前） | 后端核验对象与归属；异常显式；同字节原件访问、迟到写入和删除边界一致 |
-| T-11 | 实施中 | 版本化面试提醒、站内未读/列表/已读与对应面试入口；核心/UI 已专项验证，Quartz JDBC 固定四文件已单独获批并收齐，自动调度与整体交付尚待验收 | T-05、T-09 | G-08（仅站内）、G-02（固定 Quartz 批次已批准） | 旧资格失效；有效完成结果原子物化；已生成与已读分开；不擅自对外发送 |
+| T-11 | 本机已验收，待交接复核 | 默认关闭的版本化面试提醒、站内未读/分页/已读及对应面试；真实 Quartz JDBC、Outbox/RabbitMQ/生产 Worker、重启与有界停止见 §26 | T-05、T-09 | G-08（仅站内）、G-02（固定 Quartz 批次已批准） | 旧资格失效；有效完成结果原子物化；已生成与已读分开；不擅自对外发送 |
 | T-12 | 待开始 | 音频/图片/PDF 适配契约、假供应商、转写合并、用量账本 | T-09、T-10 | 无 | 无真实调用也能验证解析结果、费用预留、错误映射和统一重试 |
 | T-13 | 待开始 | 证据结构、定位、转写修订、版本失效与当前面试检索 | T-04、T-12 | 无 | 引用定位真实来源，旧版本报告可追溯但标记失效 |
 | T-14 | 待开始 | 墓碑、在途任务防写回、派生文件/缓存/索引清理 | T-09、T-10、T-13 | G-06（真实数据前） | 删除后新读取/结果发布受阻，清理真实进度可见，不承诺无法兑现的链接撤回 |
@@ -292,7 +292,7 @@ CR 编号：
 | UT-02 | T-04 / `ApplicationServiceTest` | 创建与阶段更正、简历/JD 快照不随新版本覆盖、旧 version 更新失败并保留原状态 |
 | UT-03 | T-05 / `CalendarRulesTest` | 重叠与相邻边界、无可用窗口、时长不足、超截止时间、跨日/时区；禁止把没事件当全天空闲 |
 | UT-04 | T-06 / `LearningServiceTest`（手动部分） | 完成状态转换、来源与完成事实保留、幂等和版本冲突；候选/模型建议分支待 T-18，不自动标为掌握 |
-| UT-05 | T-11 / `ReminderServiceTest` | 正常到期、事件改期/取消、旧版本作废、已发送或发送状态未知；不会静默伪造送达 |
+| UT-05 | T-11 / `ReminderRulesTest`、`ReminderScanJobTest` | 提前量/UTC/DST 与扫描中断；状态、改期/取消、旧租约及可见通知的原子性另由真实 `ReminderCoreIT` / `ReminderDeliveryIT` 验证，不将其计为单元 |
 | UT-06 | T-10 / `UploadPolicyTest` | 允许类型与边界值、超限、扩展名/MIME/探测结果不一致、归属错误；核验失败不进入解析成功状态 |
 | UT-07 | T-12 / `TranscriptAssemblerTest` | 切片时间偏移、重叠去重、缺失分片、乱序结果、无法识别的内容；不得凭空生成原文 |
 | UT-08 | T-13 / `EvidenceServiceTest` | 引用存在/缺失、版本过期、已删除、越权；没有真实区域时不得生成精确图片框 |
@@ -1363,3 +1363,88 @@ npm run build -- --outDir ../.cache/materials-login-copy-dist --emptyOutDir
 协调者已直接复核原功能源码 `298ff6f` / 文档 `0fd38b7`，未发现该范围内的阻断问题：生产链路、集成差异、API/类型/UI 及相关测试；最终 33 个后端单元、24 个前端单元、15+1 个 DB 执行、10 个真实集成的原始结果；主归档 281 份 payload 与 60 份 Git/归档源码绑定；426 个批准文件的实际缓存字节、两个固定镜像与 Inspector、生产 JAR 的 172 个 Java25 应用类；真实竞态的 412/空屏障、9 个生产子 JVM 日志、前后 20 表 217 行摘要和 1280/320 及删除截图。
 
 该结论是**本机素材闭环的协调者直接交接复核**，不是另跑测试或外部独立审计，80 个系统注册表未改。它不把随后 `310dd12` 登录说明补正视为已在原归档执行；该补正的 10 项定向登录/业务结果、新前端摘要与实页截图由第 25.6 节的独立补充证据说明。
+
+## 26. 2026-12-02 T-11 面试提醒与站内通知
+
+### 26.1 范围、版本与依赖授权
+
+从协调者已接受的 T-10 最终基线 `d4ba9fea487f242e040de0479736f06a7583d48c` 继续，仍在本隔离工作区和 `myliu-cn-offerflow-calendar-baseline` 分支。仅实现面试提前提醒、站内未读/列表/已读与对应面试入口；没有接入邮件、短信、系统推送、ASR/OCR、AI、运行页、SSE、T-14 全删除或部署。用户的“继续进行”未直接当作下载许可，随后本会话单独列明固定批次，获得明确肯定回答后才获取依赖。
+
+Quartz 清单为 `.cache/verification/reminders-2026-12-02/download-request.json`，SHA-256 `e92b4ca339fd3a135ba3acd9c179b72d5a4b1dde5aa55e5d17ef216f0fe580d9`。仅 Maven Central `org/quartz-scheduler/quartz/2.5.2/` 的 JAR（626,705 bytes）、POM（2,141 bytes）及两个 SHA1 文本（各 40 bytes），实际总计 **628,926 bytes**，进入本工作区 `.cache/m2`；逐文件长度、SHA1 和 SHA256 全部核对。已有 SLF4J、XML Bind、Activation、Hikari 复用本地缓存，全程后续 Maven 离线，没有增加 starter、连接池、浏览器或镜像下载。原清单 `NOT_AUTHORIZED` 是历史快照，后续授权和收据单独保存，不回写旧状态。
+
+源码顺序：`89c8338` 核心/API/UI 初始冻结；`8afdc7c` 加强真实竞争进入屏障；`b81805d` 修正测试资源关闭；`b1d308f` 修正原生 MySQL 异常断言；`eccc76b` 接入真正 Quartz JDBC；`6fa6b1c` 修正调度关闭生命周期；**`604cef1` 为最终后端和真实生命周期测试点**；**`0dbd02b` 仅补正看板、日历编辑器两处过时能力说明**。每次生产代码或断言修改后先冻结、直接复查，再执行对应层级；不是外部独立审计。协调者此前已直接复核 `b1d308f` 核心及四文件实收，本次整体交接仍待其复核。
+
+### 26.2 实际实现与安全边界
+
+每轮默认关闭，可选 60/1440 分钟的 UTC 经过时间，按账号 IANA 时区显示；无预约可先保存设置，有效预约才生成资格。V8 保存配置、版本化提醒、不可变 run 关联和通知四表；V9 保存官方 MySQL 布局的 11 张 `QRTZ_` 表，均为新增迁移，不修改 V1–V7。
+
+统一 `calendar_state → 预约/轮次/提醒 → job input/job/step` 锁顺序覆盖创建、改期、取消预约和轮次状态修改。Handler 只返回与持久 run/input 绑定的结果，不能直接写可见通知；物化必须在一个事务内重新检查有效 `COMPLETED` 检查点、租约/输入/预约/配置资格及数据库当前时间。旧租约即使返回也没有通知；通知和 `GENERATED` 同事务提交。唯一键与幂等防重复，但不宣称外部副作用恰好一次。
+
+补发只取面试开始前最近一项到期提醒，较早项合并；开始后过期，不补发“即将开始”。关闭再开启、同值保存、重复扫描或消息不重置预算、不重发同版本已生成通知。失败按已有有限派发/执行恢复，保留原事件或新的 run；取消/关闭不把已生成或未知结果谎称撤回。通知保留原计划并标注当前安排，显式已读保留第一次 `read_at`；浏览列表或跳转不会自动已读，跨账号查询/标读仍拒绝。
+
+非 Web 生产 Worker 默认启动 `JobStoreTX`，借用 Spring 管理的 DataSource；固定单 job/trigger 每 10 秒检查、跨 Worker 禁止并发、5 秒 check-in/misfire。启动复用持久身份，不重新覆盖计划；Quartz 自身可按 misfire 策略更新触发时间。每次最多 50 个候选、逐条事务，无外部调用占住日历锁；错过的 tick 不逐次回放，没有 RAMJobStore 或静默替代传输。
+
+关闭改为停止新触发、中断当前扫描、不等待整个批次，独立 daemon teardown 最多等待 5 秒；超时/中断/失败有独立事件，不把未完成工作记作优雅完成。JDBC 阻塞与连接池关闭仍有各自边界。真实持有 calendar 行锁时，正常 SIGTERM **24 ms**、删除自有测试队列引发依赖失败 **61 ms** 退出，均早于 8,000 ms 测试上限且未用外部强杀。另一个 SIGKILL 故障为 **27 ms**，明确不算优雅停止。三者重启后都复用相同检查点、attempt=1，通知从 0 到 1。旧 `shutdown(true)` 的整批退出总延迟未实测，不据此编造旧版耗时；修正来自其没有批次总上限的直接审查。
+
+### 26.3 真实失败、修正与复查
+
+| 阶段 | 原始结果与处理 |
+| --- | --- |
+| 首次后端单元 | 测试编译失败，`SimpleMeterRegistry` 非 `AutoCloseable`，没有执行后端单元；按已有模式显式 finally 关闭，冻结复查后通过 |
+| 首次核心联调 | `core-v1` 为 99/100，MySQL 正确以 3819 拒绝非法行，但测试误期待 `DataIntegrityViolationException`；改为断言实际 SQLException 代码与准确 CHECK 名。`core-v2` 重跑 19/19，加未变 81 项为组合 100，不能称一次 100 全绿 |
+| 首次浏览器四次尝试 | 驱动局部变量遮蔽、合成用户名过长、UTC 输入与上海时区不符、CDP Enter 缺字符文本分别失败；保留原结果，修正辅助程序且不放宽业务断言，`browser-v5` 最终通过 |
+| Quartz 接收工具 | POM 响应无 Content-Length 被错误当成 0；保留中止记录，改为有该头才比较，始终核对真实字节及摘要。已有 JAR 复核而非覆盖，没有扩大清单 |
+| 真实自动调度首轮 | `live-quartz-v1` 为 5/6。重启测试误要求 `QRTZ_FIRED_TRIGGERS` 完全为空，忽略合法的未来触发预占用；改为检查没有 `EXECUTING`，保留实际停机/misfire 与通知断言，最终 8/8 |
+| 生命周期直接复查 | `shutdown(true)` 没有批次总上限；增加中断与 teardown 等待上限，分别证明 SIGTERM、依赖失败退出及 SIGKILL 后恢复，强杀不冒充正常停止 |
+| 最终说明核对 | 看板仍把自动提醒称作未来能力，日历编辑器绝对写“不会自动发送提醒”；仅修改两个文本节点，18 项既有交互重跑和真实页面补验后原子发布新静态入口 |
+
+早期 helper 给 `web-v1/types-v1/build-v1/contract-v1` 的 `scope/execution.selected` 误填 `ReminderDeliveryIT`；实际 `kind`、npm 参数与 Vitest 报告明确是前端操作。原记录保留，`execution-label-correction.json` 解释错误，新 helper 已按实际脚本生成标签；不能把这些旧标签算成额外后端测试。
+
+### 26.4 最终分层证据
+
+| 层次 | 实际结果与证据 |
+| --- | --- |
+| 后端定向单元 | `unit-quartz-v2` **25/25**：ReminderRules 4、ReminderScanJob 3、CalendarService 8、JobWorker 7、RequestIds 3 |
+| 前端单元 | `web-v1` **68/68**；最后纯文案修正后 `web-copy-v1` 重跑既有 BusinessFlows/CalendarFlows **18/18**，是重跑子集，不累计成 86 个不同用例 |
+| 核心/升级真实集成 | `core-quartz-v1` 一次 **101/101**：ReminderCore 19、AssetCore 15、BusinessApi 65、CalendarMigration 2（V7→V8 与 V8→V9）。后续只改 Scheduler 生命周期/对应测试及文案，未重跑未变核心 |
+| 真实队列/Worker | `live-quartz-v2` **8/8**，15 个真实生产子 JVM：3 个显式扫描适配器 case、5 次默认开启的自动 Quartz 执行。覆盖双 Worker 去重、真实 misfire、关闭/过期、已完成检查点及三种退出；没有测试 Handler |
+| 真实浏览器 | `browser-v5` 是显式扫描；`browser-v6` 已使用默认 Quartz。最终 `browser-v7` **25 项断言、10 张 1280/320 截图**，21 条实际通知/21 个真实完成任务，桥接辅助程序已无 scan 命令 |
+| 构建与发布 | 类型/契约生成、离线后端 package、前端 TypeScript/Vite 通过；201 个自有应用类全部 major 69/minor 0，与已测 target classes 逐字节相同，包内 Quartz JAR 与批准文件一致 |
+
+核心覆盖到期、相邻/跨日及时区/DST、无预约、owner/CAS、并发去重、事务回滚、设置/事件/轮次关闭与物化竞争、过期输入和旧租约不可见通知。自动套件持有真实数据库锁，不只看最终 job 状态；恢复测试真正等到持久 NEXT_FIRE_TIME 后超过 5,500 ms，未手动扫描或逐次回放错过 tick。
+
+Chrome 使用已装 `158.0.8127.107`、独立 4197/8097/9431 端口和 schema，不占用日常预览。覆盖键盘选择/提交、无预约、默认关闭、两提前量合并、跳转、已读刷新、关闭保留历史、取消标注、20+1 分页、跨 owner、数量未知及刷新恢复。新增通知文字最小实测对比度 **5.6267**，保存按钮键盘焦点 3px；六张通知相关截图检查无根横向溢出和交互控件重叠，另四张检查过时说明与实际布局。没有实体手机或全站无障碍认证。
+
+不可用页面通过 CDP 注入 503，合成错误体不符合正式错误 schema，实际显示“未返回有效错误信息”；该证据只证明失败显示未知数量和可恢复，不冒充真实数据库故障或正式错误消息。所有资料为合成数据，没有模型调用或外发真实个人材料。
+
+### 26.5 执行入口、环境中断与更新
+
+环境为 Oracle JDK 25.0.4/release 25、Node 24.14.0、Maven 3.10.1、已有 MySQL/RabbitMQ/RustFS。工作区辅助执行器只读本工作区私有配置，Maven 带 `--offline`；每次使用新 label，不覆盖原证据。已实际执行的末轮示例：
+
+```bash
+node .cache/verification/reminders-2026-12-02/run-validation.mjs unit unit-quartz-v2
+node .cache/verification/reminders-2026-12-02/run-validation.mjs core core-quartz-v1 \
+  'ReminderCoreIT,AssetCoreIT,CalendarMigrationIT#reminderUpgradePreservesOriginalsExistingAppointmentsAndAllSevenAppliedMigrations+quartzUpgradePreservesReminderSettingsDueRowsAndAllEightAppliedChecksums,BusinessApiIT'
+node .cache/verification/reminders-2026-12-02/run-validation.mjs live live-quartz-v2
+node .cache/verification/reminders-2026-12-02/browser-check.mjs browser-v7
+```
+
+上面是已用标签，复跑须换新名称；Java 联调调用 `test-compile failsafe:integration-test failsafe:verify`，不会覆盖运行 JAR。显式真实套件创建新 `offerflow_upgrade_reminderlive_*` 库和随机队列，默认 Failsafe 排除该套件，未运行不计通过。最终文案的 18 项命令见 `copy-review-v1.json` 与 `web-copy-v1.log`，构建输出独立 `build-copy-v1-dist` 后才发布。
+
+本批期间另遇到环境中断：22:28:54(+08) MySQL 收到 user signal，22:28:56 以 0 退出、非 OOM，原 manager/API/web/Worker 均已消失，RabbitMQ/RustFS 未停。该事实早于后续 Quartz 执行，信号来源未知，不能说是用户主动停止或 Quartz 导致。保存旧日志/状态后，用原 JAR/dist/数据卷恢复，`runtime-recovered.json` 证明旧发布物、配置和原 22 表 217 行未变；不是延续原 PID。第一次核心前置因此中止，尚未调用 Maven，不算测试通过或测试失败。
+
+正式发布前再次核对数据，先停止精确自有 Worker，再由 `local.mjs stop` 有界停止自有 API/网页/数据库；确认没有进程占用 JAR后离线打包。保留本地旧产物，未重置账号、配置、卷或原演示容器。恢复新的 detached manager 与 Worker 后，实见 `handler_count=3`、`JDBC JobStoreTX`、实际扫描完成、一个持久 job/trigger/instance。无提醒配置和通知被默认创建。
+
+新生产 JAR SHA-256 为 `bb3539e80f66a8fef1c25b851a00ae327047bc4e4d01460a8627d738d715efb2`。最终纯文案静态更新保持这些服务/PID/JAR不变，先发布新哈希资源再原子替换 HTML，保留旧入口资源。最终 HTML SHA-256 `75d22a1463d543c544e50624fc7e10f0eb52f8e51821dc416f33b42e8789be90`；JS `assets/index-DJnC3kFn.js` 的 SHA-256 `6f1fcbd715cd1de6a45f9def7a1aba85aca404e025bcf777479f563bb1a5a327`、570,525 bytes，gzip 估算 169,256 bytes，实际响应含 gzip 编码但未测量线上编码字节数。500 kB 构建提示保留，没有扩展分包或性能实验。
+
+本机入口仍为 `http://127.0.0.1:4187`，API8087、MySQL33077、RabbitMQ56777、RustFS9007。原生 Browser 已实际读取新预览登录页与后端连接状态。**API 更新后需重新登录，原账号密码和业务数据不变。** 没有公开部署或自动常驻服务；Worker 退出需要显式恢复，不保证关机时提醒。
+
+### 26.6 保存、清理与交接边界
+
+发布前、发布后与文案更新后快照证明：原 **22 张表、217 条记录**的规范化摘要、四份私有配置、原容器指纹与自有数据库卷不变；V1–V7 checksum 不变，只追加 V8/V9。数据基线以 T-10 最终状态为准，不把此前 20 表与本批 22 表混用。
+
+三个精确真实联调 schema 已在确认无用户/任务/通知、无对应存活 Worker 后移除；浏览器每轮停止自有 Chrome/API/web/Worker、移除自有路由与独立 schema。没有删除日常数据、共享测试基线、原件、卷或他人数据库；正式展示服务保持运行。
+
+完整证据位于 `.cache/verification/reminders-2026-12-02/`，含冻结复查、授权/收据、原始失败和成功 XML/JSON、15 份末轮生产进程日志、停止耗时/检查点、Chrome 脚本/截图、源码与构建绑定和保留摘要。会话保存 `files/offerflow-reminders-evidence-2026-12-02.tar.gz` 及索引 JSON，不覆盖 T-10 两份档案；归档排除私有配置、依赖、运行 JAR、浏览器 profile，并检查实际私有值与原始 Cookie/签名 URL。
+
+本批实现与本机验收已完成，**最终协调者交接复核尚未发生**，不称独立审计或整个平台完成。`evals` 的 80 个系统设计/40 个模型场景未因此改为已执行。邮件/短信/系统推送、ASR/OCR/AI、通用运行页、完整 T-14、HA、公网部署与模型实验仍未交付；不自动开启下一批。
