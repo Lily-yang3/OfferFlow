@@ -2,7 +2,7 @@
 
 版本：1.0  
 更新日期：2026-12-02
-当前状态：阶段 0、T-05 首批日历、T-06 手动学习记录、T-07 现有业务总览与 T-08 的 M1 HTTP 基础已在隔离环境验收。第 11–19 节保留历次自审、失败修复和实际结果；第 20 节记录 T-09 已验证的离线可靠性切片。真实 RabbitMQ/生产 Worker 接线仍受下载授权阻塞，T-09 整项未完成；提醒、素材、Agent、模型质量实验与部署仍未实现。仅做本地版本记录，不推送 GitHub。
+当前状态：阶段 0、T-05 首批日历、T-06 手动学习记录、T-07 现有业务总览与 T-08 的 M1 HTTP 基础已在隔离环境验收。第 11–21 节保留历次自审、失败修复和实际结果；第 22 节记录 T-09 真实 RabbitMQ/独立生产 Worker 接入的本机专项通过结果，待交接复核。两个精确下载批次已批准并完成，不再以旧门禁解释暂停；任务运行页、提醒、素材/AI 处理器、模型质量实验与部署仍未实现。仅做本地版本记录，不推送 GitHub。
 
 另已整合并复验 T-23 的离线基础，边界与本分支执行记录见第 14 节；完整 T-23/T-25/T-26 和模型质量评测未完成。
 
@@ -26,6 +26,7 @@
 | 待审查 / 审查修复中 | 尚未满足正式单元测试阶段的准入条件 |
 | 待单测 / 单测修复中 | 审查通过后逐单元验证，记录每个单元结果 |
 | 待集成验收 | 单元通过，继续验证真实依赖与完整交互 |
+| 待交接验收 | 本机专项验证与记录已完成，等待协调者复核；执行者自审不冒充独立评审 |
 | 完成 | 满足本任务验收及统一完成定义 |
 | 完成（首批） | 当前批准的首批范围已经验收，不顺带完成后续模块或扩展 |
 | 部分完成 / 外部依赖阻塞 | 当前子范围已有验收证据，整项仍缺明确外部依赖或授权；不计为整项完成 |
@@ -83,7 +84,7 @@ G-03、G-05、G-06 中包含多项需要时，实际对话拆成单独问题，�
 | GitHub 推送权限 | 暂不可用 | 当前连接账号仅有读取权限；仅本地开发，未推送，发布前需确认具有写权限的账号或授权 |
 | M0 基础依赖下载 | 已批准本批次 | 2026-11-20：用户批准 Spring Initializr 模板、Maven Wrapper/运行时、Spring Boot/JUnit、React/Vite/TypeScript/Vitest 及相应测试和传递依赖；来源限定 `start.spring.io`、`repo.maven.apache.org`、`registry.npmjs.org`，保存在正式工程的 `server/`、`web/`、`.cache/`；预计 150–400 MB，实际总量未知；不包含 Docker 镜像、浏览器、模型、数据集、全局安装、收费调用和推送 |
 | T-02–T-04 数据库与业务依赖 | 已批准本批次 | 2026-11-20：用户批准启动现有 Docker Desktop，使用独立官方 MySQL 8.4 LTS；批准 MyBatis-Plus、Flyway、MySQL 驱动、Spring Security、相关测试，以及前端路由、请求状态、表单校验、OpenAPI 类型生成依赖。来源为 Docker Hub 官方 mysql 及其 CDN、Maven Central、npm；依赖写入正式项目，镜像和专用数据卷由本机 Docker 管理。预计下载 300–800 MB，实际未知，镜像展开约 1–2 GB；不含其他数据库/消息队列镜像、AI、数据集、云部署或推送 |
-| T-09 客户端与 RabbitMQ 镜像 | 尚未批准 | 2026-12-02：继续开发不等于下载许可；约 3.89 MB 官方客户端批次和约 134 MB 官方镜像批次均未下载。具体清单见第 20.4 节；本轮只交接可离线验证的核心，不以测试传输绕过门禁 |
+| T-09 客户端与 RabbitMQ 镜像 | 两个固定批次已批准并完成 | 2026-12-02：用户在明确的约 3.89 MB 客户端、约 134 MB 固定 arm64 镜像确认之后答复“可以的，继续进行”。仅补齐第 20.4 节原清单并校验，实际记录见第 22.1 节；不跟随移动 tag，不扩展到清单外依赖或部署 |
 | 供应商、实际费用、部署位置 | 未定 | 不填写猜测值，不擅自启用 |
 | 数据授权与发布范围 | 逐项确认 | 规划数据规模不等于已获素材授权 |
 
@@ -129,7 +130,7 @@ M4 的协议和观测工作在依赖允许时提前开展；安全和测试随�
 
 | ID | 状态 | 任务与交付 | 前置任务 | 决策关卡 | 完成条件 |
 |---|---|---|---|---|---|
-| T-09 | 部分完成 / 外部依赖阻塞 | `b411ffd` 离线核心专项验收；受控派发恢复与日志丢失已修复，见第 20 节。真实客户端、RabbitMQ 与生产 Worker 接线未完成 | T-02、T-08 | G-02（客户端、镜像） | 重复消息、重启和迟到 Worker 不重复或覆盖有效结果；测试传输不能替代真实 broker |
+| T-09 | 待交接验收 | `b411ffd` 离线核心 + `6ce5941` 真实 RabbitMQ/生产 Worker 本机专项通过；修复过早投递的耗尽终态 due，真实失败/重跑见第 22 节。没有素材/AI 处理器或运行页 | T-02、T-08 | G-02（本次两个固定批次已批准） | 重复消息、重启和迟到 Worker 不重复或覆盖有效结果；真实 broker 与注入边界分别记录，不承诺外部副作用 exactly-once |
 | T-10 | 待开始 | 受控上传、私有文件访问、解析限制与素材页面 | T-03、T-09 | G-06（真实数据前） | 后端核验对象与归属；异常显式；原件访问方式和删除边界一致 |
 | T-11 | 待开始 | 调度、版本化提醒、渠道接口与提醒反馈 | T-05、T-09 | G-08 | 旧事件提醒失效；发送状态不确定时如实记录；不擅自对外发送 |
 | T-12 | 待开始 | 音频/图片/PDF 适配契约、假供应商、转写合并、用量账本 | T-09、T-10 | 无 | 无真实调用也能验证解析结果、费用预留、错误映射和统一重试 |
@@ -280,7 +281,7 @@ CR 编号：
 
 ### 7.2 后端逐单元清单
 
-下表保留全路线的逐单元要求，已实施部分标注实际类名，其他仍为计划名称。执行状态以第 11–20 节各冻结版本的证据为准；手动业务或离线任务通过不代表真实 broker/Agent 分支已经验证。
+下表保留全路线的逐单元要求，已实施部分标注实际类名，其他仍为计划名称。执行状态以第 11–22 节各冻结版本的证据为准；手动业务、任务单元与真实 broker 分层记录，均不自动完成 Agent 分支。
 
 | UT ID | 对应任务 / 计划单元 | 重点用例与通过条件 |
 |---|---|---|
@@ -292,8 +293,8 @@ CR 编号：
 | UT-06 | T-10 / `UploadPolicyTest` | 允许类型与边界值、超限、扩展名/MIME/探测结果不一致、归属错误；核验失败不进入解析成功状态 |
 | UT-07 | T-12 / `TranscriptAssemblerTest` | 切片时间偏移、重叠去重、缺失分片、乱序结果、无法识别的内容；不得凭空生成原文 |
 | UT-08 | T-13 / `EvidenceServiceTest` | 引用存在/缺失、版本过期、已删除、越权；没有真实区域时不得生成精确图片框 |
-| UT-09 | T-09 / `JobStateMachineTest`、`JobWorkerTest` | 状态与重试规则、执行边界、迟到结果和上下文恢复；真实并发/取消/租约栅栏另由 `JobsCoreIT` 验证 |
-| UT-10 | T-09 / `OutboxPublisherTest` | 确认/不确定/退回决策、有限恢复窗口、累计次数与退避；不声称 Mock 证明 broker 恰好一次 |
+| UT-09 | T-09 / `JobStateMachineTest`、`JobWorkerTest`、`RabbitConsumerTest` | 状态与执行边界、迟到结果、可信上下文、手动 ack/拒绝/过早投递及未知结果；真实并发/取消/租约栅栏另由 `JobsCoreIT`、`RabbitBrokerIT` 验证 |
+| UT-10 | T-09 / `OutboxPublisherTest`、`RabbitPublisherTest` | 确认/不确定/退回关联、有限恢复窗口、累计次数与退避；Mock 决策与真实 AMQP 结果分开，不承诺恰好一次 |
 | UT-11 | T-12 / `UsageBudgetServiceTest` | 预留、结算、拒绝超额、价格未知、超时用量未知；预算不可用不无限放行 |
 | UT-12 | T-12、T-15 / `ProviderAdapterTest` | 成功映射、限流、超时、格式错误、单一重试计数、重试耗尽；不返回样例或空成功报告 |
 | UT-13 | T-16 / `AgentRunServiceTest` | 正常循环、达到次数/时间预算、等待补充/确认、取消、检查点恢复；子运行共用总预算 |
@@ -358,7 +359,7 @@ UT 编号 / 对应任务：
 结论：未执行 / 待修复 / 通过
 ```
 
-参数化用例的每个失败项要能定位。跳过必须有原因；不能把全跳过或零测试执行报告成通过。当前清单中没有任何业务 UT 已执行。
+参数化用例的每个失败项要能定位。跳过必须有原因；不能把全跳过或零测试执行报告成通过。上表是全路线清单，不是全量通过声明；已执行项以各批冻结版本的记录为准。
 
 ## 8. 单元测试之后的集成、页面与模型验证
 
@@ -368,9 +369,9 @@ UT 编号 / 对应任务：
 |---|---|---|
 | IT-01 | 会话、真实 HTTP 路由、资源和索引 | 两账号隔离、CSRF、文件读取、工具和运行事件的权限一致 |
 | IT-02 | MySQL 迁移、事务、唯一约束、日历锁与确认 | 空库及既有测试数据升级；两个并发提交/人工改期不能绕过冲突；同幂等键只落一组资源 |
-| IT-03 | RabbitMQ、Outbox、Worker 重启与租约 | 重复投递、ack 丢失、提交后崩溃、旧 Worker 迟到不会重复落地 |
+| IT-03 | RabbitMQ、Outbox、Worker 重启与租约 | 第 22 节覆盖真实持久消息跨重启、重复投递、DB 提交后 ack 前断连、崩溃与迟到栅栏；确认不可观察使用明确的客户端注入 |
 | IT-04 | 对象存储、解析隔离、实际文件限制与删除 | 真实内容探测、资源上限、原件访问策略、派生清理和在途防写回 |
-| IT-05 | API → 队列 → Worker → 工具调用追踪 | 上下文关联、重试区分、日志不泄露凭据和资料，不重复埋点 |
+| IT-05 | API → 队列 → Worker → 工具调用追踪 | 已覆盖 HTTP 及持久事件/真实队列/Worker 的可信关联与无重复 JSON 字段；Agent/provider 工具链仍待后续，不扩大第 22 节结论 |
 | IT-06 | 演示配置和外部网络边界 | 访客隔离；演示真实模型/邮件调用为零；配置不能绕过 |
 | IT-07 | 备份恢复、索引重建与删除记录 | 恢复后引用一致，被删除资料不会复活；不是只验证备份命令退出成功 |
 | IT-08 | 经批准的真实 ASR/LLM 契约 | 格式、时间戳、限流、用量与超时行为；不把小样本契约检查当质量成绩 |
@@ -918,6 +919,8 @@ export OFFERFLOW_TEST_DB_URL='jdbc:mysql://127.0.0.1:33077/offerflow_test?connec
 
 ## 20. 2026-12-02 T-09 离线可靠性切片
 
+本节保留当时未批准下载的历史状态；后续两个固定批次获准、真实接入与复验见第 22 节，旧记录不追溯改写。
+
 用户同意继续 T-09 后，从已验收 Java 25 的 `28d5e7d` 继续，保留 `44543d3` 核心及 `5000417` 精确列表断言修正。本批范围是任务/Outbox/独立执行边界、有限重试、租约代次、取消与恢复；不展开 T-10、提醒、Agent、部署或前端分包。真实 broker 所需的两个下载批次均未批准，本轮完成可离线验证的部分，**不将 T-09 整项标为完成**。
 
 工作区为 `/Users/yuxuan/.copilot/copilot-worktrees/OfferFlow/myliu-cn-bookish-meme`，分支 `myliu-cn-offerflow-calendar-baseline`。全部审查为执行者直接自审，不冒充独立评审；遵循冻结 → 审查/修正复查 → 定向单元 → 真实隔离集成 → 停自有服务打包/恢复的顺序。
@@ -1029,3 +1032,84 @@ export OFFERFLOW_TEST_DB_URL='jdbc:mysql://127.0.0.1:33077/offerflow_test?connec
 恢复后、浏览器检查前后，旧 19 张业务表共 216 条记录与第 20 节同格式摘要一致：`36906fb29b05e0840145ec5e2092a23a8d0d47222c4d77ae82b139f0c10fc4c8`。账号所在 `users` 表包含在核对中；V6 恢复审计仍为空，迁移历史在本轮前后完全一致。私有配置哈希、运行 JAR 哈希、同一容器/卷及原 `offerflow-local-mysql-1` 只读状态指纹均不变；数据明文仅用于内存求摘要。
 
 用户现在可访问 `http://127.0.0.1:4187/`，服务重启后按既有内存会话机制重新登录；若仍停在错误页，点击“重新加载”或刷新。恢复状态是检查当时的结果，不承诺永远在线。关闭信号的发起方仍未知，没有新证据就不能宣称已经根治退出原因。本次仅补充恢复记录与运行说明，不修改业务/启动代码；不开展新的全量审计，也不解除两个下载门禁。
+
+## 22. 2026-12-02 T-09 真实 RabbitMQ 与独立 Worker
+
+本轮从 `6716450` 文档头和已验收的 `b411ffd` 核心继续，同一隔离工作区/分支，不另建会话。实现范围为官方客户端、生产派发/消费、独立非 Web Worker 与可靠性专项；没有 T-10、提醒、Agent、前端分包或部署。最终源码冻结为 `6ce59415b14a3bb4038c2211e60d6f3c5a7409e0`，20 个生产/测试/运行配置文件变更。本节是执行者直接自审与本机验证结果，待协调者交接复核，不冒充独立评审。
+
+### 22.1 精确下载批准与实际环境
+
+用户在明确两批的目的、来源、目录、版本/摘要和约略大小后答复“可以的，继续进行”；协调者转交本次明确批准，不使用先前泛泛“继续”替代下载同意。只处理第 20.4 节原允许清单：
+
+- Maven Central → 本工作区 `.cache/m2`：12 JAR、15 POM、27 SHA1 均校验，已有 amqp-client POM 复用；JAR/POM 内容合计 3,884,661 字节。直接客户端为 `5.30.0`，11 个 Netty 运行依赖为 `4.2.19.Final`，其余三个仅 BOM/父 POM；没有 starter、BC/JUnit 运行库、protobuf/jboss 提供者运行库或 native classifier。已有工具离线编译/解析成功，无清单外缺失下载。
+- Docker Hub 官方 RabbitMQ `4.4.1-management`，仅 linux/arm64。拉取原固定平台摘要 `sha256:50df801ac16185a0610c69959ca5f311b391eea6f04a65214f56f585cb1d4515`，未跟随已经移动的 tag。对应原 index 为 `sha256:1c70aa901955dff9c3c86975cf77a9498a6e3448336a2e049dde888b44f9b977`；压缩元数据 133,647,277 字节。安装 image ID 为 `sha256:42ef8e4d924881c8e79e327dd9f056026046282ebcb42ab2d666b016c9c9c89e`，engine 报告 image Size 292,746,371 字节，不等于整个 Docker 的实际物理占盘；后者未测量。
+- 本机 Oracle JDK 25.0.4、Maven 3.10.1、Boot 4.1.2 不升级。真实运行 broker 自报版本 `4.4.1`；新可执行 JAR 包含批准的客户端，Worker 实际通过它连接 broker，Web 不连接 broker。没有自写 AMQP 协议或测试传输 fallback。
+
+首次客户端下载因 JAR 大小不符检查失败，未保存未经验证的 JAR；随后同一固定对象的 HEAD/GET 与校验和吻合，原清单重试成功，初次短响应原因未确定。host CLI manifest 查询曾超时，之后 Docker engine 经其既有代理成功拉取固定对象。这两次早期失败只有会话工具结果，没有单独的原始日志文件；`download-history.json` 明确是回顾记录，不伪造原始日志或首次预检成功。`client-download.json`、`image-pull.log`、`image-installed.json` 保存实际成功对象与摘要；成功批次的保存字节不冒充包含失败尝试/HTTP 开销的总网络流量。
+
+### 22.2 冻结、自审、失败修正与复查
+
+| 版本 / 门控 | 事实与处理 |
+|---|---|
+| `c3c4abb` / CR-BROKER-001 | 冻结真实适配器、runtime、启动脚本与测试后直接阅读；发现非可中断处理器/非 daemon heartbeat 可阻碍失联退出，旧 JAR 可能忽略 worker 参数，以及两个合成步骤名不符合既有规则 |
+| `6efaed0` / 修正复查 | 有界 runtime 生命周期、旧 JAR 拒绝、有效步骤名、只读取所需归属字段；意外执行/ack 失败保留已验证 trace，不打印异常正文 |
+| 单元首轮 30 执行、1 error → `b48256f` | 测试在已经抛异常的 Mock 上用 `when(...)` 重设桩，安排第二场景时触发旧桩；改为 `doReturn(...).when(...)`，未改生产行为或断言。复查后 30/30，随后 broker 首轮 12/12 |
+| 核心首轮 46 执行、1 error → `15e735a` | 新 `deferDelivery` 在发布预算耗尽转 `FAILED` 时仍写未来 due，违反既有 `ck_outbox_available`。这是本轮生产缺陷；修复为只有 `PENDING` 保存 due，`FAILED` 为 NULL。迁移/断言不变，复查后单元、核心和 broker 全部重跑通过 |
+| `afe4b3a` / CR-BROKER-004 | 原检查点恢复实验可能依靠 DB 补发通过，不能独立证明 broker 消息持久化。增强停机用例：停机前另发持久消息，重启后消费同 event，并断言仅一次发布尝试、没有 DB 重发 |
+| `6ce5941` / 测试入口复查 | 普通 Failsafe 默认不扫需要不同 schema 的 `RabbitBrokerIT`；显式 selector 覆盖排除并实际执行 12 项。最终同一冻结点重新跑下述单元、核心与 broker，不把默认排除算作通过 |
+
+没有通过修改已应用 V1–V6、降低断言或添加成功形状 fallback 来修复失败。`review-01.json` 至 `review-04.json`、首轮失败日志/XML 与各轮绿结果分别保留。
+
+### 22.3 实际覆盖与保障边界
+
+生产 `--worker` 入口不启动 HTTP；Outbox 发布、消费与租约回收在独立进程内执行。业务事务内重查 owner/输入/版本/代次，处理和 broker 等待在事务外。已注册 Handler 才能执行，当前没有素材/AI 生产 Handler；空 registry 明确 WARN、未知步骤为 `UNSUPPORTED_STEP`。两个测试 Probe 不在生产包内。
+
+真实 broker 套件验证 mandatory 未路由 return 与 ack 不能误认成功、满队列 NACK、同 event 重发、DB 提交后再 ack、重复/并发领取、伪造消息进入 DLQ、迟到 Worker 栅栏、过早投递、8 次真实连接失败后 owner/CAS 显式恢复、独立进程的有限重试、claim 后真实 JVM halt86，以及 broker/Worker 重启与检查点恢复。已确认排队消息跨 broker 重启的实验单独断言其原 event 和一次发布，区别于 DB 回收补发。
+
+确认丢失是在真实 broker 已 ack 后、客户端应用尚未观察确认的边界注入 `TimeoutException`；这不是物理丢包。ack 丢失是在真实结果提交后、发送 ack 前实际 abort 连接，再由真实 broker redeliver。部分租约/退避通过独立测试库时间字段加速，不声称自然等待了所有超时。处理器只提供合成结果，不能据此称素材解析或 AI 已可用。
+
+发布窗口初始 8 次，只有显式恢复新增有限窗口；执行上限按任务约束为 1–5 次，接管/重启不清零。过早投递先事务性重排同 event 再确认，保留两种预算并以 generation 阻止迟到 confirm 覆盖；耗尽仍走既有恢复动作。持久化/ack 不确定或 broker 失联时 runtime 明确错误后退出，需操作者显式重启；不增加 SDK/OS 无限自动重试。单 broker 不构成 HA，不保证外部副作用或费用 exactly-once。
+
+### 22.4 最终分层结果与复跑
+
+证据根为 `.cache/verification/rabbitmq-2026-12-02/`；当前接受结果为 `acceptance-tests.json`，原名 `final-test-analysis.json` 保留的是较早 r2 轮，不能混作最新冻结点。最终报告/执行源码见 `units-final-reports/`、`core-final-reports/`、`broker-final-reports/` 和对应 `*-final-execution.json`。
+
+| 层级 | 同一冻结点实际结果 | 边界 |
+|---|---|---|
+| 任务单元 | 30/30，0 失败/错误/跳过 | 状态规则 3、Worker 7、Outbox 11、Rabbit publisher 5、consumer 4；受控外部边界 |
+| 真实核心/HTTP/升级 | 46/46，0 失败/错误/跳过 | `JobsCoreIT` 39、指定 HTTP 3、迁移 4；包含创建/结果与 Outbox 原子性、并发/取消/失效/回滚/CAS、有限恢复和既有迁移保留 |
+| 真实 broker | 12/12，0 失败/错误/跳过 | 官方客户端、专用真实 RabbitMQ、独立 MySQL schema；前述注入边界明确 |
+| 子 JVM | 核心 6 个：5 exit0、1 计划 halt86；broker 5 个：3 受控 SIGTERM、1 halt86、1 计划失联 exit1 | 已包含在集成执行，不额外累加测试数量；每个 PID、退出、日志独立保存 |
+| 真实 JSON | 核心 259 行、broker 150 行均键唯一；指定关联事件 19 + 84 | 唯一 ERROR 为计划内 `job_runtime_failed`，无意外编码丢失；不代表全量生产监控 |
+| 启动脚本 | 6/6 共享脚本测试；旧 JAR 启动拒绝、重复 init 拒绝且私有文件不变 | 两个真实 guard 检查不冒充更多单元 |
+| 打包与实际入口 | 离线 `package` 成功；新 JAR 独立 Worker 实际就绪、无 TCP listener、空 registry 告警，随后已停止 | 专用合成 schema，不消费日常任务；无生产假处理器 |
+| Chrome 页面 | 6 组真实流程、2 张实看截图、0 runtime exception | 新包 Web、实际停止 broker；健康重查、既有账号登录/投递读取、总览/日历直接加载、刷新、退出 401；无业务写入 |
+
+使用 README 中已有 JDK 25/Maven 环境；以下是本轮实际使用的命令形状，不请求新下载：
+
+```bash
+# server/；先冻结/复查，再编译并执行相关单元
+../.cache/maven/wrapper/dists/apache-maven-3.10.1/987df3ef/bin/mvn \
+  --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
+  -Dmaven.repo.local="$PWD/../.cache/m2" \
+  -Dtest=JobStateMachineTest,JobWorkerTest,OutboxPublisherTest,RabbitPublisherTest,RabbitConsumerTest test
+
+# 根目录；现有本机证据执行器，每次必须用新的 label，不覆盖旧记录
+node .cache/verification/rabbitmq-2026-12-02/run-validation.mjs core core-next
+node .cache/verification/rabbitmq-2026-12-02/run-validation.mjs broker broker-next
+node --test scripts/local.test.mjs
+```
+
+执行器只调用离线 `failsafe:integration-test failsafe:verify`，不会编译/打包；需先完成上面的单元编译。core 使用 `offerflow_test`，selector 为 `JobsCoreIT`、第 20.2 节三个 job HTTP 方法及 `CalendarMigrationIT`；broker 显式选择 `RabbitBrokerIT`，使用已独立准备并授权的 `offerflow_jobs_test_20261202a`。两者 JDBC 显式使用 `127.0.0.1:33077`、UTC 与 `sslMode=DISABLED&allowPublicKeyRetrieval=true`。Rabbit 凭据从私有文件安全注入，不记录到报告；测试的归属参数绑定 `offerflow-3b4e95de9115-jobs-rabbitmq-1`，只允许其故障演练。被忽略的 `.cache` 执行器不是新克隆自带的通用工具，源码/环境与实验脚本一并归档。
+
+最终命令输出为 `units-final.log`、`core-final.log`、`broker-final.log`、`shared-launcher-tests.log`。重跑不重复计为新增用例；没有改动或执行 80 系统注册表，也没有将本轮记作模型质量实验。前端源码/构建未变，不借用旧前端单元数当本轮结果。
+
+### 22.5 打包、预览与数据保留
+
+停止自有预览后才串行离线 `-DskipTests package`，不覆盖在用 JAR；之前的正式测试不能被该跳过测试的打包替代。新可执行包为 **38,936,362 字节**，SHA-256 `639004fe5aaea2f673bc35515a55c35e195dc3d794b73d989d7308c99e0a2c46`；全部 **130** 个自有应用类 major **69**、minor **0**，含生产 Worker 与批准客户端，两个测试 Probe 均不在包内。
+
+既有入口以正式 detached 方式恢复，manager 为 34383；`http://127.0.0.1:4187/`、8087 API、33077 MySQL 均实际就绪。仅在新的 broker/测试 Worker 上做故障演练；旧版本网页在 r1/r2 演练窗口内的 273 次有界采样、819 请求无失败，这不是长期可用率或最终轮的全程采样。新包另在 broker 实际停止期间完成上述真实 Chrome 检查，随后 broker 恢复 `127.0.0.1:56777`。`status` 只报告 broker，日常没有留常驻生产 Worker；测试 Worker/Chrome 已结束。
+
+`runtime-before.json`、`runtime-during-broker-tests.json`、`runtime-after.json` 核对原 19 张业务表 **216 条**记录、迁移历史、私有配置及原演示容器只读指纹不变，保留相同自有 MySQL 容器/卷。API 重启后需要重新登录，没有修改账号或密码。当前预览仍是本机管理进程，不是 OS 常驻部署；第 21 节早前停止信号发起方未知的结论不因本次成功重启而改变。
+
+本轮日志、XML、逐轮审查、子进程记录、包/依赖摘要与两张截图独立归档到会话 `files/offerflow-rabbitmq-evidence-2026-12-02.tar.gz`；不包含私有配置、JAR/依赖、数据库明文或浏览器 profile。清单、归档 SHA-256 与最终文档提交随交接提供，旧证据不覆盖。源码、现有运行入口、验证证据与文档已可交接；尚无通用任务创建 HTTP、任务运行页、素材/AI Handler、高可用或公网部署，不把 T-09 基础完成等同于整个平台完成。

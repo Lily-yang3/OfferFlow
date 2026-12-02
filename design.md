@@ -2,7 +2,7 @@
 
 版本：1.0  
 更新日期：2026-12-02
-状态：T-01–T-07 现有手动业务与 T-08 的 M1 HTTP 基础已验收，历史记录见 task.md 第 12–19 节。T-09 仅完成第 20 节的离线可靠性切片；真实队列/生产 Worker 接线、提醒、素材与 Agent 仍未完成。下文同时保留后续目标设计，不以架构图冒充已实现范围。
+状态：T-01–T-07 现有手动业务与 T-08 的 M1 HTTP 基础已验收，历史记录见 task.md 第 12–19 节。T-09 离线核心及真实 RabbitMQ/独立 Worker 已完成本机专项验证，待交接复核，见第 20/22 节；运行页、提醒、素材处理器与 Agent 仍未完成。下文同时保留后续目标设计，不以架构图冒充已实现范围。
 
 产品目标以 [prd.md](prd.md) 为准；执行顺序、人工决策和“先审查后逐单元测试”的流程以 [task.md](task.md) 为准。原审阅稿、架构图片和评测格式样例保留，不在此冒充新实现成果。
 
@@ -239,9 +239,9 @@ CANCEL_REQUESTED / CANCELLED / EXPIRED
 
 供应商已执行但响应丢失可能产生额外费用；不能承诺全链路零重复成本。输出结构修复最多额外一次，仍不合格就失败。
 
-#### 当前 T-09 离线实现与显式派发恢复
+#### 当前 T-09 持久核心与显式派发恢复
 
-2026-12-02 专项验收源码为 `b411ffd`，不是完整 broker 交付。V5 的输入快照、任务、阶段与 Outbox 由同一事务建立，等价输入/处理版本复用原任务；阶段结果及下一事件同事务保存。当前核心状态为 `QUEUED/RUNNING/RETRY_WAIT/COMPLETED/FAILED/CANCELLED/EXPIRED`；上方素材/Agent/等待确认状态机仍为后续目标。
+2026-12-02 离线核心验收点为 `b411ffd`，后续真实接入冻结点为 `6ce5941`，两批证据分别保留。V5 的输入快照、任务、阶段与 Outbox 由同一事务建立，等价输入/处理版本复用原任务；阶段结果及下一事件同事务保存。当前核心状态为 `QUEUED/RUNNING/RETRY_WAIT/COMPLETED/FAILED/CANCELLED/EXPIRED`；上方素材/Agent/等待确认状态机仍为后续目标。
 
 执行锁序为输入快照 → 任务 → 阶段，恢复派发再锁 Outbox。消息全部字段必须匹配持久事件，owner 从持久任务读取；30 秒租约使用数据库时钟，Worker 每 10 秒续租，领取代次、worker、attempt、输入 revision 和终态共同保护结果提交。失联接管不清零执行预算，旧代次迟到结果不能覆盖；取消与完成在同一锁序下竞争。外部处理和等待发送确认均不占用这些业务事务。该机制约束本库有效结果与后续阶段发布，不保证外部执行或费用恰好一次。
 
@@ -253,7 +253,19 @@ CANCEL_REQUESTED / CANCELLED / EXPIRED
 - 同一事务递增 job version 与派发 generation，追加 `outbox_recoveries` 审计并恢复 `PENDING`。审计记录旧累计次数/最后错误、旧 job version、恢复请求 ID 和时间；组合外键绑定 owner/job/event。它保留窗口历史，不伪造 V5 从未记录的逐次完整诊断。
 - 旧 publisher 的迟到确认被代次拒绝；恢复与取消竞争后仍检查权威状态。已在途的重复消息可能抵达，依靠 Worker/DB 栅栏拒绝重复生效，不能把显式恢复当作消息撤回。
 
-`OutboxDispatcher.Transport` 必须显式注入；测试返回的 `CONFIRMED/UNKNOWN/NACKED/UNROUTABLE` 不是 AMQP 实测。`CONFIRMED` 的目标语义是对应发布已确认且没有 mandatory return，不表示消费已完成。`WorkerProcessProbe` 仅在测试源码中提供独立 JVM，当前没有生产适配器或自动常驻派发/消费接线。真实客户端、durable 拓扑、mandatory return 与 confirm 关联、丢确认重发及 broker/worker 重启仍须在下载获准后实现验收；不能以测试传输静默回退。
+#### 真实 RabbitMQ 适配与独立进程
+
+直接依赖官方 `amqp-client:5.30.0`，由既有 Boot BOM 管理；不新增 AMQP starter。实际 broker 为固定 arm64 平台摘要的 `4.4.1-management`，只绑定本机 AMQP，不开放管理端口。durable direct exchange、classic queue 与持久消息用于本机恢复；另有诊断 DLX/队列接收非法消息，没有自动 redrive。单实例 classic queue 不提供高可用。
+
+`RabbitPublisher` 为每个事件创建独立 connection/channel，以增加连接开销换取明确的 confirm/return 关联。消息使用 `deliveryMode=2`、`mandatory=true`，`messageId=eventId`、`correlationId=requestId`，只包含任务元数据。5.30.0 客户端先同步调用 return listener 再处理后续 confirm；本轮实际验证未路由的 return+ack、满队列 NACK 和确认不确定重发。`CONFIRMED` 必须是本次发布已确认且没有退回，不代表已被消费。connect/handshake/channel RPC 各 3 秒、confirm 5 秒、shutdown 1 秒、heartbeat 10 秒；关闭 SDK 自动连接/拓扑恢复，重试计数仍由持久任务/Outbox 负责。
+
+`RabbitConsumer` 手动确认，先核对类型、编码、持久属性和所有 envelope 字段与数据库记录；消息中的身份不能授予权限。有效结果和下一事件提交后才 ack，重复/已有领取/过时事件根据权威状态处理；未知持久化或 ack 结果不假装完成，而是停止 runtime，让重投与租约恢复继续收敛。非法消息 reject 到诊断队列，不无限 requeue。
+
+`NOT_READY` 不能直接 ack 掉唯一消息，也不能无限 `basicNack(requeue=true)`。`deferDelivery` 按输入 → job → step → outbox 加锁，持久重排同 event、递增派发 generation 后才 ack；保留发布累计次数/额度、阶段执行预算和退避。迟到 publisher 确认因代次不匹配不能覆盖重排。额度已耗尽时保留 `FAILED` 并走既有 owner/CAS 恢复入口；只有 `PENDING` 带未来 `available_at`，`FAILED` 必须为 NULL。首轮集成发现并修复过终态 due 不符合既有 V5 约束的问题，未修改迁移或放宽断言。
+
+`OfferFlowApplication` 仅在首参数为 `--worker` 时进入生产 `WorkerProcess`；其最小非 Web context 不启动 HTTP。`RabbitJobRuntime` 运行消费、每秒 Outbox 检查和租约回收；处理、pump 和 heartbeat 使用 daemon 线程，主线程等待 runtime 结果，防止失联后非可中断处理器让 JVM 悬挂。连接丢失/未知执行异常明确日志后非零退出，没有 OS 自动重启或静默测试 fallback。修复依赖后显式重启，先从 DB 权威状态继续，不信任上次内存进度。
+
+步骤必须显式注册为 Worker context 的 `JobWorker.Handler` Bean，Bean 名是步骤名。当前没有 T-10/AI 生产处理器，空 registry 明确 WARN，未知步骤持久失败 `UNSUPPORTED_STEP`；两个 `*ProcessProbe` 仅存在于测试源码，不进入生产 JAR。`scripts/jobs.mjs` 提供归属保护、固定镜像检查、私有初始化及前台 Worker 启动，拒绝旧 JAR；不替代进程监督或上线部署。Web/DB 健康与 broker/Worker 就绪分开，实际停 broker 不妨碍现有手动业务。
 
 ### 5.3 确认事务
 
@@ -491,6 +503,8 @@ V4 新增问题原记录、答案修订、人工任务与完成事实表，保�
 2026-11-30 第二批 M1 基础已验收（证据见 task.md 第 16 节）：HTTP 请求重新生成 `request_id`，贯穿响应与作用域 MDC，结束后清理/恢复外层值。JSON 请求完成事件只记录受控业务区域、有限方法、状态、耗时与随机请求编号，不记录请求原始 URL、查询字符串、请求体、Cookie 或凭据。新增 `offerflow.http.requests` 计时器仅用有限的 area/method/outcome 标签；与框架 `http.server.requests` 分别统计安全过滤器在内的请求与 MVC 观测，不能相加冒充两倍流量。通过本机 JVM 的 JMX metrics 端点读取，未启用远程 JMX 监听，HTTP 仍只公开 health；没有新增监控依赖或容器。真实 HTTP 集成显式覆盖 SpringBootTest 默认的 JMX 关闭设置，读取实际 MBean 而不是用 Mock 代替指标入口。尚无运行任务，不生成虚构的 run/trace/provider 字段或提前完成运行页。
 
 2026-12-02 T-09 离线切片补充：任务执行/派发结果使用 `JobLogContext` 的 MDC 提供 request/job/step/event ID，fluent key-value 仅写结果类别等非重复字段；嵌套作用域和异常结束恢复调用者上下文。曾出现 JUnit 数据库断言通过、实际 JSON appender 因重复 `job_id` 丢日志的问题，现用生产编码器直接回归并检查父/子 JVM 原始日志。默认不记录输入或输出正文；没有借此加入虚构的 Agent/provider/完整 trace，也没有完成运行页面或跨真实 broker 链路。
+
+同日真实接入进一步覆盖 publisher、已验证 consumer、处理线程和 ack 不确定路径：在可信 MDC 作用域内记录结果/错误类型，不打印异常正文或伪造消息携带的身份。最终核心与 broker 父/子进程 409 行 JSON 键均唯一，103 个指定任务事件具备四个关联字段；唯一 ERROR 是计划内 broker 失联的 `job_runtime_failed`。这些是受控实验日志，不是完整 Agent/provider 追踪、运行页、生产告警或长期稳定性证明。
 
 ### 11.1 链路
 

@@ -2,17 +2,19 @@
 
 面向应届生的全栈求职管理与面试成长应用。目标是打通投递、日程、多模态面试复盘、学习计划和人工确认，而不是只有一个聊天接口。
 
-**当前已验收：T-01–T-07 的现有手动业务与 T-08 的 M1 HTTP 基础；T-09 仅完成离线可靠性切片。** 投递、日历、问题与答案修订、学习任务和完整数据总览可在本机连贯使用。[task.md](task.md) 第 12–16 节保留手动业务验收，第 20 节记录后台任务核心的专项自审、失败修复与真实数据库证据。真实 RabbitMQ/生产 Worker 接线、提醒发送、上传、Agent、模型质量评测和线上部署尚未完成；没有启用收费模型或真实个人资料，不把本地基础交付称为完整智能平台。
+**现有手动业务已验收；T-09 真实队列与独立 Worker 已通过本机专项验证，待交接复核。** 投递、日历、问题与答案修订、学习任务和完整数据总览可在本机连贯使用。[task.md](task.md) 第 12–16 节保留手动业务验收，第 20/22 节分别记录后台任务离线核心与真实 RabbitMQ 接入的直接自审、失败修复和分层证据。尚无素材/AI 生产处理器或任务运行页；提醒、上传、Agent、模型质量评测和部署未完成，没有启用收费模型或真实个人资料。
 
 另已并入 **T-23 离线评测基础**，仅覆盖契约校验和合成输入准备，不是系统或模型质量评测完成；整合记录见 task.md 第 14 节。
 
 第二批源码验收点为 `d883e8a`：前端 48、后端 47 个单元及 67 个真实 HTTP/MySQL/升级执行全部通过；真实 Chrome 完成 11 组流程、18 张截图。本批未修改 `evals/`，这些数量不代表其 80 个系统设计或 40 个模型质量场景已经执行。
 
-**当前 Java 基线：开发、编译目标和运行统一为 Java 25。** 2026-12-02 按用户决定替代原 Java 21 目标；旧记录中 JDK 25 / release 21、class major 65 和未测真实 Java 21 的事实保留，但 Java 21 不再是当前发布门禁。迁移与验证记录见 task.md 第 19 节；该迁移本身没有验收 T-09，后续专项结果单独见第 20 节。
+**当前 Java 基线：开发、编译目标和运行统一为 Java 25。** 2026-12-02 按用户决定替代原 Java 21 目标；旧记录中 JDK 25 / release 21、class major 65 和未测真实 Java 21 的事实保留，但 Java 21 不再是当前发布门禁。迁移与验证记录见 task.md 第 19 节；该迁移本身没有验收 T-09，后续专项结果单独见第 20/22 节。
 
 迁移验证源码为 `5000417`：6 个脚本单元、62 个后端单元、89 个真实 HTTP/MySQL/升级/子 JVM 执行通过；实际编译 release 25，打包 JAR 的 121 个自有应用类全部 major 69、minor 0。Oracle JDK 25.0.4 上恢复预览后完成 8 组真实 Chrome 检查，原有业务数据摘要一致。继承测试编译错误及浏览器辅助脚本错误的失败、修正和复查记录均保留，不把本轮兼容验证当作 T-09 或真实 broker 验收。
 
-T-09 离线切片验证源码为 `b411ffd`：20 个任务单元执行、44 个真实 MySQL/HTTP/升级执行通过，包含 6 个真实子 JVM 的恢复实验。已修复发布额度耗尽后无法恢复，以及结构化任务日志因重复字段丢失的问题。新 JAR 的 122 个自有类仍全部为 major 69；自有预览恢复，原有 19 张业务表的 216 条记录与已应用迁移校验和不变。发布确认是明确标注的测试边界，不是真实 broker 证据；官方客户端约 3.89 MB 和 RabbitMQ 镜像约 134 MB 两个下载批次均未批准、未下载。
+T-09 离线切片验证源码为 `b411ffd`：20 个任务单元执行、44 个真实 MySQL/HTTP/升级执行通过，包含 6 个真实子 JVM 的恢复实验。已修复发布额度耗尽后无法恢复，以及结构化任务日志因重复字段丢失的问题。当时的 122 个自有类全部为 major 69，原有数据与已应用迁移校验和不变；消息确认仍是测试边界，两个下载批次当时未批准、未下载。后续批准与真实接入另记，不改写该历史。
+
+本轮真实接入冻结点为 `6ce5941`：30 个任务/适配器单元、46 个 MySQL/HTTP/升级执行、12 个真实 broker 执行和 6 个共享启动脚本测试通过。真实版本为 RabbitMQ `4.4.1` / 官方 Java 客户端 `5.30.0`；新包 130 个自有类全部 major 69、minor 0。原数据保留，恢复后的页面在 broker 实际停止时仍完成登录、业务读取与退出。测试注入方式、两个真实失败及修复、11 个测试子 JVM 和保障边界见第 22 节；这些不是 80 个系统注册表的执行结果。
 
 ## 文档与目录
 
@@ -23,6 +25,7 @@ T-09 离线切片验证源码为 `b411ffd`：20 个任务单元执行、44 个�
 | `web/` | React、TypeScript、React Router、TanStack Query、RHF/Zod |
 | `server/` | Java 25 开发/编译/运行、Spring Boot、Security、MyBatis-Plus、Flyway |
 | `compose.yaml` | 独立、固定摘要的 MySQL 8.4 LTS，仅绑定本机 |
+| `compose.jobs.yaml`、`scripts/jobs.mjs` | 固定摘要 RabbitMQ、归属保护与显式独立 Worker 入口，不隐式下载或自动重启 |
 | `scripts/init-local.mjs` | 一次性生成本地密码；不覆盖现有凭据 |
 | `scripts/local.mjs` | 本工作区专用的数据库、启动、状态和停止入口，不下载或清库 |
 | [evals/README.md](evals/README.md) | Node 内建模块实现的离线校验、input/control/gold 准备、历史记录与复跑说明 |
@@ -34,7 +37,7 @@ T-09 离线切片验证源码为 `b411ffd`：20 个任务单元执行、44 个�
 
 所有命令在**当前隔离工作区**执行，不进入主工作副本或移动硬盘目录。本批已机械承接 69 个工程文件，复用独立复制的已有 Node/Maven 依赖。Node、npm、JDK 和 Docker 使用本机现有安装。后端要求 **JDK 25 编译，Java 25 运行，Maven release 25**；本机复用已安装的 Oracle JDK 25.0.4，不下载 Java 21，不承诺其他 Java 大版本兼容。
 
-首次安装会下载依赖。当前批准范围包含 M0 基础依赖和 T-02–T-04 的 MySQL/业务依赖；新增镜像、浏览器、模型、数据集和全局工具仍需单独确认。不要把此 README 的命令示例理解为新的下载授权。
+首次安装会下载依赖。当前已批准并补齐 M0、T-02–T-04 及 task.md 第 22.1 节的固定 T-09 客户端/镜像批次；清单外依赖、镜像、浏览器、模型、数据集和全局工具仍需单独确认。不要把此 README 的命令示例理解为新的下载授权。
 
 ### 1. 私有配置与数据库
 
@@ -108,7 +111,7 @@ node scripts/local.mjs stop
 
 状态包含检查时实际的 API/代理响应，不把启动命令成功当成就绪。停止会核对 PID 指纹与工作区标签，不误停其他服务；保留数据卷，不执行 `down -v`。日志在 `.cache/local/{api,web}.log`，运行记录在 `.cache/local/runtime.json`。Ctrl+C 停止本次启动的进程；若数据库先由 `database` 命令启动，再用 `stop` 停止它。
 
-这是依赖本机管理进程的预览，不是已部署或自动常驻的网站。现有手动业务不依赖尚未接入的 RabbitMQ；等待新下载批准不影响它的启动资格。出现连接错误时先检查上述状态并保留退出日志，再用已有入口恢复；服务重启后需要重新登录。2026-12-02 的中断与恢复证据见 task.md 第 21 节，正常退出码不能单独证明是用户主动停止。
+这是依赖本机管理进程的预览，不是已部署或自动常驻的网站。现有手动业务不依赖 RabbitMQ 或 Worker 就绪；本轮已用实际停 broker 的页面流程核验。出现连接错误时先检查上述状态并保留退出日志，再用已有入口恢复；API 重启后需要重新登录。2026-12-02 的中断与恢复证据见 task.md 第 21 节，正常退出码不能单独证明是用户主动停止，早前关闭信号的发起方仍未知。
 
 本地 profile 从 `../.env.app` 导入配置，迁移自己的 `offerflow` 库，并创建 `demo-a`、`demo-b` 两个合成账号。密码由用户从本地 `.env.app` 查阅；不打印到启动输出或网页、不自动重置已有账号。密码可显示/隐藏，复制格式仅提示、不自动 trim。健康检查显示最近完成时间，前台每分钟及重新聚焦/网络恢复/服务错误后重查。Cookie/CSRF、30 分钟内存会话与本地 HTTP 边界不变。
 
@@ -134,15 +137,30 @@ node scripts/local.mjs stop
 
 健康接口仅返回基础状态，不暴露管理环境、组件详情或 Bean 列表。现在健康检查包含实际数据库连接状态，仍不表示队列、模型或未来模块已就绪。
 
-HTTP 请求完成事件输出 JSON、服务器生成的 `request_id`、有限业务区域/方法、状态和耗时，不记录请求体、原始请求 URL、Cookie 或凭据。`offerflow.http.requests` 仅使用有限 area/method/outcome 标签；本机 JMX 的 `org.springframework.boot:type=Endpoint,name=Metrics,...` 提供指标入口，HTTP 仍只开放 health，未开启远程 JMX 监听。可用 JDK 的本地 JMX 客户端连接本工作区 API 进程读取；不存在公开 `/api/metrics` 接口。该基础不包含未来 Worker/Agent 追踪与运行页。
+HTTP 请求完成事件输出 JSON、服务器生成的 `request_id`、有限业务区域/方法、状态和耗时，不记录请求体、原始请求 URL、Cookie 或凭据。`offerflow.http.requests` 仅使用有限 area/method/outcome 标签；本机 JMX 的 `org.springframework.boot:type=Endpoint,name=Metrics,...` 提供指标入口，HTTP 仍只开放 health，未开启远程 JMX 监听。可用 JDK 的本地 JMX 客户端连接本工作区 API 进程读取；不存在公开 `/api/metrics` 接口。Worker 关联日志见下节，Agent 追踪与运行页仍未交付。
 
-## 后台任务：已验证的离线边界
+## 后台任务：真实队列与独立 Worker
 
-`JobService` 在一个事务内保存输入快照、任务、阶段、首条 Outbox 和幂等记录；执行结果与下一阶段事件同事务提交。Worker 从持久记录恢复 owner，以数据库时间、租约代次、输入版本和终态检查约束发布；处理器和传输等待都在事务外。`WorkerProcessProbe` 只是测试专用子进程入口，当前没有生产消息适配器、常驻派发/消费入口或隐式测试传输回退。
+`JobService` 在一个事务内保存输入快照、任务、阶段、首条 Outbox 和幂等记录；执行结果与下一阶段事件同事务提交。Worker 从持久记录恢复 owner，以数据库时间、租约代次、输入版本和终态检查约束发布；处理器和传输等待都在事务外。生产入口 `--worker` 运行非 Web 的 `WorkerProcess` / `RabbitJobRuntime`，使用官方客户端、持久消息、durable 拓扑与手动 ack；Web 进程不连接 broker。没有测试传输回退，也没有素材/AI 生产处理器：空注册表明确告警，未注册步骤持久失败为 `UNSUPPORTED_STEP`，不会伪造成功。
+
+仅首次且 `.env.jobs` 不存在时运行 `node scripts/jobs.mjs init`，生成被忽略的 `0600` 凭据文件；不覆盖现有文件。后续在工作区根目录使用：
+
+```bash
+node scripts/jobs.mjs broker
+node scripts/jobs.mjs status
+# 已构建当前 JAR、准备好 Java 25 环境和自有数据库后，另开终端前台运行：
+node scripts/jobs.mjs worker
+# 仅停止本工作区 broker，保留其数据卷：
+node scripts/jobs.mjs stop-broker
+```
+
+broker 使用固定 arm64 摘要、独立项目/卷与 `127.0.0.1:56777`，不发布管理端口，缺镜像就失败，不 pull。`status` 只报告 broker，不证明 Worker 活着。Worker 的 `job_runtime_ready` 表示当次实际连接就绪；Ctrl+C 可停止该进程。连接丢失或无法确定持久化/ack 结果时显式记录并退出，修复依赖后需再次明确启动；没有 SDK/操作系统自动重启或无限重试。打包前必须停止使用该 JAR 的自有 API 和 Worker。
+
+每次发布用独立 channel 关联 mandatory return 与 confirm；未路由退回不能因同时收到 ack 而算成功，确认不确定可用同 event ID 重发。消费确认在数据库权威决定之后；过早投递先持久重排同 event，再 ack，不采用无限 nack/requeue。该重排保留累计次数、有限发布额度和阶段执行预算；额度耗尽进入明确 `FAILED`，只能使用下述显式恢复。非法消息进入诊断死信队列，不自动重投。单机 durable 队列不是高可用，也不保证外部副作用或成本恰好一次。
 
 已提供受保护的 `GET /api/jobs/{id}`、`POST /api/jobs/{id}/cancel` 和 `POST /api/jobs/{id}/dispatches/{eventId}/retry`。重试体例如 `{"version":0}`，必须使用读取到的当前任务版本，沿用 Cookie、CSRF 和 `X-Expected-User`；仅允许仍有效的等待任务恢复当前已耗尽的派发。每次明确操作新增 8 次发布额度，保留原事件和累计次数，追加原子恢复审计；不重置阶段执行预算、不提前越过退避时间、不复活终态。请求成功只表示恢复排队，不表示已经发送或完成。当前没有通用创建任务的 HTTP 入口或任务运行页面。
 
-任务日志用作用域 MDC 单一提供 `request_id/job_id/step_id/event_id`，不能再以 fluent key-value 重复写这些字段；嵌套调用、重复消息和异常路径均恢复调用者上下文。真实生产 JSON 编码器的回归检查会直接暴露编码失败，而非只看被 appender 吞下错误后的 JUnit 汇总。完整 broker、Agent 链路和运行页仍待后续验收。
+任务日志用作用域 MDC 单一提供 `request_id/job_id/step_id/event_id`，不能再以 fluent key-value 重复写这些字段；嵌套调用、重复消息和异常路径均恢复调用者上下文。发布、可信消费与处理异常只记录错误类型等受限字段，不打印输入/输出或异常正文。真实 JSON 与子 JVM 日志已检查；这不等于已完成 Agent/provider 链路、监控面板或运行页。
 
 ## 先审查，再逐单元验证
 
@@ -176,7 +194,17 @@ node --test scripts/local.test.mjs
   -Dmaven.repo.local="$PWD/../.cache/m2" verify
 ```
 
-Surefire 负责 `*Test`，Failsafe 负责 `*IT`。集成测试启动实际 HTTP、独立 Cookie 与 MySQL，验证归属、CSRF、幂等/占用竞争、版本冲突与真实事务回滚；故障注入只替换指定失败写入，不把数据库替换成 Mock。升级实验核对旧内容、时间精度与迁移校验和，已包括 V5→V6 的四种派发状态及重复迁移。HTTP 集成上下文显式启用与生产配置相同的 JMX，避免 SpringBootTest 默认关闭它。升级库均为独立合成库，不打印密码、不清空日常库、不自动拉取 Testcontainers/Ryuk。任务专项的最小命令与分层结果见 task.md 第 20 节；测试传输不能替代真实 RabbitMQ。构建完成后再启动预览，不要让 Maven repackage 与读取同一 JAR 的启动过程并行。
+Surefire 负责 `*Test`，Failsafe 默认负责除 `RabbitBrokerIT` 之外的 `*IT`。普通 MySQL 集成不要求 broker；真实 broker 套件必须显式选择，并使用另一个预先准备的 `offerflow_jobs_test_*` 合成库，不能指向日常库或普通集成库。集成验证实际 HTTP、owner/CSRF/CAS、并发与回滚；升级核对旧数据、V5→V6 四种派发状态及已应用校验和。HTTP 测试显式启用与生产相同的 JMX。不会自动拉取 Testcontainers/Ryuk。
+
+broker 套件需将私有 `.env.jobs` 中的 `OFFERFLOW_RABBIT_*` 值安全传入进程环境，并指定 `OFFERFLOW_TEST_DB_URL`、`OFFERFLOW_TEST_WORKSPACE_ID` 和 `OFFERFLOW_TEST_RABBIT_CONTAINER`。测试会核对工作区/Compose 归属，且会停止/重启该专用 broker；不能连接其他环境。编译及单元通过后运行：
+
+```bash
+./mvnw --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
+  -Dmaven.repo.local="$PWD/../.cache/m2" -Dit.test=RabbitBrokerIT \
+  failsafe:integration-test failsafe:verify
+```
+
+实际环境与最小定向命令见 task.md 第 22 节；显式套件本轮实际执行 12 项，没有用默认排除冒充通过。两种 Failsafe 定向命令都不重新打包，可保持网页运行；`verify`/`package` 则必须先停使用该 JAR 的自有进程，完成后再恢复预览。
 
 报告分别在 `server/target/surefire-reports/`、`server/target/failsafe-reports/`；前端构建在 `web/dist/`。实际执行结果、审查摘要及浏览器证据统一登记在 `task.md`，这些命令本身不是通过证据。
 
