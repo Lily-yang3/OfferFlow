@@ -11,6 +11,7 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -78,6 +79,16 @@ class AssetCoreIT {
 			otherApplication.toString(), otherInterview.toString(), first.id().toString())).isInstanceOf(DataIntegrityViolationException.class);
 		assertThat(assets.get(owner, first.id()).applicationId()).isEqualTo(application);
 		assertThat(assets.list(owner, application, interview, null, 20).items()).containsExactly(first);
+		assertCode(() -> assets.list(other, application, interview, null, 20), "NOT_FOUND");
+		var second = assets.initialize(owner, UUID.randomUUID(), input());
+		db.update("UPDATE assets SET created_at='2026-01-01 01:02:03.123456' WHERE owner_id=?", owner.toString());
+		var page1 = assets.list(owner, application, interview, null, 1);
+		assertThat(page1.items()).hasSize(1);
+		assertThat(page1.nextCursor()).isNotNull();
+		var page2 = assets.list(owner, application, interview, page1.nextCursor(), 1);
+		assertThat(page2.items()).hasSize(1);
+		assertThat(page2.nextCursor()).isNull();
+		assertThat(List.of(page1.items().getFirst().id(), page2.items().getFirst().id())).containsExactlyInAnyOrder(first.id(), second.id());
 	}
 
 	@RepeatedTest(2)
@@ -105,8 +116,13 @@ class AssetCoreIT {
 		assertCode(() -> assets.stageUpload(owner, fresh.id(), UUID.randomUUID(), DIGEST), "UPLOAD_TOKEN_MISMATCH");
 		assertCode(() -> assets.stageUpload(owner, fresh.id(), receiving.uploadToken(), new Digest(HASH, 101)), "UPLOAD_LENGTH_MISMATCH");
 		assets.stageUpload(owner, fresh.id(), receiving.uploadToken(), DIGEST);
-		assertThatThrownBy(() -> db.update("UPDATE assets SET received_bytes=NULL WHERE owner_id=? AND id=?",
-			owner.toString(), fresh.id().toString())).isInstanceOf(DataIntegrityViolationException.class);
+		assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(() ->
+			db.update("UPDATE assets SET received_bytes=NULL WHERE owner_id=? AND id=?", owner.toString(), fresh.id().toString()))
+			.satisfies(failure -> {
+				assertThat(failure.getSQLException()).isNotNull();
+				assertThat(failure.getSQLException().getErrorCode()).isEqualTo(3819);
+				assertThat(failure.getSQLException().getMessage()).contains("ck_asset_digest");
+			});
 		assertCode(() -> assets.recordStored(owner, fresh.id(), receiving.uploadToken(), new Digest("b".repeat(64), 100)), "UPLOAD_RECEIPT_MISMATCH");
 		var unknown = assets.recordUploadFailure(owner, fresh.id(), receiving.uploadToken(), UploadFailure.REMOTE_UNKNOWN);
 		assertThat(unknown.state()).isEqualTo(State.UPLOAD_FAILED);

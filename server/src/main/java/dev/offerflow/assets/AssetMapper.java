@@ -24,9 +24,7 @@ public interface AssetMapper {
 	@Select("SELECT " + COLUMNS + " FROM assets WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
 	Row lock(@Param("owner") UUID owner, @Param("id") UUID id);
 
-	@Select("""
-		<script>
-		SELECT """ + COLUMNS + """
+	@Select("<script> SELECT " + COLUMNS + """
 		 FROM assets WHERE owner_id=#{owner} AND application_id=#{application} AND interview_id=#{interview}
 		<if test="cursor != null">
 			AND (created_at &lt; #{cursor.createdAt} OR (created_at=#{cursor.createdAt} AND id &lt; #{cursor.id}))
@@ -103,8 +101,7 @@ public interface AssetMapper {
 		""")
 	String result(@Param("owner") UUID owner, @Param("job") UUID job);
 
-	@Select("""
-		SELECT """ + COLUMNS + """
+	@Select("SELECT " + COLUMNS + """
 		 FROM assets WHERE delete_requested_at IS NULL AND verification_job_id IS NULL
 		AND upload_expires_at<=UTC_TIMESTAMP(6) ORDER BY upload_expires_at,id LIMIT #{limit}
 		""")
