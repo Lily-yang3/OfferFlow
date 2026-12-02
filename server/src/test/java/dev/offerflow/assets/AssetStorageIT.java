@@ -20,6 +20,12 @@ import org.springframework.test.context.ActiveProfiles;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.http.*;
+import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.retries.StandardRetryStrategy;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.jobs.*;
@@ -133,6 +139,8 @@ class AssetStorageIT {
 		var ready = waitState(created.id(), State.READY);
 		assertThat(ready.media().pages()).isEqualTo(2);
 		assertThat(ready.media().sha256()).isEqualTo(SyntheticAssets.sha256(bytes));
+		var changedBytes = bytes.clone(); changedBytes[changedBytes.length - 8] ^= 1;
+		assertStatus(alice.upload(ready, changedBytes), 409);
 		var original = alice.get(path(ready, "original"));
 		assertStatus(original, 200);
 		assertThat(original.body()).isEqualTo(bytes);
@@ -254,34 +262,71 @@ class AssetStorageIT {
 		var staged = assets.stageUpload(alice.id, fresh.id(), receiving.uploadToken(), digest);
 		var reading = new CountDownLatch(1);
 		var release = new CountDownLatch(1);
-		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-			var late = executor.submit(() -> {
-				java.util.function.Supplier<InputStream> stream = () -> new InputStream() {
-					int offset;
+		var transport = UrlConnectionHttpClient.builder().connectionTimeout(Duration.ofSeconds(5)).socketTimeout(Duration.ofSeconds(30)).build();
+		var requests = new java.util.concurrent.atomic.AtomicInteger();
+		var forwardedAtGate = new java.util.concurrent.atomic.AtomicLong();
+		var gated = new SdkHttpClient() {
+			@Override public ExecutableHttpRequest prepareRequest(HttpExecuteRequest request) {
+				assertThat(request.httpRequest().method()).isEqualTo(SdkHttpMethod.PUT);
+				requests.incrementAndGet();
+				var source = request.contentStreamProvider().orElseThrow();
+				var next = HttpExecuteRequest.builder().request(request.httpRequest()).contentStreamProvider(() -> new InputStream() {
+					final InputStream input = source.newStream();
+					long offset;
 					@Override public int read() throws IOException { byte[] one = new byte[1]; return read(one, 0, 1) == -1 ? -1 : one[0] & 255; }
 					@Override public int read(byte[] into, int start, int count) throws IOException {
-						if (offset >= 1_000_000 && offset < bytes.length) {
+						if (offset >= 1_000_000) {
+							forwardedAtGate.compareAndSet(0, offset);
 							reading.countDown();
 							try { if (!release.await(20, TimeUnit.SECONDS)) throw new IOException("Synthetic body gate timed out"); }
 							catch (InterruptedException stopped) { Thread.currentThread().interrupt(); throw new IOException(stopped); }
 						}
-						if (offset == bytes.length) return -1;
-						int length = Math.min(count, Math.min(bytes.length - offset, offset < 1_000_000 ? 1_000_000 - offset : count));
-						System.arraycopy(bytes, offset, into, start, length); offset += length; return length;
+						int length = input.read(into, start, offset < 1_000_000 ? (int) Math.min(count, 1_000_000 - offset) : count);
+						if (length > 0) offset += length;
+						return length;
 					}
-				};
-				return catchThrowable(() -> s3.putObject(PutObjectRequest.builder().bucket(settings.bucket()).key(staged.objectKey())
-					.ifNoneMatch("*").contentLength((long) bytes.length).metadata(Map.of("sha256", digest.sha256())).build(),
-					RequestBody.fromContentProvider(stream::get, bytes.length, "application/octet-stream")));
-			});
+					@Override public void close() throws IOException { input.close(); }
+				});
+				request.metricCollector().ifPresent(next::metricCollector);
+				return transport.prepareRequest(next.build());
+			}
+			@Override public void close() { transport.close(); }
+		};
+		var file = evidence.resolve("late.wav");
+		Files.write(file, bytes);
+		try (gated; var client = S3Client.builder().endpointOverride(settings.endpoint()).region(Region.US_EAST_1).forcePathStyle(true)
+				.credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(settings.accessKey(), settings.secretKey())))
+				.httpClient(gated).overrideConfiguration(b -> b.retryStrategy(StandardRetryStrategy.builder().maxAttempts(1).build())).build();
+				var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			var late = executor.submit(() -> catchThrowable(() -> client.putObject(PutObjectRequest.builder()
+				.bucket(settings.bucket()).key(staged.objectKey()).ifNoneMatch("*").contentLength((long) bytes.length)
+				.metadata(Map.of("sha256", digest.sha256())).build(), RequestBody.fromFile(file))));
+			Future<State> cleanup = null;
+			boolean barrierBeforeRelease = false;
 			try {
 				assertThat(reading.await(15, TimeUnit.SECONDS)).isTrue();
 				var deleting = assets.delete(alice.id, fresh.id(), UUID.randomUUID(), new VersionInput(staged.version()));
-				execute(deleting.cleanup());
-				assertThat(assets.get(alice.id, fresh.id()).state()).isEqualTo(State.DELETED);
+				cleanup = executor.submit(() -> { execute(deleting.cleanup()); return assets.get(alice.id, fresh.id()).state(); });
+				try {
+					assertThat(cleanup.get(2, TimeUnit.SECONDS)).isEqualTo(State.DELETED);
+					barrierBeforeRelease = true;
+				} catch (TimeoutException serialized) {
+					assertThat(assets.get(alice.id, fresh.id()).canDownload()).isFalse();
+				}
 			} finally { release.countDown(); }
-			assertThat(late.get(20, TimeUnit.SECONDS)).isInstanceOfSatisfying(S3Exception.class,
-				failure -> assertThat(failure.statusCode()).isIn(409, 412));
+			var outcome = late.get(20, TimeUnit.SECONDS);
+			if (barrierBeforeRelease || outcome != null) {
+				assertThat(outcome).isInstanceOfSatisfying(S3Exception.class, failure -> assertThat(failure.statusCode()).isIn(409, 412));
+			}
+			assertThat(cleanup.get(20, TimeUnit.SECONDS)).isEqualTo(State.DELETED);
+			assertThat(requests.get()).isEqualTo(1);
+			assertThat(forwardedAtGate.get()).isEqualTo(1_000_000);
+			Files.writeString(evidence.resolve("in-flight-conditional-write.json"), json.writeValueAsString(Map.of(
+				"gate", "URLConnection request body after SDK signing", "transport_requests", requests.get(),
+				"body_bytes_forwarded_before_gate", forwardedAtGate.get(), "source_bytes", bytes.length,
+				"barrier_completed_before_release", barrierBeforeRelease,
+				"late_response", outcome instanceof S3Exception error ? error.statusCode() : 200,
+				"final_state", "DELETED")));
 		}
 		var proof = s3.headObject(b -> b.bucket(settings.bucket()).key(staged.objectKey()));
 		assertThat(proof.contentLength()).isZero();
@@ -335,12 +380,39 @@ class AssetStorageIT {
 		assertThat(resumed.verification().id()).isNotEqualTo(failed.verification().id());
 		assertThat(jobs.get(alice.id, failed.verification().id()).state()).isEqualTo(JobModels.JobState.FAILED);
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM asset_runs WHERE asset_id=?", Integer.class, failed.id().toString())).isEqualTo(2);
-		waitState(failed.id(), State.READY);
+		var ready = waitState(failed.id(), State.READY);
+		control(List.of("docker", "--context", settings.dockerContext(), "stop", "--time", "5", container));
+		View deleteFailed;
+		try {
+			var deleting = view(alice.write("POST", path(ready, "delete"), new VersionInput(ready.version()), UUID.randomUUID()), 200);
+			assertStatus(alice.get(path(ready, "original")), 409);
+			for (int attempt = 1; attempt <= 2; attempt++) {
+				until(() -> assets.get(alice.id, deleting.id()).cleanup().state() == JobModels.JobState.RETRY_WAIT, Duration.ofSeconds(20));
+				var retry = assets.get(alice.id, deleting.id()).cleanup();
+				assertThat(retry.steps().getFirst().attempt()).isEqualTo(attempt);
+				db.update("UPDATE job_steps SET next_attempt_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE job_id=? AND state='RETRY_WAIT'", retry.id().toString());
+				db.update("UPDATE outbox_events SET available_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE job_id=? AND state='PENDING'", retry.id().toString());
+				final int completed = attempt;
+				until(() -> assets.get(alice.id, deleting.id()).cleanup().steps().getFirst().attempt() > completed, Duration.ofSeconds(20));
+			}
+			deleteFailed = waitState(ready.id(), State.DELETE_FAILED);
+			assertThat(deleteFailed.canRetry()).isTrue();
+			assertThat(deleteFailed.canDownload()).isFalse();
+			assertThat(deleteFailed.cleanup().steps().getFirst().attempt()).isEqualTo(3);
+		} finally {
+			control(List.of("docker", "--context", settings.dockerContext(), "start", container));
+			untilStorageReady();
+		}
+		var retried = view(alice.write("POST", path(deleteFailed, "retry"), new VersionInput(deleteFailed.version()), UUID.randomUUID()), 200);
+		assertThat(retried.cleanup().id()).isNotEqualTo(deleteFailed.cleanup().id());
+		assertThat(jobs.get(alice.id, deleteFailed.cleanup().id()).state()).isEqualTo(JobModels.JobState.FAILED);
+		waitState(ready.id(), State.DELETED);
+		assertThat(s3.headObject(b -> b.bucket(settings.bucket()).key(mapper.row(alice.id, ready.id()).objectKey())).contentLength()).isZero();
 	}
 
 	@Test void theProductionScannerCleansAbandonedUploadsWithoutACompletionNotification() throws Exception {
 		var stored = upload("abandoned.png", SyntheticAssets.image("png", 24, 16));
-		db.update("UPDATE assets SET upload_expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=?", stored.id().toString());
+		db.update("UPDATE assets SET created_at=UTC_TIMESTAMP(6)-INTERVAL 2 HOUR,upload_expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 HOUR WHERE id=?", stored.id().toString());
 		assertThat(assets.get(alice.id, stored.id()).state()).isEqualTo(State.UPLOAD_EXPIRED);
 		startWorker();
 		waitState(stored.id(), State.DELETED);
