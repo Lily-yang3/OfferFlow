@@ -103,6 +103,12 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<!-- This suite needs its own schema/broker; select it explicitly with -Dit.test=RabbitBrokerIT. -->
+					<excludes>
+						<exclude>**/RabbitBrokerIT.java</exclude>
+					</excludes>
+				</configuration>
 				<executions>
 					<execution>
 						<goals>
