@@ -113,6 +113,7 @@ describe('explicit synthetic parsing', () => {
     expect(screen.getByText('模拟 · 非原件内容')).toBeVisible()
     view.unmount()
     queryClient.clear()
+    setSession(user)
     mount()
     expect(await screen.findByText('固定模拟文字，不是文件原文。')).toBeVisible()
     expect(screen.getByText(/原件不会发给外部服务/)).toBeVisible()

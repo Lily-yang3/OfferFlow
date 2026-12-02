@@ -353,8 +353,9 @@ class ParsingCoreIT {
 		assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(() -> db.update(
 			"UPDATE usage_reservations SET actual_units=0,settled_micros=0 WHERE id=?", prepared.reservation().id().toString()))
 			.satisfies(failure -> {
-				assertThat(failure.getSQLException()).isNotNull();
+				Assertions.assertNotNull(failure.getSQLException());
 				assertThat(failure.getSQLException().getErrorCode()).isEqualTo(3819);
+				assertThat(failure.getSQLException().getMessage()).contains("ck_usage_settlement");
 			});
 		assertThat(usage.summary(alice.id, queued.id()).unknownMicros()).isEqualTo(1_000_000);
 	}

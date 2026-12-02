@@ -1,7 +1,9 @@
 package dev.offerflow.parsing;
 
 import org.junit.jupiter.api.Test;
-import dev.offerflow.assets.AssetModels.*;
+import dev.offerflow.assets.AssetModels.Format;
+import dev.offerflow.assets.AssetModels.Kind;
+import dev.offerflow.assets.AssetModels.Media;
 import dev.offerflow.parsing.ParsingModels.*;
 import static org.assertj.core.api.Assertions.*;
 
