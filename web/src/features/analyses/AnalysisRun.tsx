@@ -60,8 +60,10 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
     await cache.invalidateQueries({ queryKey: runKey, refetchType: 'none' })
     return snapshot.refetch()
   }
+  // A failed refetch must not destroy its own recovery loop. Cached data is not a successful fresh read.
+  const streamEnabled = snapshot.data !== undefined && !intent && !supplying
   const stream = useAnalysisStream(user.id, application.id, interview.id, id, guard,
-    snapshot.isSuccess && !intent && !supplying, snapshot.data, async () => {
+    streamEnabled, snapshot.data, async () => {
       const result = await refresh()
       if (!result) throw new DOMException('Analysis context is no longer current.', 'AbortError')
       if (result.isError) throw result.error
@@ -80,8 +82,16 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
     const selected = { action, version: run.version }
     setIntent(selected); command.mutate(selected)
   }
+  const streamStatus = <p role="status">{stream.status === 'live' ? '实时连接已建立' : stream.status === 'connecting' ? '先读取快照，再建立实时连接…'
+    : stream.status === 'retrying' ? `连接中断，正在有界退避重连（${stream.attempt}/5）；不会重新创建或重试任务。`
+      : stream.status === 'paused' ? '实时更新已暂停（手动暂停、后台标签或离线）。任务仍在服务端运行。'
+        : stream.status === 'error' ? '实时更新已停止；请手动重连或刷新快照。'
+          : '当前没有活动订阅；等待输入、终态或操作期间不持续订阅。'}</p>
   if (snapshot.isPending) return <Loading text="正在读取持久运行快照…" />
-  if (snapshot.isError) return <AnalysisError error={snapshot.error} retry={() => { void refresh() }} />
+  if (snapshot.isError) return <>
+    {streamEnabled && stream.status !== 'stopped' && streamStatus}
+    <AnalysisError error={snapshot.error} retry={streamEnabled && run && isActiveAnalysis(run) ? stream.reconnect : () => { void refresh() }} />
+  </>
   if (!run) return <AnalysisError error={new Error('没有可读运行快照，请返回列表核对。')} />
   const latestAction = run.actions.filter(action => action.input_id === run.input.id).sort((a, b) => a.sequence - b.sequence).at(-1)
   const busy = command.isPending || snapshot.isFetching
@@ -91,11 +101,7 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
         <p className="muted">运行数据版本 {run.version} · 输入第 {run.input.revision} 版</p></div>
         <button className="button button--plain" disabled={busy} onClick={() => { void refresh() }}>刷新运行快照</button></div>
       <p className="analysis-read-time">快照读取时间：{recordedTime(new Date(snapshot.dataUpdatedAt).toISOString(), user.time_zone)} · 已确认事件游标 {run.event_cursor}。实时事件只触发权威快照重读，不直接覆盖业务状态。</p>
-      <p role="status">{stream.status === 'live' ? '实时连接已建立' : stream.status === 'connecting' ? '先读取快照，再建立实时连接…'
-        : stream.status === 'retrying' ? `连接中断，正在有界退避重连（${stream.attempt}/5）；不会重新创建或重试任务。`
-          : stream.status === 'paused' ? '实时更新已暂停（手动暂停、后台标签或离线）。任务仍在服务端运行。'
-            : stream.status === 'error' ? '实时更新已停止；请手动重连或刷新快照。'
-              : '当前没有活动订阅；等待输入、终态或操作期间不持续订阅。'}</p>
+      {streamStatus}
       {stream.recovery && <p className="analysis-warning" role="status">{stream.recovery}</p>}
       <AnalysisError error={stream.error} retry={stream.reconnect} />
       {snapshot.isFetching && <p className="muted" role="status">正在核对服务器快照；暂不可提交动作。</p>}

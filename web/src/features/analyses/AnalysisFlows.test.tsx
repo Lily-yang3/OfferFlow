@@ -560,6 +560,119 @@ describe('persistent simulated analyses', () => {
     expect(writes()).toHaveLength(0)
   })
 
+  it.each(['503', 'network'] as const)('recovers after a %s recovery snapshot failure without adopting cached state', async failure => {
+    run = fixtureRun({ state: 'RUNNING' })
+    const original = structuredClone(run)
+    const path = `/api/analyses/${fixtureRunId}`
+    let unavailable = false
+    fetcher(request => {
+      if (request !== path || !unavailable) return null
+      if (failure === 'network') throw new TypeError('Synthetic snapshot network failure')
+      return apiError(503, 'DEPENDENCY_UNAVAILABLE', '合成恢复快照暂不可用。')
+    })
+    mount()
+    await screen.findByText('实时连接已建立')
+    const start = requests.length
+    vi.useFakeTimers({ shouldClearNativeTimers: true })
+    unavailable = true
+    await act(async () => { streams[0].controller.error(new TypeError('Synthetic broken live stream')) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(queryClient.getQueryState([...analysisKeys.run(fixtureUser.id, application.id, fixtureInterview.id, fixtureRunId), 'snapshot'])?.status).toBe('error')
+    expect(screen.queryByRole('heading', { name: '正在模拟复盘' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '取消本次复盘' })).not.toBeInTheDocument()
+    unavailable = false
+    run = fixtureRun({ state: 'RUNNING', version: 25, event_cursor: '41' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(requests.slice(start).map(request => request.path)).toEqual([path, path, `${path}/events/stream?after=40`])
+    expect(screen.getByText('实时连接已建立')).toBeVisible()
+    expect(screen.getByText('运行数据版本 25 · 输入第 1 版')).toBeVisible()
+    const current = queryClient.getQueryData<Analysis>([...analysisKeys.run(fixtureUser.id, application.id, fixtureInterview.id, fixtureRunId), 'snapshot'])!
+    expect([current.id, current.job.id, current.input.id]).toEqual([original.id, original.job.id, original.input.id])
+    expect(current.event_cursor).toBe('41')
+    expect(current.usage).toEqual(original.usage)
+    expect(requests.slice(start).every(request => new Headers(request.init?.headers).get('X-Expected-User') === fixtureUser.id)).toBe(true)
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('stops recovery snapshot retries at the existing ceiling and resumes only on explicit reload', async () => {
+    run = fixtureRun({ state: 'RUNNING' })
+    const path = `/api/analyses/${fixtureRunId}`
+    let unavailable = false
+    fetcher(request => request === path && unavailable ? apiError(503, 'DEPENDENCY_UNAVAILABLE', '合成恢复快照持续不可用。') : null)
+    mount()
+    await screen.findByText('实时连接已建立')
+    const start = requests.length
+    vi.useFakeTimers({ shouldClearNativeTimers: true })
+    unavailable = true
+    await act(async () => { streams[0].controller.error(new TypeError('Synthetic broken live stream')) })
+    for (const [index, delay] of [1000, 2000, 4000, 8000, 16_000].entries()) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(delay) })
+      expect.soft(requests.slice(start).filter(request => request.path === path)).toHaveLength(index + 1)
+    }
+    expect.soft(screen.queryByText('实时更新已停止；请手动重连或刷新快照。')).toBeVisible()
+    expect(streams).toHaveLength(1)
+    expect(screen.queryByRole('heading', { name: '正在模拟复盘' })).not.toBeInTheDocument()
+    unavailable = false
+    const stoppedAt = requests.length
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+    expect(requests).toHaveLength(stoppedAt)
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(requests.slice(stoppedAt).map(request => request.path)).toEqual([path, `${path}/events/stream?after=40`])
+    expect(screen.getByText('实时连接已建立')).toBeVisible()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it.each([
+    ['navigation', 'backoff'], ['logout', 'backoff'], ['navigation', 'pending read'], ['logout', 'pending read'],
+  ] as const)('releases recovery snapshot work on %s during %s and rejects late results', async (exit, stage) => {
+    run = fixtureRun({ state: 'RUNNING' })
+    const path = `/api/analyses/${fixtureRunId}`
+    let mode: 'healthy' | 'unavailable' | 'hold' = 'healthy'
+    let release: ((response: Response) => void) | undefined
+    let signal: AbortSignal | undefined
+    fetcher((request, init) => {
+      if (request !== path) return null
+      if (mode === 'unavailable') return apiError(503, 'DEPENDENCY_UNAVAILABLE', '合成恢复快照暂不可用。')
+      if (mode === 'hold') {
+        signal = init?.signal ?? undefined
+        return new Promise<Response>(resolve => { release = resolve })
+      }
+      return null
+    })
+    mount()
+    await screen.findByText('实时连接已建立')
+    vi.useFakeTimers({ shouldClearNativeTimers: true })
+    mode = 'unavailable'
+    await act(async () => { streams[0].controller.error(new TypeError('Synthetic broken live stream')) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(screen.getByText('合成恢复快照暂不可用。')).toBeVisible()
+    if (stage === 'pending read') {
+      mode = 'hold'
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+      expect(release).toBeDefined()
+    }
+    await act(async () => {
+      if (exit === 'logout') setSession(null)
+      else fireEvent.click(screen.getByRole('link', { name: '离开复盘' }))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText(exit === 'logout' ? '合成登录边界' : '已离开复盘')).toBeVisible()
+    const count = requests.length
+    await act(async () => {
+      release?.(Response.json(fixtureRun({ version: 26, event_cursor: '42' })))
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    if (stage === 'pending read') expect(signal?.aborted).toBe(true)
+    expect(streams.every(stream => stream.signal.aborted)).toBe(true)
+    expect(requests).toHaveLength(count)
+    expect(screen.queryByText(fixtureReport.observations[0].text)).not.toBeInTheDocument()
+    const cached = queryClient.getQueryData<Analysis>([...analysisKeys.run(fixtureUser.id, application.id, fixtureInterview.id, fixtureRunId), 'snapshot'])
+    if (exit === 'logout') expect(cached).toBeUndefined()
+    else expect(cached?.event_cursor).toBe('40')
+    expect(writes()).toHaveLength(0)
+  })
+
   it('rejects same-version stale accounting by event cursor rather than clearing held or settled usage', async () => {
     run = fixtureRun({ event_cursor: '50', usage: { ...fixtureRun().usage, calls: 3, settled_micros: 3000000, remaining_micros: 5000000 } })
     fetcher()

@@ -275,12 +275,21 @@ class AnalysisEventsIT extends AgentIntegrationSupport {
 		var entered = new CountDownLatch(1);
 		var release = new CountDownLatch(1);
 		var once = new AtomicBoolean();
+		var preflightReads = new AtomicInteger();
+		var readThread = new AtomicReference<String>();
+		var captured = new AtomicReference<Batch>();
 		doAnswer(call -> {
 			var batch = (Batch) call.callRealMethod();
-			if (queued.id().equals(call.getArgument(1)) && once.compareAndSet(false, true)) {
-				assertThat(batch.events()).isNotEmpty();
-				entered.countDown();
-				assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+			if (queued.id().equals(call.getArgument(1))) {
+				var thread = Thread.currentThread().getName();
+				if (!thread.startsWith("analysis-event-read-")) preflightReads.incrementAndGet();
+				else if (once.compareAndSet(false, true)) {
+					assertThat(batch.events()).isNotEmpty();
+					readThread.set(thread);
+					captured.set(batch);
+					entered.countDown();
+					assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+				}
 			}
 			return batch;
 		}).when(events).read(any(), any(), any());
@@ -288,12 +297,14 @@ class AnalysisEventsIT extends AgentIntegrationSupport {
 			var response = readers.submit(() -> open(alice, queued.id(), "0", alice.id.toString()));
 			try {
 				assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+				assertThat(preflightReads).hasValue(1);
 				assets.delete(alice.id, selected.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(selected.asset().version()));
 			} finally { release.countDown(); }
 			var text = drain(response.get(10, TimeUnit.SECONDS));
+			record("t21-reader-batch-revocation", Map.of("stream", text, "read_thread", readThread.get(),
+				"preflight_reads", preflightReads.get(), "captured_sequences", captured.get().events().stream().map(Event::sequence).toList(),
+				"injection", "Only the analysis-event-read reader is gated after a nonempty history batch; controller preflight is not gated. A real tombstone commits before releasing the reader."));
 			assertThat(text).contains("event: revoked", "NOT_FOUND").doesNotContain("event: phase");
-			record("t21-tombstone-before-send", Map.of("stream", text,
-				"injection", "Latch after real history query returns; real tombstone commits before the fresh access check and network write."));
 		}
 	}
 
