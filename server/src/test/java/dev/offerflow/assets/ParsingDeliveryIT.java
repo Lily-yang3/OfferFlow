@@ -522,8 +522,8 @@ class ParsingDeliveryIT {
 			try { return Files.readString(workerLog).contains("\"event\":\"job_runtime_ready\""); }
 			catch (IOException failure) { throw new IllegalStateException(failure); }
 		}, Duration.ofSeconds(40));
-		assertThat(Files.readString(workerLog)).contains("\"handler_count\":5", "\"event\":\"reminder_scheduler_ready\"");
 		routesCreated = true;
+		assertThat(Files.readString(workerLog)).contains("\"handler_count\":6", "\"event\":\"reminder_scheduler_ready\"");
 	}
 	private void stopWorker(boolean injectedKill) throws Exception {
 		if (worker == null) return;
