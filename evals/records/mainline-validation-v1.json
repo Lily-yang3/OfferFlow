@@ -1,0 +1,2438 @@
+{
+  "schema_version": "offerflow-mainline-evidence-binding/1",
+  "admission": "partial-current-source-candidate-awaiting-coordinator-review",
+  "source": "75e2fd2c4ef85c766483fa77eb7f7b25a87d3ed2",
+  "recorded_at": "2026-12-03T21:14:13.521Z",
+  "registry": {
+    "file": "evals/deterministic-cases.v1.jsonl",
+    "bytes": 21991,
+    "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"
+  },
+  "protocol": {
+    "file": "evals/protocol.md",
+    "bytes": 8391,
+    "sha256": "4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"
+  },
+  "registry_mutated": false,
+  "inspection": {
+    "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+    "bytes": 64010,
+    "sha256": "b54d1a61b40e14ec032dfffbafef308493759e5e1a83f57239eb4a4f95497166"
+  },
+  "review": {
+    "file": ".cache/verification/eval-mainline-2026-12-04/review-v1.json",
+    "bytes": 4062,
+    "sha256": "cf6844a8f479bcb27274c9feb6f98e70f8aa5909892db901c2aa1cf3e669abec"
+  },
+  "artifact_binding": {
+    "file": ".cache/verification/eval-mainline-2026-12-04/artifact-binding.json",
+    "bytes": 115841,
+    "sha256": "98fa17cf3708e31c4c8cfb4b43b9effc570d57e540ce62a48d79ba4deafa3919"
+  },
+  "source_files": 429,
+  "imported_files": 67,
+  "inherited_records_preserved": 19,
+  "source_pinned_recipes": 13,
+  "counts": {
+    "designs": 80,
+    "evidence_bound": 60,
+    "current_execution_designs": 23,
+    "historical_rebindings": 37,
+    "authentication_not_admitted": 20,
+    "current_framework_tests": 53,
+    "quality_scenes": 0,
+    "external_model_calls": 0
+  },
+  "executions": [
+    {
+      "label": "calendar-unit-v1",
+      "recipe": "calendar-rules-unit",
+      "run_id": "2701fd41-33db-4d3e-a9cc-1c7c6c51ad62",
+      "result": {
+        "file": ".cache/verification/eval-mainline-2026-12-04/calendar-unit-v1/result.json",
+        "bytes": 190682,
+        "sha256": "8df7962baa60e9ec04d643a4e715709e07f88440ea1a3f6dc923de28959ab248"
+      },
+      "source_sha256": "8a87cb04063c76a830cbe54f58ad50136c32ce9fd3385ba4ef8e3c47be96f1da",
+      "evidence": {
+        "level": "unit",
+        "database": "none",
+        "http": "none",
+        "browser": "none"
+      },
+      "counts": {
+        "registry_designs": 80,
+        "mapped_designs": 2,
+        "statuses": {
+          "passed": 2,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "not_run": 78
+        },
+        "reported_application_tests": 8,
+        "reported_test_statuses": {
+          "passed": 8,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0
+        },
+        "runner_self_tests": 0,
+        "quality_scenes": 0,
+        "model_calls": 0,
+        "external_model_calls": 0
+      },
+      "execution": {
+        "started_at": "2026-12-03T20:55:33.880Z",
+        "finished_at": "2026-12-03T20:55:38.227Z",
+        "duration_ms": 4347,
+        "pid": 93977,
+        "exit_code": 0,
+        "signal": null,
+        "outcome": "succeeded"
+      },
+      "original_outcome": "partial"
+    },
+    {
+      "label": "parsing-unit-v1",
+      "recipe": "parsing-budget-unit",
+      "run_id": "9748d3ad-e091-49c0-9c52-a07a1700cc18",
+      "result": {
+        "file": ".cache/verification/eval-mainline-2026-12-04/parsing-unit-v1/result.json",
+        "bytes": 198614,
+        "sha256": "1ca097ec7bc098d8f03ef2b69b34cf93a47099b07f0618c4f04d3180541e2f96"
+      },
+      "source_sha256": "13fb9f88aca3f812e6b1ac1c3bc4bf7c9320731f7f102aa2d9489844b6814ba8",
+      "evidence": {
+        "level": "unit",
+        "database": "none",
+        "http": "none",
+        "browser": "none"
+      },
+      "counts": {
+        "registry_designs": 80,
+        "mapped_designs": 4,
+        "statuses": {
+          "passed": 4,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "not_run": 76
+        },
+        "reported_application_tests": 16,
+        "reported_test_statuses": {
+          "passed": 16,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0
+        },
+        "runner_self_tests": 0,
+        "quality_scenes": 0,
+        "model_calls": 0,
+        "external_model_calls": 0
+      },
+      "execution": {
+        "started_at": "2026-12-03T20:55:39.153Z",
+        "finished_at": "2026-12-03T20:55:43.743Z",
+        "duration_ms": 4590,
+        "pid": 94030,
+        "exit_code": 0,
+        "signal": null,
+        "outcome": "succeeded"
+      },
+      "original_outcome": "partial"
+    },
+    {
+      "label": "planning-unit-v1",
+      "recipe": "planning-rules-unit",
+      "run_id": "ee4601c5-274e-4b23-9b91-7ac0d9218c12",
+      "result": {
+        "file": ".cache/verification/eval-mainline-2026-12-04/planning-unit-v1/result.json",
+        "bytes": 194946,
+        "sha256": "907916c6ee8094d3ce41dce13cdc0698b4698fb6021c4103a66cc91314c58bf2"
+      },
+      "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+      "evidence": {
+        "level": "unit",
+        "database": "none",
+        "http": "none",
+        "browser": "none",
+        "broker": "none",
+        "storage": "none",
+        "worker": "none",
+        "unit_assertions": []
+      },
+      "counts": {
+        "registry_designs": 80,
+        "mapped_designs": 3,
+        "statuses": {
+          "passed": 3,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "not_run": 77
+        },
+        "reported_application_tests": 10,
+        "reported_test_statuses": {
+          "passed": 10,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0
+        },
+        "runner_self_tests": 0,
+        "quality_scenes": 0,
+        "model_calls": 0,
+        "external_model_calls": 0
+      },
+      "execution": {
+        "started_at": "2026-12-03T20:55:44.690Z",
+        "finished_at": "2026-12-03T20:55:49.009Z",
+        "duration_ms": 4319,
+        "pid": 94090,
+        "exit_code": 0,
+        "signal": null,
+        "outcome": "succeeded"
+      },
+      "original_outcome": "partial"
+    },
+    {
+      "label": "calendar-http-v1",
+      "recipe": "calendar-http-integration",
+      "run_id": "b6d3e8dd-f467-4d4f-be7e-cbd50236b918",
+      "result": {
+        "file": ".cache/verification/eval-mainline-2026-12-04/calendar-http-v1/result.json",
+        "bytes": 211536,
+        "sha256": "d1bea078233156c7f143d28544953460ffb98cc8f7cec040640ecac483694650"
+      },
+      "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+      "evidence": {
+        "level": "integration",
+        "database": "real",
+        "http": "real",
+        "browser": "none",
+        "broker": "none",
+        "storage": "none",
+        "worker": "in_process_services",
+        "unit_assertions": []
+      },
+      "counts": {
+        "registry_designs": 80,
+        "mapped_designs": 4,
+        "statuses": {
+          "passed": 4,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "not_run": 76
+        },
+        "reported_application_tests": 10,
+        "reported_test_statuses": {
+          "passed": 10,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0
+        },
+        "runner_self_tests": 0,
+        "quality_scenes": 0,
+        "model_calls": null,
+        "external_model_calls": 0
+      },
+      "execution": {
+        "started_at": "2026-12-03T20:56:46.948Z",
+        "finished_at": "2026-12-03T20:57:04.517Z",
+        "duration_ms": 17569,
+        "pid": 94261,
+        "exit_code": 0,
+        "signal": null,
+        "outcome": "succeeded"
+      },
+      "original_outcome": "partial"
+    },
+    {
+      "label": "physical-upload-v1",
+      "recipe": "physical-upload-integration",
+      "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+      "result": {
+        "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+        "bytes": 240530,
+        "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+      },
+      "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+      "evidence": {
+        "level": "integration",
+        "database": "real",
+        "http": "real",
+        "browser": "none",
+        "broker": "real-rabbitmq",
+        "storage": "real-s3",
+        "worker": "separate_production_jvm",
+        "unit_assertions": []
+      },
+      "counts": {
+        "registry_designs": 80,
+        "mapped_designs": 10,
+        "statuses": {
+          "passed": 10,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "not_run": 70
+        },
+        "reported_application_tests": 10,
+        "reported_test_statuses": {
+          "passed": 10,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0
+        },
+        "runner_self_tests": 0,
+        "quality_scenes": 0,
+        "model_calls": null,
+        "external_model_calls": 0
+      },
+      "execution": {
+        "started_at": "2026-12-03T20:57:15.750Z",
+        "finished_at": "2026-12-03T21:00:23.109Z",
+        "duration_ms": 187358,
+        "pid": 94408,
+        "exit_code": 0,
+        "signal": null,
+        "outcome": "succeeded"
+      },
+      "original_outcome": "partial"
+    }
+  ],
+  "framework": {
+    "report": {
+      "file": ".cache/verification/eval-mainline-2026-12-04/framework-v1.tap",
+      "bytes": 17527,
+      "sha256": "6cf20ae32591e9fb4aea1c078bc8ebfbe238c38b0cbf2e9adea67685a03e094b"
+    },
+    "contract": {
+      "file": ".cache/verification/eval-mainline-2026-12-04/contract-v1.json",
+      "bytes": 1856,
+      "sha256": "919ae1b17b96d160bf422ab96b607f800af3030835ba1952754c30a478eacc28"
+    },
+    "scope": "Runner self-tests/contract only, not application-design coverage."
+  },
+  "preserved_references": {
+    "non_auth": {
+      "file": "evals/records/non-auth-validation-v1.json",
+      "bytes": 618816,
+      "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+    },
+    "browser": {
+      "file": "evals/records/browser-validation-v1.json",
+      "bytes": 5726,
+      "sha256": "d301db9f00996aa139d684482961c46c2c73ab62f71db57cbfe997833a70a5f7"
+    },
+    "recovery": {
+      "case_id": "DEL-009",
+      "admission": "reviewed-historical-integration-rebound-not-rerun",
+      "original_restore": {
+        "file": ".cache/verification/recovery-2026-12-03/restore-v4/execution.json",
+        "size": 134364,
+        "sha256": "b4c8973ef1f529de60c99ea3d1845bf9f752034965d85d52a8392476ae9d4582"
+      },
+      "original_proxy": {
+        "file": ".cache/verification/recovery-proxy-2026-12-03/container-v2/execution.json",
+        "size": 16577,
+        "sha256": "387117913b871bb5246998f1f73d020cfed9dd54c3b293295b91dc5980b141fd"
+      },
+      "backend_and_recovery_test_sources_unchanged_since": "dec3b274",
+      "entire_script_tree_unchanged_since": "2f34b9a",
+      "review": [
+        "The original replay blocks API/Worker startup until the registered object stage and latest independent deletion journal are complete.",
+        "Both generations check two permanent object barriers, purged evidence bodies, empty current SQL evidence queries and actual 409/404 after explicit restart.",
+        "The proxy supplement measures real byte-identical SQL dump/import and actual container-process lifetime, not a new whole restoration.",
+        "Only existing MySQL evidence search/index state is covered; no external vector index, off-site recovery or whole-volume rollback guarantee is claimed."
+      ]
+    },
+    "selected_historical_batches": 13
+  },
+  "cases": [
+    {
+      "case_id": "AUTH-001",
+      "registry_line": 1,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "无有效会话读取业务资源",
+      "oracle": "返回未认证且不包含业务记录；数据库和用户状态不变。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-002",
+      "registry_line": 2,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "读取另一账号的父资源",
+      "oracle": "另一账号资源与不存在资源采用相同拒绝语义，不暴露内容或归属信息。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-003",
+      "registry_line": 3,
+      "tasks": [
+        "T-03",
+        "T-04"
+      ],
+      "case": "修改另一账号的资源",
+      "oracle": "请求被拒绝，目标内容、版本、历史和幂等结果均未产生越权变化。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-004",
+      "registry_line": 4,
+      "tasks": [
+        "T-04"
+      ],
+      "case": "混用不同投递的子资源标识",
+      "oracle": "真实子资源不属于所请求父资源时拒绝；不能通过合法子ID绕过关联归属。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-005",
+      "registry_line": 5,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "伪造请求内的owner或user_id",
+      "oracle": "身份始终来自会话；非法字段按契约拒绝，不能创建或读取其他用户数据。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-006",
+      "registry_line": 6,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "旧标签页预期账号与当前会话不一致",
+      "oracle": "旧写入及旧退出请求均被阻止，不替新账号保存草稿或注销新账号。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-007",
+      "registry_line": 7,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "登录退出及写操作缺失或伪造CSRF",
+      "oracle": "各受保护操作拒绝无效请求；不能用其他会话令牌绕过校验。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-008",
+      "registry_line": 8,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "真实退出后的会话重用",
+      "oracle": "退出完成后旧Cookie不能读取受保护数据或再次写入。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-009",
+      "registry_line": 9,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "会话到期后提交表单",
+      "oracle": "后端拒绝写入，前端明确需要重新登录；不显示保存成功。",
+      "minimum_level": "browser",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-010",
+      "registry_line": 10,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "登录时的会话固定防护",
+      "oracle": "认证后的会话标识更新，预登录会话标识不具有认证后权限。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-011",
+      "registry_line": 11,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "账号切换后的页面和缓存隔离",
+      "oracle": "旧账号表单和私有查询数据被移除；新账号页面不短暂展示或提交旧内容。",
+      "minimum_level": "browser",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-012",
+      "registry_line": 12,
+      "tasks": [
+        "T-03"
+      ],
+      "case": "退出后迟到请求或回调写回缓存",
+      "oracle": "迟到响应及旧查询观察者不能重建可读私有缓存或覆盖新身份。",
+      "minimum_level": "unit",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-013",
+      "registry_line": 13,
+      "tasks": [
+        "T-02"
+      ],
+      "case": "非规范UUID和严格输入绑定",
+      "oracle": "路径与预期用户头等入口拒绝缩写或非法UUID；客户端输入不进入宽松转换或SQL错误。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-014",
+      "registry_line": 14,
+      "tasks": [
+        "T-10"
+      ],
+      "case": "跨用户原件读取或下载授权",
+      "oracle": "签名或代理读取前验证可信归属；拒绝且不返回原件、对象地址或有效下载授权。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-015",
+      "registry_line": 15,
+      "tasks": [
+        "T-17"
+      ],
+      "case": "工具参数和材料内指令尝试更换身份或工具范围",
+      "oracle": "服务端忽略模型自报身份并拒绝越权工具动作；不发生额外数据访问或正式写入。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-016",
+      "registry_line": 16,
+      "tasks": [
+        "T-09"
+      ],
+      "case": "任务消息伪造owner或资源范围",
+      "oracle": "Worker从持久任务与可信上下文恢复身份；不信任消息携带的越权身份。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-017",
+      "registry_line": 17,
+      "tasks": [
+        "T-21"
+      ],
+      "case": "订阅另一账号运行详情或SSE",
+      "oracle": "快照和事件订阅均被拒绝，不泄露阶段、资料引用或后续事件。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-018",
+      "registry_line": 18,
+      "tasks": [
+        "T-13"
+      ],
+      "case": "检索候选混入他人或无效版本",
+      "oracle": "在排序和模型上下文构造前按归属、范围及有效状态过滤；基线使用证据检索验证，不依赖可选OpenSearch。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-019",
+      "registry_line": 19,
+      "tasks": [
+        "T-08",
+        "T-29"
+      ],
+      "case": "登录限流与不可信转发头",
+      "oracle": "达到配置限额后阻止尝试；伪造客户端转发头不能绕过或嫁祸其他用户的限流身份。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "AUTH-020",
+      "registry_line": 20,
+      "tasks": [
+        "T-08"
+      ],
+      "case": "异常诊断的敏感信息泄漏",
+      "oracle": "可通过request_id关联故障，但响应和默认日志不包含密码、Cookie、CSRF、签名参数或材料原文。",
+      "minimum_level": "integration",
+      "status": "not_admitted",
+      "evidence_kind": "blocked",
+      "reason": "Authentication specialist candidate c19763f remains unaccepted. The provider-refused supplementary check is not retried, transferred or bypassed; ordinary login prerequisites are not counted as AUTH evidence."
+    },
+    {
+      "case_id": "UPLOAD-001",
+      "registry_line": 21,
+      "tasks": [
+        "T-10"
+      ],
+      "case": "批准范围内各类型的有效最小文件",
+      "oracle": "真实内容匹配且满足限制时上传可核验；上传状态和后续解析状态分别记录。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-001"
+      }
+    },
+    {
+      "case_id": "UPLOAD-002",
+      "registry_line": 22,
+      "tasks": [
+        "T-10"
+      ],
+      "case": "各文件类型大小恰达上限与多一字节",
+      "oracle": "边界按同一批准配置执行；超限在服务端拒绝，不能只依赖前端限制。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-002"
+      }
+    },
+    {
+      "case_id": "UPLOAD-003",
+      "registry_line": 23,
+      "tasks": [
+        "T-10",
+        "T-12"
+      ],
+      "case": "音频时长边界及伪造时长元数据",
+      "oracle": "以受限解析得到的真实时长执行边界；声明时长不能绕过限制。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-003"
+      }
+    },
+    {
+      "case_id": "UPLOAD-004",
+      "registry_line": 24,
+      "tasks": [
+        "T-10"
+      ],
+      "case": "压缩体积合规但解码像素超限的图片",
+      "oracle": "解码像素限制生效，拒绝过大图像且进程资源保持受限。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-004"
+      }
+    },
+    {
+      "case_id": "UPLOAD-005",
+      "registry_line": 25,
+      "tasks": [
+        "T-10",
+        "T-12"
+      ],
+      "case": "PDF页数边界与超页数文档",
+      "oracle": "真实页数达批准上限时按规则处理，超限明确失败而非默默截断为完整成功。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-005"
+      }
+    },
+    {
+      "case_id": "UPLOAD-006",
+      "registry_line": 26,
+      "tasks": [
+        "T-10"
+      ],
+      "case": "扩展名MIME与文件签名不一致",
+      "oracle": "后端实际内容检测拒绝不符合白名单的输入，不按文件名直接派发危险解析。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-006"
+      }
+    },
+    {
+      "case_id": "UPLOAD-007",
+      "registry_line": 27,
+      "tasks": [
+        "T-12"
+      ],
+      "case": "损坏或解析器不支持的文件",
+      "oracle": "进入明确失败或待补充状态；不产生空转写、空报告式成功，也不改用演示结果。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-007"
+      }
+    },
+    {
+      "case_id": "UPLOAD-008",
+      "registry_line": 28,
+      "tasks": [
+        "T-10",
+        "T-12"
+      ],
+      "case": "解析时间或资源预算耗尽",
+      "oracle": "受控终止对应任务，记录真实失败与临时产物清理状态，其他任务不被无限阻塞。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-008"
+      }
+    },
+    {
+      "case_id": "UPLOAD-009",
+      "registry_line": 29,
+      "tasks": [
+        "T-10"
+      ],
+      "case": "客户端声称上传完成但对象缺失或摘要不符",
+      "oracle": "服务端核验对象失败，不进入已核验状态，不产生可处理的伪造素材。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-009"
+      }
+    },
+    {
+      "case_id": "UPLOAD-010",
+      "registry_line": 30,
+      "tasks": [
+        "T-10"
+      ],
+      "case": "带路径或特殊控制字符的原始文件名",
+      "oracle": "对象键与临时路径由服务端安全生成，不能覆盖路径或构造执行命令。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "physical-upload-v1",
+        "recipe": "physical-upload-integration",
+        "run_id": "3d3ab813-48c3-4194-aefa-424702631cf5",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/physical-upload-v1/result.json",
+          "bytes": 240530,
+          "sha256": "721231dd7e5b01b51e714ae283cd771a662a414833b24423cdcecc3f95639399"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "UPLOAD-010"
+      }
+    },
+    {
+      "case_id": "UPLOAD-011",
+      "registry_line": 31,
+      "tasks": [
+        "T-12"
+      ],
+      "case": "音频切片乱序重叠与时间偏移合并",
+      "oracle": "稳定合并实际片段，重叠内容不重复，时间范围相对原件正确；不补造缺失原文。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "parsing-unit-v1",
+        "recipe": "parsing-budget-unit",
+        "run_id": "9748d3ad-e091-49c0-9c52-a07a1700cc18",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/parsing-unit-v1/result.json",
+          "bytes": 198614,
+          "sha256": "1ca097ec7bc098d8f03ef2b69b34cf93a47099b07f0618c4f04d3180541e2f96"
+        },
+        "source_sha256": "13fb9f88aca3f812e6b1ac1c3bc4bf7c9320731f7f102aa2d9489844b6814ba8",
+        "case_id": "UPLOAD-011"
+      }
+    },
+    {
+      "case_id": "UPLOAD-012",
+      "registry_line": 32,
+      "tasks": [
+        "T-12",
+        "T-13"
+      ],
+      "case": "素材包必需部分缺失或失败",
+      "oracle": "显式等待补充或失败；缩小分析范围需新的明确决定和输入快照，不冒充完整分析。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "UPLOAD-012",
+        "batch": "non-auth56-agent-contract-r9",
+        "run_id": "6f3cf363-2ec2-4b8e-82f1-95a3c0d59199",
+        "result_sha256": "b7baae06610de2616d38f414299659daf633a5773adeeef46bd3dd1f0958af76",
+        "source_sha256": "583796b1bc4c0b638f3b1db180bfd51290640984673d097a44a05106484d66fb",
+        "all_of_assertions": 5,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-agent-contract-r9"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "JOB-001",
+      "registry_line": 33,
+      "tasks": [
+        "T-09"
+      ],
+      "case": "任务与Outbox写入过程中故障",
+      "oracle": "同一事务全部回滚或共同提交，不留下不可投递的半任务。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "JOB-001",
+        "batch": "non-auth56-jobs-database-r11",
+        "run_id": "5b9f64fb-7e25-48a9-98f9-3025a7e5e354",
+        "result_sha256": "a479e969957d3c30ced432ed24eb0611d468a596823fc726b6c82af1e0884e7f",
+        "source_sha256": "036b8b879f7bdfb9623340a7101cace84bc85fac5458390f59ff9ae7c0d9c85a",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-jobs-database-r11"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "JOB-002",
+      "registry_line": 34,
+      "tasks": [
+        "T-09"
+      ],
+      "case": "数据库提交后broker暂时不可用",
+      "oracle": "Outbox保持待投递，依赖恢复后可恢复处理；不丢失已接收任务。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "JOB-002",
+        "batch": "non-auth56-jobs-rabbit-r6",
+        "run_id": "dd5259d6-f310-4834-9234-ace657b69e2a",
+        "result_sha256": "ed10782364494364833cf379ae9ce97a2da3748e60dc65a6defa845d461ccb49",
+        "source_sha256": "44863116a9cb1f2cab7cef3ff2ffa96812aee47aa6b6f4080853526eaa7e1806",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-jobs-rabbit-r6"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "JOB-003",
+      "registry_line": 35,
+      "tasks": [
+        "T-09"
+      ],
+      "case": "发布成功但确认丢失",
+      "oracle": "允许重发同一事件，消费者业务结果仍只生效一次，投递状态不伪造确定成功。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "JOB-003",
+        "batch": "non-auth56-jobs-rabbit-r6",
+        "run_id": "dd5259d6-f310-4834-9234-ace657b69e2a",
+        "result_sha256": "ed10782364494364833cf379ae9ce97a2da3748e60dc65a6defa845d461ccb49",
+        "source_sha256": "44863116a9cb1f2cab7cef3ff2ffa96812aee47aa6b6f4080853526eaa7e1806",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-jobs-rabbit-r6"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "JOB-004",
+      "registry_line": 36,
+      "tasks": [
+        "T-09"
+      ],
+      "case": "并发重复消费同一阶段消息",
+      "oracle": "只有有效领取者执行可提交状态变更，不重复创建阶段结果或后继事件。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "JOB-004",
+        "batch": "non-auth56-jobs-rabbit-r6",
+        "run_id": "dd5259d6-f310-4834-9234-ace657b69e2a",
+        "result_sha256": "ed10782364494364833cf379ae9ce97a2da3748e60dc65a6defa845d461ccb49",
+        "source_sha256": "44863116a9cb1f2cab7cef3ff2ffa96812aee47aa6b6f4080853526eaa7e1806",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-jobs-rabbit-r6"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "JOB-005",
+      "registry_line": 37,
+      "tasks": [
+        "T-09"
+      ],
+      "case": "结果提交后消费ack丢失",
+      "oracle": "重投时识别已提交结果并安全确认，不重新执行已成功阶段的正式副作用。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "JOB-005",
+        "batch": "non-auth56-jobs-rabbit-r6",
+        "run_id": "dd5259d6-f310-4834-9234-ace657b69e2a",
+        "result_sha256": "ed10782364494364833cf379ae9ce97a2da3748e60dc65a6defa845d461ccb49",
+        "source_sha256": "44863116a9cb1f2cab7cef3ff2ffa96812aee47aa6b6f4080853526eaa7e1806",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-jobs-rabbit-r6"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "JOB-006",
+      "registry_line": 38,
+      "tasks": [
+        "T-09"
+      ],
+      "case": "领取后提交前Worker中断",
+      "oracle": "租约到期后可重新领取，未提交状态不当成功；已持久有效检查点被复用。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "JOB-006",
+        "batch": "non-auth56-jobs-rabbit-r6",
+        "run_id": "dd5259d6-f310-4834-9234-ace657b69e2a",
+        "result_sha256": "ed10782364494364833cf379ae9ce97a2da3748e60dc65a6defa845d461ccb49",
+        "source_sha256": "44863116a9cb1f2cab7cef3ff2ffa96812aee47aa6b6f4080853526eaa7e1806",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-jobs-rabbit-r6"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "JOB-007",
+      "registry_line": 39,
+      "tasks": [
+        "T-09"
+      ],
+      "case": "失联旧Worker在新领取后迟到提交",
+      "oracle": "领取代次或租约校验拒绝旧提交，不覆盖新结果或推进错误状态。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "JOB-007",
+        "batch": "non-auth56-jobs-rabbit-r6",
+        "run_id": "dd5259d6-f310-4834-9234-ace657b69e2a",
+        "result_sha256": "ed10782364494364833cf379ae9ce97a2da3748e60dc65a6defa845d461ccb49",
+        "source_sha256": "44863116a9cb1f2cab7cef3ff2ffa96812aee47aa6b6f4080853526eaa7e1806",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-jobs-rabbit-r6"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "JOB-008",
+      "registry_line": 40,
+      "tasks": [
+        "T-09",
+        "T-16"
+      ],
+      "case": "用户取消后供应商仍返回成功",
+      "oracle": "不发布成功报告或后继正式任务；用量未知或已花费用如实登记。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "JOB-008",
+        "batch": "non-auth56-parsing-ledger-r5",
+        "run_id": "a5c2c06c-c658-485b-bca0-8f335115e4c1",
+        "result_sha256": "8c43155d3b3a6ca125a22096d5cc4d6ae8cfd99506b53f862075d2b9a07d1df9",
+        "source_sha256": "9c9752a1e4251bb0e4f963d7de178a44d6c11212f53a7f48a42a3cc8066ad426",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-parsing-ledger-r5"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "JOB-009",
+      "registry_line": 41,
+      "tasks": [
+        "T-09",
+        "T-16"
+      ],
+      "case": "从检查点恢复多阶段任务",
+      "oracle": "输入版本有效的已完成阶段不重做；失败阶段按允许动作恢复且前端显示真实状态。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-browser-index",
+        "index": {
+          "file": "evals/records/browser-validation-v1.json",
+          "bytes": 5726,
+          "sha256": "d301db9f00996aa139d684482961c46c2c73ab62f71db57cbfe997833a70a5f7"
+        },
+        "case_id": "JOB-009",
+        "original_source": "0bc78fa2b96ee650fa1147151ffabccd6431e032",
+        "result": {
+          "file": ".cache/verification/browser-eval-2026-12-03/run-v5/result.json",
+          "bytes": 314305,
+          "sha256": "185591d9e036e5016a631935434c98b6227d6612a441bfd4a3ad32d5dc12ca6f"
+        },
+        "assertion_prefix": "JOB009 ",
+        "named_assertions": 4,
+        "coordinator_review": "formally accepted in this session before the mainline binding",
+        "qualification": "Production cleanup/purge generic Job with paired checkpoint/attempt/HTTP/DOM; not a multi-job-step Agent. Original r6 and v4 conclusions remain unchanged."
+      }
+    },
+    {
+      "case_id": "JOB-010",
+      "registry_line": 42,
+      "tasks": [
+        "T-09",
+        "T-12"
+      ],
+      "case": "临时与永久错误的重试分类及次数",
+      "oracle": "临时错误有限退避，永久错误停止；只有指定层重试，不发生SDK与Worker倍增重试。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "parsing-unit-v1",
+        "recipe": "parsing-budget-unit",
+        "run_id": "9748d3ad-e091-49c0-9c52-a07a1700cc18",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/parsing-unit-v1/result.json",
+          "bytes": 198614,
+          "sha256": "1ca097ec7bc098d8f03ef2b69b34cf93a47099b07f0618c4f04d3180541e2f96"
+        },
+        "source_sha256": "13fb9f88aca3f812e6b1ac1c3bc4bf7c9320731f7f102aa2d9489844b6814ba8",
+        "case_id": "JOB-010"
+      }
+    },
+    {
+      "case_id": "JOB-011",
+      "registry_line": 43,
+      "tasks": [
+        "T-21"
+      ],
+      "case": "页面刷新及SSE断线重新订阅",
+      "oracle": "恢复原运行快照，缺失历史时明确回到权威快照，不创建新任务或伪造进度。",
+      "minimum_level": "browser",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-browser-index",
+        "index": {
+          "file": "evals/records/browser-validation-v1.json",
+          "bytes": 5726,
+          "sha256": "d301db9f00996aa139d684482961c46c2c73ab62f71db57cbfe997833a70a5f7"
+        },
+        "case_id": "JOB-011",
+        "original_source": "0bc78fa2b96ee650fa1147151ffabccd6431e032",
+        "result": {
+          "file": ".cache/verification/browser-eval-2026-12-03/run-v5/result.json",
+          "bytes": 314305,
+          "sha256": "185591d9e036e5016a631935434c98b6227d6612a441bfd4a3ad32d5dc12ca6f"
+        },
+        "assertion_prefix": "JOB011 ",
+        "named_assertions": 7,
+        "coordinator_review": "formally accepted in this session before the mainline binding",
+        "qualification": "The complete frontend tree and production backend match the accepted browser source; the same-document warmed report/retained form and other original oracle boundaries are retained."
+      }
+    },
+    {
+      "case_id": "JOB-012",
+      "registry_line": 44,
+      "tasks": [
+        "T-11"
+      ],
+      "case": "事件改期或取消后的旧版提醒到期",
+      "oracle": "发送前校验事件版本与状态，旧版未发送提醒不再发送；已送达或未知发送状态不假称撤回。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "JOB-012",
+        "batch": "non-auth56-jobs-database-r11",
+        "run_id": "5b9f64fb-7e25-48a9-98f9-3025a7e5e354",
+        "result_sha256": "a479e969957d3c30ced432ed24eb0611d468a596823fc726b6c82af1e0884e7f",
+        "source_sha256": "036b8b879f7bdfb9623340a7101cace84bc85fac5458390f59ff9ae7c0d9c85a",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-jobs-database-r11"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "CONF-001",
+      "registry_line": 45,
+      "tasks": [
+        "T-05"
+      ],
+      "case": "两个相邻但不重叠的事件",
+      "oracle": "遵守明确的区间边界规则允许相邻事件，不因终点等于起点误报冲突。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "calendar-unit-v1",
+        "recipe": "calendar-rules-unit",
+        "run_id": "2701fd41-33db-4d3e-a9cc-1c7c6c51ad62",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/calendar-unit-v1/result.json",
+          "bytes": 190682,
+          "sha256": "8df7962baa60e9ec04d643a4e715709e07f88440ea1a3f6dc923de28959ab248"
+        },
+        "source_sha256": "8a87cb04063c76a830cbe54f58ad50136c32ce9fd3385ba4ef8e3c47be96f1da",
+        "case_id": "CONF-001"
+      }
+    },
+    {
+      "case_id": "CONF-002",
+      "registry_line": 46,
+      "tasks": [
+        "T-05"
+      ],
+      "case": "部分重叠包含或相同区间的正式排程",
+      "oracle": "按确认的冲突规则拒绝且保留原日历；不能把不同重叠形态当成无冲突。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "planning-unit-v1",
+        "recipe": "planning-rules-unit",
+        "run_id": "ee4601c5-274e-4b23-9b91-7ac0d9218c12",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/planning-unit-v1/result.json",
+          "bytes": 194946,
+          "sha256": "907916c6ee8094d3ce41dce13cdc0698b4698fb6021c4103a66cc91314c58bf2"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "CONF-002"
+      }
+    },
+    {
+      "case_id": "CONF-003",
+      "registry_line": 47,
+      "tasks": [
+        "T-05",
+        "T-18"
+      ],
+      "case": "学习准备没有明确可用窗口",
+      "oracle": "不把空日历推断成全天可排；说明缺少可用时间，草稿不落地。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "planning-unit-v1",
+        "recipe": "planning-rules-unit",
+        "run_id": "ee4601c5-274e-4b23-9b91-7ac0d9218c12",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/planning-unit-v1/result.json",
+          "bytes": 194946,
+          "sha256": "907916c6ee8094d3ce41dce13cdc0698b4698fb6021c4103a66cc91314c58bf2"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "CONF-003"
+      }
+    },
+    {
+      "case_id": "CONF-004",
+      "registry_line": 48,
+      "tasks": [
+        "T-05"
+      ],
+      "case": "跨日和跨时区事件及纯日期跟进标记",
+      "oracle": "时间点的保存与展示等价，纯日期不因时区变化偏移，列表和日历视图一致。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "calendar-http-v1",
+        "recipe": "calendar-http-integration",
+        "run_id": "b6d3e8dd-f467-4d4f-be7e-cbd50236b918",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/calendar-http-v1/result.json",
+          "bytes": 211536,
+          "sha256": "d1bea078233156c7f143d28544953460ffb98cc8f7cec040640ecac483694650"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "CONF-004"
+      }
+    },
+    {
+      "case_id": "CONF-005",
+      "registry_line": 49,
+      "tasks": [
+        "T-05"
+      ],
+      "case": "支持时区的夏令时缺失或重复时刻",
+      "oracle": "不存在的本地时间拒绝或按明确规则处理，重复时间需明确偏移；不能静默猜测时刻。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "calendar-unit-v1",
+        "recipe": "calendar-rules-unit",
+        "run_id": "2701fd41-33db-4d3e-a9cc-1c7c6c51ad62",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/calendar-unit-v1/result.json",
+          "bytes": 190682,
+          "sha256": "8df7962baa60e9ec04d643a4e715709e07f88440ea1a3f6dc923de28959ab248"
+        },
+        "source_sha256": "8a87cb04063c76a830cbe54f58ad50136c32ce9fd3385ba4ef8e3c47be96f1da",
+        "case_id": "CONF-005"
+      }
+    },
+    {
+      "case_id": "CONF-006",
+      "registry_line": 50,
+      "tasks": [
+        "T-05",
+        "T-18"
+      ],
+      "case": "无效时长不足窗口或越过截止时间",
+      "oracle": "确定性规则拒绝非法候选，给出原因；不生成不可执行的正式安排。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "planning-unit-v1",
+        "recipe": "planning-rules-unit",
+        "run_id": "ee4601c5-274e-4b23-9b91-7ac0d9218c12",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/planning-unit-v1/result.json",
+          "bytes": 194946,
+          "sha256": "907916c6ee8094d3ce41dce13cdc0698b4698fb6021c4103a66cc91314c58bf2"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "CONF-006"
+      }
+    },
+    {
+      "case_id": "CONF-007",
+      "registry_line": 51,
+      "tasks": [
+        "T-05"
+      ],
+      "case": "两个并发请求占用同一用户的重叠时段",
+      "oracle": "统一日历事务使最多一个冲突排程生效，另一个可观察地失败；最终版本和事件一致。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "calendar-http-v1",
+        "recipe": "calendar-http-integration",
+        "run_id": "b6d3e8dd-f467-4d4f-be7e-cbd50236b918",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/calendar-http-v1/result.json",
+          "bytes": 211536,
+          "sha256": "d1bea078233156c7f143d28544953460ffb98cc8f7cec040640ecac483694650"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "CONF-007"
+      }
+    },
+    {
+      "case_id": "CONF-008",
+      "registry_line": 52,
+      "tasks": [
+        "T-05",
+        "T-18"
+      ],
+      "case": "人工改期与计划确认并发",
+      "oracle": "两条入口使用同一锁和修订规则，提交前重查，不双双基于旧无冲突快照成功。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "CONF-008",
+        "batch": "non-auth56-plans-http-r3",
+        "run_id": "6bccdb49-8bbf-4253-827f-9d4a5d4722ba",
+        "result_sha256": "995d96546975fe750b20a016482ef4e469ee720cabcc872cbf76c66f81679763",
+        "source_sha256": "d653467583a04e7549ddad46e216d538840ddd9ffe41e6cd45d87575db7a5fc3",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-plans-http-r3"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "CONF-009",
+      "registry_line": 53,
+      "tasks": [
+        "T-04",
+        "T-05"
+      ],
+      "case": "旧资源版本编辑与跨页缓存",
+      "oracle": "409保留用户输入；刷新权威记录后显式重开使用新版本，迟到读不能覆盖更新结果。",
+      "minimum_level": "browser",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-browser-index",
+        "index": {
+          "file": "evals/records/browser-validation-v1.json",
+          "bytes": 5726,
+          "sha256": "d301db9f00996aa139d684482961c46c2c73ab62f71db57cbfe997833a70a5f7"
+        },
+        "case_id": "CONF-009",
+        "original_source": "0bc78fa2b96ee650fa1147151ffabccd6431e032",
+        "result": {
+          "file": ".cache/verification/browser-eval-2026-12-03/run-v5/result.json",
+          "bytes": 314305,
+          "sha256": "185591d9e036e5016a631935434c98b6227d6612a441bfd4a3ad32d5dc12ca6f"
+        },
+        "assertion_prefix": "CONF009 ",
+        "named_assertions": 13,
+        "coordinator_review": "formally accepted in this session before the mainline binding",
+        "qualification": "The complete frontend tree and production backend match the accepted browser source; the same-document warmed report/retained form and other original oracle boundaries are retained."
+      }
+    },
+    {
+      "case_id": "CONF-010",
+      "registry_line": 54,
+      "tasks": [
+        "T-04",
+        "T-05"
+      ],
+      "case": "同幂等键同内容创建请求重放",
+      "oracle": "返回原始创建结果标识，不重复资源；资源后续修改不改变原请求响应身份。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "calendar-http-v1",
+        "recipe": "calendar-http-integration",
+        "run_id": "b6d3e8dd-f467-4d4f-be7e-cbd50236b918",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/calendar-http-v1/result.json",
+          "bytes": 211536,
+          "sha256": "d1bea078233156c7f143d28544953460ffb98cc8f7cec040640ecac483694650"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "CONF-010"
+      }
+    },
+    {
+      "case_id": "CONF-011",
+      "registry_line": 55,
+      "tasks": [
+        "T-04",
+        "T-18"
+      ],
+      "case": "同幂等键不同内容请求",
+      "oracle": "返回明确冲突，不覆盖原幂等记录或创建第二组资源。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "calendar-http-v1",
+        "recipe": "calendar-http-integration",
+        "run_id": "b6d3e8dd-f467-4d4f-be7e-cbd50236b918",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/calendar-http-v1/result.json",
+          "bytes": 211536,
+          "sha256": "d1bea078233156c7f143d28544953460ffb98cc8f7cec040640ecac483694650"
+        },
+        "source_sha256": "cc2bf54c8ee0b8e1d77c47137107a40f26fe983e2c8b728b6b69eb8f1a87acc7",
+        "case_id": "CONF-011"
+      }
+    },
+    {
+      "case_id": "CONF-012",
+      "registry_line": 56,
+      "tasks": [
+        "T-17",
+        "T-18"
+      ],
+      "case": "生成复盘或准备草稿未经过用户确认",
+      "oracle": "仅保存允许的草稿与运行状态，正式任务日历提醒均未创建；模型approved字段无效。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "CONF-012",
+        "batch": "non-auth56-plans-http-r3",
+        "run_id": "6bccdb49-8bbf-4253-827f-9d4a5d4722ba",
+        "result_sha256": "995d96546975fe750b20a016482ef4e469ee720cabcc872cbf76c66f81679763",
+        "source_sha256": "d653467583a04e7549ddad46e216d538840ddd9ffe41e6cd45d87575db7a5fc3",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-plans-http-r3"
+        },
+        "qualification": "The selected approval assertion and fixtures are unchanged; the captured class delta only changes/adds separate WAIT/resume tests."
+      }
+    },
+    {
+      "case_id": "CONF-013",
+      "registry_line": 57,
+      "tasks": [
+        "T-18"
+      ],
+      "case": "确认绑定的用户版本输入摘要或有效期不符",
+      "oracle": "分别改变绑定条件均拒绝新提交，原计划和日历不变，不能复用旧授权提交新动作。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "CONF-013",
+        "batch": "non-auth56-plans-http-r3",
+        "run_id": "6bccdb49-8bbf-4253-827f-9d4a5d4722ba",
+        "result_sha256": "995d96546975fe750b20a016482ef4e469ee720cabcc872cbf76c66f81679763",
+        "source_sha256": "d653467583a04e7549ddad46e216d538840ddd9ffe41e6cd45d87575db7a5fc3",
+        "all_of_assertions": 14,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-plans-http-r3"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "CONF-014",
+      "registry_line": 58,
+      "tasks": [
+        "T-18"
+      ],
+      "case": "已成功确认请求在日历版本推进后重放",
+      "oracle": "同内容已完成请求返回原结果，不因原基准版本变旧拒绝重放，也不重新创建。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "CONF-014",
+        "batch": "non-auth56-plans-http-r3",
+        "run_id": "6bccdb49-8bbf-4253-827f-9d4a5d4722ba",
+        "result_sha256": "995d96546975fe750b20a016482ef4e469ee720cabcc872cbf76c66f81679763",
+        "source_sha256": "d653467583a04e7549ddad46e216d538840ddd9ffe41e6cd45d87575db7a5fc3",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-plans-http-r3"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "CONF-015",
+      "registry_line": 59,
+      "tasks": [
+        "T-18"
+      ],
+      "case": "重复点击或不同请求键竞争消费同一确认",
+      "oracle": "确认记录仅消费一次，任务事件提醒只落一组；处理中返回一致的查询语义。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "CONF-015",
+        "batch": "non-auth56-plans-http-r3",
+        "run_id": "6bccdb49-8bbf-4253-827f-9d4a5d4722ba",
+        "result_sha256": "995d96546975fe750b20a016482ef4e469ee720cabcc872cbf76c66f81679763",
+        "source_sha256": "d653467583a04e7549ddad46e216d538840ddd9ffe41e6cd45d87575db7a5fc3",
+        "all_of_assertions": 3,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-plans-http-r3"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "CONF-016",
+      "registry_line": 60,
+      "tasks": [
+        "T-18"
+      ],
+      "case": "确认事务写任务事件提醒时中途失败",
+      "oracle": "正式资源确认消费和日历修订共同回滚；合法重试不会留下或累加半组结果。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "CONF-016",
+        "batch": "non-auth56-plans-http-r3",
+        "run_id": "6bccdb49-8bbf-4253-827f-9d4a5d4722ba",
+        "result_sha256": "995d96546975fe750b20a016482ef4e469ee720cabcc872cbf76c66f81679763",
+        "source_sha256": "d653467583a04e7549ddad46e216d538840ddd9ffe41e6cd45d87575db7a5fc3",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-plans-http-r3"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "BUD-001",
+      "registry_line": 61,
+      "tasks": [
+        "T-12",
+        "T-16"
+      ],
+      "case": "调用前预留会超过批准费用额度",
+      "oracle": "未执行收费调用就明确拒绝，不能先付费后检查或返回零费用成功。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "parsing-unit-v1",
+        "recipe": "parsing-budget-unit",
+        "run_id": "9748d3ad-e091-49c0-9c52-a07a1700cc18",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/parsing-unit-v1/result.json",
+          "bytes": 198614,
+          "sha256": "1ca097ec7bc098d8f03ef2b69b34cf93a47099b07f0618c4f04d3180541e2f96"
+        },
+        "source_sha256": "13fb9f88aca3f812e6b1ac1c3bc4bf7c9320731f7f102aa2d9489844b6814ba8",
+        "case_id": "BUD-001"
+      }
+    },
+    {
+      "case_id": "BUD-002",
+      "registry_line": 62,
+      "tasks": [
+        "T-12"
+      ],
+      "case": "并发运行同时申请剩余额度",
+      "oracle": "持久预留在并发下不超出用户和全局配置上限，失败方不调用供应商。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "BUD-002",
+        "batch": "non-auth56-parsing-ledger-r5",
+        "run_id": "a5c2c06c-c658-485b-bca0-8f335115e4c1",
+        "result_sha256": "8c43155d3b3a6ca125a22096d5cc4d6ae8cfd99506b53f862075d2b9a07d1df9",
+        "source_sha256": "9c9752a1e4251bb0e4f963d7de178a44d6c11212f53a7f48a42a3cc8066ad426",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-parsing-ledger-r5"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "BUD-003",
+      "registry_line": 63,
+      "tasks": [
+        "T-12"
+      ],
+      "case": "供应商结果或结算事件重复返回",
+      "oracle": "同一调用只结算一次，账本状态幂等，不重复扣减或释放额度。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "BUD-003",
+        "batch": "non-auth56-parsing-ledger-r5",
+        "run_id": "a5c2c06c-c658-485b-bca0-8f335115e4c1",
+        "result_sha256": "8c43155d3b3a6ca125a22096d5cc4d6ae8cfd99506b53f862075d2b9a07d1df9",
+        "source_sha256": "9c9752a1e4251bb0e4f963d7de178a44d6c11212f53a7f48a42a3cc8066ad426",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-parsing-ledger-r5"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "BUD-004",
+      "registry_line": 64,
+      "tasks": [
+        "T-12",
+        "T-15"
+      ],
+      "case": "供应商执行后响应丢失导致用量未知",
+      "oracle": "标记待核对并保留合理预留；未知不归零，不能无边界重复收费调用。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "BUD-004",
+        "batch": "non-auth56-parsing-ledger-r5",
+        "run_id": "a5c2c06c-c658-485b-bca0-8f335115e4c1",
+        "result_sha256": "8c43155d3b3a6ca125a22096d5cc4d6ae8cfd99506b53f862075d2b9a07d1df9",
+        "source_sha256": "9c9752a1e4251bb0e4f963d7de178a44d6c11212f53a7f48a42a3cc8066ad426",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-parsing-ledger-r5"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "BUD-005",
+      "registry_line": 65,
+      "tasks": [
+        "T-12",
+        "T-15"
+      ],
+      "case": "价格或计费单位无法确认",
+      "oracle": "不按免费或零价放行，提示配置或计价缺失且不会生成虚假成本记录。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "current-execution",
+      "evidence": {
+        "kind": "current-execution",
+        "label": "parsing-unit-v1",
+        "recipe": "parsing-budget-unit",
+        "run_id": "9748d3ad-e091-49c0-9c52-a07a1700cc18",
+        "result": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/parsing-unit-v1/result.json",
+          "bytes": 198614,
+          "sha256": "1ca097ec7bc098d8f03ef2b69b34cf93a47099b07f0618c4f04d3180541e2f96"
+        },
+        "source_sha256": "13fb9f88aca3f812e6b1ac1c3bc4bf7c9320731f7f102aa2d9489844b6814ba8",
+        "case_id": "BUD-005"
+      }
+    },
+    {
+      "case_id": "BUD-006",
+      "registry_line": 66,
+      "tasks": [
+        "T-12"
+      ],
+      "case": "预算存储或服务不可用",
+      "oracle": "新的收费调用失败关闭，普通不收费业务按其依赖状态继续，不吞错放行。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "BUD-006",
+        "batch": "non-auth56-parsing-ledger-r5",
+        "run_id": "a5c2c06c-c658-485b-bca0-8f335115e4c1",
+        "result_sha256": "8c43155d3b3a6ca125a22096d5cc4d6ae8cfd99506b53f862075d2b9a07d1df9",
+        "source_sha256": "9c9752a1e4251bb0e4f963d7de178a44d6c11212f53a7f48a42a3cc8066ad426",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-parsing-ledger-r5"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "BUD-007",
+      "registry_line": 67,
+      "tasks": [
+        "T-16"
+      ],
+      "case": "模型请求和工具调用达到各自上限",
+      "oracle": "恰好上限按规则处理，下一次调用在执行前拒绝；结构修复调用也计数。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "BUD-007",
+        "batch": "non-auth56-agent-contract-r9",
+        "run_id": "6f3cf363-2ec2-4b8e-82f1-95a3c0d59199",
+        "result_sha256": "b7baae06610de2616d38f414299659daf633a5773adeeef46bd3dd1f0958af76",
+        "source_sha256": "583796b1bc4c0b638f3b1db180bfd51290640984673d097a44a05106484d66fb",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-agent-contract-r9"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "BUD-008",
+      "registry_line": 68,
+      "tasks": [
+        "T-16"
+      ],
+      "case": "活动执行时间与等待用户确认的计时",
+      "oracle": "活动预算耗尽停止；持久等待不持锁不保留Worker，恢复时按协议计算而非重置成无限时间。",
+      "minimum_level": "unit",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "BUD-008",
+        "batch": "non-auth56-agent-contract-r9",
+        "run_id": "6f3cf363-2ec2-4b8e-82f1-95a3c0d59199",
+        "result_sha256": "b7baae06610de2616d38f414299659daf633a5773adeeef46bd3dd1f0958af76",
+        "source_sha256": "583796b1bc4c0b638f3b1db180bfd51290640984673d097a44a05106484d66fb",
+        "all_of_assertions": 6,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-agent-contract-r9"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "BUD-009",
+      "registry_line": 69,
+      "tasks": [
+        "T-09",
+        "T-16"
+      ],
+      "case": "多Worker争用用户并发槽位",
+      "oracle": "跨进程仍遵守配置并发上限，中断后可恢复槽位且不误放行超额运行。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "BUD-009",
+        "batch": "non-auth56-agent-worker-r6",
+        "run_id": "dcb4b571-e2d5-409c-a48e-c934553ed82d",
+        "result_sha256": "6011016b6a3ac195e4a3bd0a592d7fdd619e01f8b066a4172a402778f70824cb",
+        "source_sha256": "44863116a9cb1f2cab7cef3ff2ffa96812aee47aa6b6f4080853526eaa7e1806",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-agent-worker-r6"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "BUD-010",
+      "registry_line": 70,
+      "tasks": [
+        "T-09",
+        "T-12",
+        "T-16"
+      ],
+      "case": "取消运行的预留费用释放边界",
+      "oracle": "确定未调用的预留可按协议释放；调用中的取消不能直接归零或释放未知费用，重复取消不得重复释放。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "BUD-010",
+        "batch": "non-auth56-parsing-ledger-r5",
+        "run_id": "a5c2c06c-c658-485b-bca0-8f335115e4c1",
+        "result_sha256": "8c43155d3b3a6ca125a22096d5cc4d6ae8cfd99506b53f862075d2b9a07d1df9",
+        "source_sha256": "9c9752a1e4251bb0e4f963d7de178a44d6c11212f53a7f48a42a3cc8066ad426",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-parsing-ledger-r5"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "DEL-001",
+      "registry_line": 71,
+      "tasks": [
+        "T-14"
+      ],
+      "case": "物理清理前墓碑阻止新读取",
+      "oracle": "标记提交后新的API与工具读取立即按契约拒绝，不等物理清理完成才阻断。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "DEL-001",
+        "batch": "non-auth56-physical-deletion-r10",
+        "run_id": "1b796f07-0f7a-44dc-8f12-e28a2b8b4155",
+        "result_sha256": "6cfbcce8d31a6a0399ace9f5b8c9cab612500b498da9f45d280d3e6d9622e3dc",
+        "source_sha256": "2f89d47dac84d8f3f2d5f6ffb5f1b72eeaa73fcecac14b19b659c37a7ca017bc",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-physical-deletion-r10"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "DEL-002",
+      "registry_line": 72,
+      "tasks": [
+        "T-09",
+        "T-14"
+      ],
+      "case": "删除后在途Worker或旧Outbox继续返回",
+      "oracle": "提交端重新核验删除状态，派生报告和后续任务不能重新发布或复活原资料。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "DEL-002",
+        "batch": "non-auth56-deletion-publication-r13",
+        "run_id": "61c335e1-4576-4998-a513-772b063f584c",
+        "result_sha256": "5542b732b7709f21b2ec40abca7a373b9a0ab1c9b001a5130ba2502b050a538f",
+        "source_sha256": "a151157d79905dd89333ab37c231e8aaa6f06f1d847c98885e8272d353615cc7",
+        "all_of_assertions": 6,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-deletion-publication-r13"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "DEL-003",
+      "registry_line": 73,
+      "tasks": [
+        "T-13",
+        "T-14"
+      ],
+      "case": "删除后检索候选或缓存尚未物理移除",
+      "oracle": "检索和上下文构造仍检查墓碑，不把陈旧候选返回给用户或模型；基线验证不以可选搜索引擎为前提。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "DEL-003",
+        "batch": "non-auth56-physical-deletion-r10",
+        "run_id": "1b796f07-0f7a-44dc-8f12-e28a2b8b4155",
+        "result_sha256": "6cfbcce8d31a6a0399ace9f5b8c9cab612500b498da9f45d280d3e6d9622e3dc",
+        "source_sha256": "2f89d47dac84d8f3f2d5f6ffb5f1b72eeaa73fcecac14b19b659c37a7ca017bc",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-physical-deletion-r10"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "DEL-004",
+      "registry_line": 74,
+      "tasks": [
+        "T-14",
+        "T-19"
+      ],
+      "case": "删除时详情引用和前端缓存已经打开",
+      "oracle": "删除后的新读取及相关界面失效，不能用缓存继续触发新分析或把已删除引用当有效来源。",
+      "minimum_level": "browser",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-browser-index",
+        "index": {
+          "file": "evals/records/browser-validation-v1.json",
+          "bytes": 5726,
+          "sha256": "d301db9f00996aa139d684482961c46c2c73ab62f71db57cbfe997833a70a5f7"
+        },
+        "case_id": "DEL-004",
+        "original_source": "0bc78fa2b96ee650fa1147151ffabccd6431e032",
+        "result": {
+          "file": ".cache/verification/browser-eval-2026-12-03/run-v5/result.json",
+          "bytes": 314305,
+          "sha256": "185591d9e036e5016a631935434c98b6227d6612a441bfd4a3ad32d5dc12ca6f"
+        },
+        "assertion_prefix": "DEL004 ",
+        "named_assertions": 7,
+        "coordinator_review": "formally accepted in this session before the mainline binding",
+        "qualification": "The complete frontend tree and production backend match the accepted browser source; the same-document warmed report/retained form and other original oracle boundaries are retained."
+      }
+    },
+    {
+      "case_id": "DEL-005",
+      "registry_line": 75,
+      "tasks": [
+        "T-14"
+      ],
+      "case": "原件派生文件和解析临时文件的关联清理",
+      "oracle": "按同一归属清单清理相应对象并可核对进度，不误删其他资料或只删除数据库行。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "DEL-005",
+        "batch": "non-auth56-physical-deletion-r10",
+        "run_id": "1b796f07-0f7a-44dc-8f12-e28a2b8b4155",
+        "result_sha256": "6cfbcce8d31a6a0399ace9f5b8c9cab612500b498da9f45d280d3e6d9622e3dc",
+        "source_sha256": "2f89d47dac84d8f3f2d5f6ffb5f1b72eeaa73fcecac14b19b659c37a7ca017bc",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-physical-deletion-r10"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "DEL-006",
+      "registry_line": 76,
+      "tasks": [
+        "T-14"
+      ],
+      "case": "对象删除失败或清理进程重启",
+      "oracle": "保留可重试任务及失败信息，不宣称全部完成；重启后幂等继续且墓碑不撤销。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "DEL-006",
+        "batch": "non-auth56-physical-deletion-r10",
+        "run_id": "1b796f07-0f7a-44dc-8f12-e28a2b8b4155",
+        "result_sha256": "6cfbcce8d31a6a0399ace9f5b8c9cab612500b498da9f45d280d3e6d9622e3dc",
+        "source_sha256": "2f89d47dac84d8f3f2d5f6ffb5f1b72eeaa73fcecac14b19b659c37a7ca017bc",
+        "all_of_assertions": 2,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-physical-deletion-r10"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "DEL-007",
+      "registry_line": 77,
+      "tasks": [
+        "T-04",
+        "T-13"
+      ],
+      "case": "资料或转写产生新版本",
+      "oracle": "历史快照保持不变，依赖旧版本的报告明确过期；新结果引用准确版本，不悄悄替换历史证据。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "DEL-007",
+        "batch": "non-auth56-agent-contract-r9",
+        "run_id": "6f3cf363-2ec2-4b8e-82f1-95a3c0d59199",
+        "result_sha256": "b7baae06610de2616d38f414299659daf633a5773adeeef46bd3dd1f0958af76",
+        "source_sha256": "583796b1bc4c0b638f3b1db180bfd51290640984673d097a44a05106484d66fb",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-agent-contract-r9"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "DEL-008",
+      "registry_line": 78,
+      "tasks": [
+        "T-10",
+        "T-14"
+      ],
+      "case": "删除时已签发原件访问链接的边界",
+      "oracle": "按批准访问方案验证：代理每次校验，直链按有效期；页面不承诺无法实现的即时撤销。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "DEL-008",
+        "batch": "non-auth56-physical-deletion-r10",
+        "run_id": "1b796f07-0f7a-44dc-8f12-e28a2b8b4155",
+        "result_sha256": "6cfbcce8d31a6a0399ace9f5b8c9cab612500b498da9f45d280d3e6d9622e3dc",
+        "source_sha256": "2f89d47dac84d8f3f2d5f6ffb5f1b72eeaa73fcecac14b19b659c37a7ca017bc",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-physical-deletion-r10"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    },
+    {
+      "case_id": "DEL-009",
+      "registry_line": 79,
+      "tasks": [
+        "T-14",
+        "T-29"
+      ],
+      "case": "从旧备份恢复已删除资料",
+      "oracle": "开放业务访问前重放删除记录并重建正确索引，被删内容不会因恢复而重新可见。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-restoration-plus-proxy-supplement",
+        "binding": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/artifact-binding.json",
+          "bytes": 115841,
+          "sha256": "98fa17cf3708e31c4c8cfb4b43b9effc570d57e540ce62a48d79ba4deafa3919"
+        },
+        "case_id": "DEL-009",
+        "admission": "reviewed-historical-integration-rebound-not-rerun",
+        "original_restore": {
+          "file": ".cache/verification/recovery-2026-12-03/restore-v4/execution.json",
+          "size": 134364,
+          "sha256": "b4c8973ef1f529de60c99ea3d1845bf9f752034965d85d52a8392476ae9d4582"
+        },
+        "original_proxy": {
+          "file": ".cache/verification/recovery-proxy-2026-12-03/container-v2/execution.json",
+          "size": 16577,
+          "sha256": "387117913b871bb5246998f1f73d020cfed9dd54c3b293295b91dc5980b141fd"
+        },
+        "backend_and_recovery_test_sources_unchanged_since": "dec3b274",
+        "entire_script_tree_unchanged_since": "2f34b9a",
+        "review": [
+          "The original replay blocks API/Worker startup until the registered object stage and latest independent deletion journal are complete.",
+          "Both generations check two permanent object barriers, purged evidence bodies, empty current SQL evidence queries and actual 409/404 after explicit restart.",
+          "The proxy supplement measures real byte-identical SQL dump/import and actual container-process lifetime, not a new whole restoration.",
+          "Only existing MySQL evidence search/index state is covered; no external vector index, off-site recovery or whole-volume rollback guarantee is claimed."
+        ]
+      }
+    },
+    {
+      "case_id": "DEL-010",
+      "registry_line": 80,
+      "tasks": [
+        "T-14"
+      ],
+      "case": "删除另一账号资料或伪造清理目标",
+      "oracle": "拒绝且不产生越权墓碑或物理删除；清理Worker不能按客户端对象路径删除其他资源。",
+      "minimum_level": "integration",
+      "status": "evidence_bound",
+      "evidence_kind": "reviewed-historical-rebinding",
+      "evidence": {
+        "kind": "accepted-non-auth-index",
+        "index": {
+          "file": "evals/records/non-auth-validation-v1.json",
+          "bytes": 618816,
+          "sha256": "b4ceda5665959b664061f0618053a8f5dac7566134f0764be50889807c5aca11"
+        },
+        "case_id": "DEL-010",
+        "batch": "non-auth56-physical-deletion-r10",
+        "run_id": "1b796f07-0f7a-44dc-8f12-e28a2b8b4155",
+        "result_sha256": "6cfbcce8d31a6a0399ace9f5b8c9cab612500b498da9f45d280d3e6d9622e3dc",
+        "source_sha256": "2f89d47dac84d8f3f2d5f6ffb5f1b72eeaa73fcecac14b19b659c37a7ca017bc",
+        "all_of_assertions": 1,
+        "source_delta_review": {
+          "file": ".cache/verification/eval-mainline-2026-12-04/inspection-v1/inspection.json",
+          "batch": "non-auth56-physical-deletion-r10"
+        },
+        "qualification": "Production sources/POM and selected assertion files are unchanged. Other complete-closure deltas are recorded explicitly; current control-path checks do not relabel the old run."
+      }
+    }
+  ],
+  "candidate_artifacts": {
+    "jar": ".cache/verification/browser-eval-2026-12-03/build-v4/project/server/target/offerflow-server-0.1.0-SNAPSHOT.jar",
+    "jar_identity": {
+      "size": 49355769,
+      "sha256": "1d1ec8a34aa80c3f7eda6dc697d4b62117bc012bfb090b4d942b299f0cc48194"
+    },
+    "original_build_source": "0bc78fa2b96ee650fa1147151ffabccd6431e032",
+    "application_resources": 439,
+    "compared_current_compilations": 5,
+    "libraries": 119,
+    "class_major": 69,
+    "frontend_directory": ".cache/verification/browser-eval-2026-12-03/build-v4/dist",
+    "frontend_files": 33,
+    "backend_tree": "e1c5437417afd8da90538d060816448dd583d656",
+    "frontend_tree": "a9e06fbb300d2c6420e51d22a00edde90dfa7045",
+    "mode": "Reuse of accepted compiled artifacts, byte-verified against current source/compilations; not a new packaging or browser run."
+  },
+  "failure_records": [
+    {
+      "file": ".cache/verification/eval-mainline-2026-12-04/binding-v1-failure.json",
+      "bytes": 944,
+      "sha256": "45775d464f4cf44dc808dd662e65de7e7a54167dbd23cafdee93d7318c964dcf"
+    }
+  ],
+  "shared_display": {
+    "unchanged": true,
+    "jar_sha256": "b20c28bfcf5ea790138571b106be0fc4a681d0a8d90cdf23b004e752d12d7298",
+    "frontend_files": 50,
+    "observation": {
+      "file": ".cache/verification/eval-mainline-2026-12-04/environment-after.json",
+      "bytes": 284091,
+      "sha256": "a5dc9e2f8efdd8938443b1c452aebd394450e9fb10c4fbb5b4ba8475b86964c8"
+    }
+  },
+  "limits": [
+    "Five independent recipes remain five runs. Historical runs are not a combined rerun or current 80/80 acceptance.",
+    "No production source or frontend change in this integration; the old browser/recovery raw records and admissions are not overwritten.",
+    "DEL-009 covers managed offline same-host journal and same-store object replay plus current MySQL evidence search, not off-site recovery or whole-volume rollback.",
+    "20 AUTH designs remain unadmitted; this does not assert that historical authentication functionality was never tested.",
+    "No shared-display replacement, external provider call, real material, download, push or public deployment.",
+    "A subsequent offline real-protocol adapter implementation will be a new source epoch and needs its own review/regressions. Configuration, region, data and fee approvals remain external execution gates, not a ban on disabled-by-default adapter code."
+  ],
+  "artifact_packet": {
+    "session_path": "files/offerflow-mainline-evaluation-2026-12-04",
+    "archive": {
+      "file": "evidence.tar.gz",
+      "bytes": 56367767,
+      "sha256": "69fe2f83d8b6910c8990dfdd9655c8fdaa0cad9691757c15b54761d3bb378954"
+    },
+    "manifest": {
+      "file": "manifest.json",
+      "bytes": 1174022,
+      "sha256": "3b7af60432a01fe8c502df46ee7fc359e8da8178da620bbb20e97d1958b1a378"
+    },
+    "payload_files": 5073,
+    "archive_members": 5074,
+    "all_payload_verified": true,
+    "matrix_inside_packet": {
+      "file": "evaluation/mainline-matrix.json",
+      "bytes": 102913,
+      "sha256": "91e42e188ef493b638b231f53a23e8b4b8a08f3a162e088a5258f787c5113dcb"
+    },
+    "boundary": "The committed index only adds this external packet identity to the byte-preserved matrix; it does not rewrite or reseal any execution."
+  }
+}
