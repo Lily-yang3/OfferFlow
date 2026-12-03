@@ -1,6 +1,6 @@
 .plans-page { max-width: 1000px; }
 .plans-page .panel { padding: clamp(16px, 3vw, 28px); }
-.plan-section { margin-top: 24px; }
+.plan-section { margin-top: 24px; overflow-wrap: anywhere; }
 .plan-boundary, .plan-warning { overflow-wrap: anywhere; padding: 16px; border-radius: 12px; }
 .plan-boundary { background: #eaf3ed; border: 1px solid #cce0d4; color: #295b49; }
 .plan-boundary p, .plan-warning p { margin: 8px 0 0; }

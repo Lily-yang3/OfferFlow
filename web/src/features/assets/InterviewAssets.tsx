@@ -140,7 +140,7 @@ function InterviewAssets({ applicationId, interviewId }: { applicationId: string
       <p className="detail-job">{application.data.job_title} · {interview.data.round_name}</p></div>
       <span className="stage-pill">{interviewStatuses.find((status) => status.value === interview.data.status)?.label}</span></div>
     <div className="asset-scope-note"><strong>私有原件 · 先核验，再访问</strong>
-      <p>仅本人可访问这轮素材。后台检查真实格式和资源限制，不会转写录音、识别图片文字或调用 AI；核验后可单独体验明确标记的模拟解析。请仅上传你有权使用的文件。</p></div>
+      <p>仅本人可访问这轮素材。核验只检查真实格式和资源限制，不会自动解析或调用 AI。核验后可查看明确标记的模拟解析；协议适配器默认关闭，启用后也需另行选择并确认发送范围和费用。请仅上传你有权使用的文件。</p></div>
     <Link className="back-link" to={`/applications/${applicationId}/interviews/${interviewId}/evidence`}>查看本轮证据、修订与检索 →</Link>
     <section className="panel asset-upload" aria-labelledby="upload-title">
       <span className="section-label">添加到当前面试</span><h2 id="upload-title">上传一份素材</h2>
