@@ -18,10 +18,26 @@ const fresh: Asset = {
   file_name: 'synthetic.pdf', declared_content_type: 'application/pdf', kind: 'PDF', bytes: 4, version: 0,
   state: 'WAITING_UPLOAD', created_at: application.created_at, updated_at: application.updated_at,
   upload_expires_at: '2030-01-01T00:00:00Z', delete_requested_at: null, upload_failure: null, problem: null,
-  media: null, verification: null, cleanup: null, can_confirm: false, can_retry: false, can_download: false, can_recover_upload: false,
+  media: null, verification: null, cleanup: null, can_confirm: false, can_retry: false, can_download: false, can_recover_upload: false, deletion: null,
 }
 const ready: Asset = { ...fresh, version: 4, state: 'READY', can_download: true,
   media: { format: 'PDF', sha256: 'a'.repeat(64), bytes: 4, duration_millis: null, width: null, height: null, pages: 1 } }
+const cleanupJob: NonNullable<Asset['cleanup']> = {
+  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', operation: 'asset.cleanup', processor_version: 'deletion-v1',
+  state: 'FAILED', version: 8, input_snapshot_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', input_revision: 1, input_available: true,
+  created_at: application.created_at, updated_at: application.updated_at, dispatches: [],
+  steps: [
+    { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'asset.cleanup', state: 'COMPLETED', attempt: 1, max_attempts: 3,
+      result_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', last_error: null, next_attempt_at: null },
+    { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', name: 'asset.purge', state: 'FAILED', attempt: 3, max_attempts: 3,
+      result_id: null, last_error: 'TRANSIENT_FAILURE', next_attempt_at: null },
+  ],
+}
+const failedDeletion: Asset = {
+  ...ready, version: 5, state: 'DELETE_FAILED', media: null, can_download: false, can_retry: true,
+  delete_requested_at: '2026-01-02T00:00:00Z', cleanup: cleanupJob, problem: 'EXECUTION_FAILED',
+  deletion: { original_erased: true, derived_purged: false, derived_purged_at: null },
+}
 let records: Asset[]
 
 beforeEach(() => { queryClient.clear(); setSession(user); records = [] })
@@ -117,7 +133,8 @@ describe('owned interview originals', () => {
     vi.stubGlobal('fetch', vi.fn(async (path: string) => {
       if (path.endsWith('/delete')) {
         deletes++
-        records = [{ ...ready, version: 5, state: 'DELETING', can_download: false, delete_requested_at: '2026-01-02T00:00:00Z' }]
+        records = [{ ...ready, version: 5, state: 'DELETING', can_download: false, delete_requested_at: '2026-01-02T00:00:00Z',
+          deletion: { original_erased: false, derived_purged: false, derived_purged_at: null } }]
         return Response.json(records[0])
       }
       const response = base(path)
@@ -126,12 +143,12 @@ describe('owned interview originals', () => {
     }))
     const events = userEvent.setup()
     mount()
-    await events.click(await screen.findByRole('button', { name: '删除原件' }))
+    await events.click(await screen.findByRole('button', { name: '删除素材' }))
     expect(deletes).toBe(0)
-    await events.click(within(screen.getByRole('group', { name: '确认删除原件' })).getByRole('button', { name: '确认删除' }))
+    await events.click(within(screen.getByRole('group', { name: '确认删除素材' })).getByRole('button', { name: '确认删除' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: '下载已核验原件' })).not.toBeInTheDocument())
-    expect(screen.getByRole('article')).toHaveTextContent('正在清理原件')
-    expect(screen.getByRole('article')).not.toHaveTextContent('原件已清理')
+    expect(screen.getByRole('article')).toHaveTextContent('正在清理素材')
+    expect(screen.getByRole('article')).not.toHaveTextContent('素材清理完成')
     expect(deletes).toBe(1)
   })
 
@@ -154,6 +171,148 @@ describe('owned interview originals', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('素材状态暂不可用')
     expect(screen.queryByRole('button', { name: '下载已核验原件' })).not.toBeInTheDocument()
     expect(screen.getByText('draft.pdf · 0.0 KB')).toBeVisible()
+  })
+
+  it('distinguishes the committed original barrier from failed derived cleanup and exposes explicit recovery', async () => {
+    records = [failedDeletion]
+    let retryBody: unknown
+    const retriedJob: NonNullable<Asset['cleanup']> = {
+      ...cleanupJob, id: crypto.randomUUID(), input_snapshot_id: crypto.randomUUID(), state: 'QUEUED', version: 0,
+      steps: cleanupJob.steps.map((step, index) => ({
+        ...step, id: crypto.randomUUID(), state: index ? 'BLOCKED' : 'QUEUED', attempt: 0, result_id: null, last_error: null,
+      })),
+    }
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path.endsWith('/retry')) {
+        retryBody = JSON.parse(String(init?.body))
+        expect(new Headers(init?.headers).get('Idempotency-Key')).toBeTruthy()
+        records = [{
+          ...failedDeletion, state: 'DELETING', version: 6, can_retry: false, problem: null,
+          cleanup: retriedJob,
+          deletion: { original_erased: false, derived_purged: false, derived_purged_at: null },
+        }]
+        return Response.json(records[0])
+      }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount()
+    const progress = await screen.findByLabelText('素材清理进度')
+    expect(within(progress).getByText('原件存储').parentElement).toHaveTextContent('已清理')
+    expect(within(progress).getByText('派生正文与索引').parentElement).toHaveTextContent('等待恢复')
+    expect(progress).toHaveTextContent('本轮尝试 3 / 3')
+    expect(screen.queryByText('素材清理完成')).not.toBeInTheDocument()
+    await events.click(screen.getByRole('button', { name: '重试清理' }))
+    expect(await screen.findByText('正在清理素材')).toBeVisible()
+    expect(retryBody).toEqual({ version: 5 })
+    records = [{ ...records[0], state: 'DELETED', version: 7, file_name: '已删除素材',
+      cleanup: { ...retriedJob, state: 'COMPLETED', version: 4, steps: retriedJob.steps.map(step =>
+        ({ ...step, state: 'COMPLETED', attempt: 1, result_id: crypto.randomUUID() })) },
+      deletion: { original_erased: true, derived_purged: true, derived_purged_at: '2026-01-02T00:01:00Z' } }]
+    await events.click(screen.getByRole('button', { name: '刷新状态' }))
+    expect(await screen.findByText('素材清理完成')).toBeVisible()
+    expect(within(screen.getByLabelText('素材清理进度')).getAllByText('已清理')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: '下载已核验原件' })).not.toBeInTheDocument()
+    expect(screen.getByText(/未知费用不会清零/)).toBeVisible()
+  })
+
+  it('shows legacy original-only cleanup as pending derived work, never complete deletion', async () => {
+    records = [{ ...failedDeletion, state: 'DELETING', problem: null,
+      cleanup: { ...cleanupJob, processor_version: 'original-v1', state: 'COMPLETED', steps: [cleanupJob.steps[0]] } }]
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    mount()
+    expect(await screen.findByRole('button', { name: '继续清理派生数据' })).toBeVisible()
+    expect(within(screen.getByLabelText('素材清理进度')).getByText('派生正文与索引').parentElement).toHaveTextContent('待接续清理')
+    expect(screen.queryByText('素材清理完成')).not.toBeInTheDocument()
+  })
+
+  it('applies the deletion receipt before a delayed list read and evicts only affected private content caches', async () => {
+    records = [ready]
+    const contentKey = ['evidence', user.id, 'revision', ready.id, 'earlier-revision']
+    const parseKey = ['material-parses', user.id, ready.id]
+    const searchKey = ['evidence', user.id, 'search', application.id, interview.id, 'private']
+    const otherKey = ['evidence', user.id, 'document', '77777777-7777-4777-8777-777777777777']
+    for (const key of [contentKey, parseKey, searchKey, otherKey]) queryClient.setQueryData(key, { text: 'synthetic cached private content' })
+    let deleted = false
+    let release: ((response: Response) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path.endsWith('/delete')) {
+        deleted = true
+        records = [{ ...failedDeletion, state: 'DELETING', problem: null, can_retry: false,
+          cleanup: { ...cleanupJob, state: 'QUEUED', version: 0,
+            steps: cleanupJob.steps.map((step, index) => ({ ...step, state: index ? 'BLOCKED' : 'QUEUED', attempt: 0, result_id: null, last_error: null })) },
+          deletion: { original_erased: false, derived_purged: false, derived_purged_at: null } }]
+        return Response.json(records[0])
+      }
+      if (deleted && path.startsWith('/api/assets?')) return new Promise<Response>(resolve => { release = resolve })
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount()
+    await events.click(await screen.findByRole('button', { name: '删除素材' }))
+    await events.click(screen.getByRole('button', { name: '确认删除' }))
+    await waitFor(() => expect(release).toBeDefined())
+    expect(screen.getByRole('article')).toHaveTextContent('正在清理素材')
+    expect(screen.queryByRole('button', { name: '下载已核验原件' })).not.toBeInTheDocument()
+    for (const key of [contentKey, parseKey, searchKey]) expect(queryClient.getQueryData(key)).toBeUndefined()
+    expect(queryClient.getQueryData(otherKey)).toEqual({ text: 'synthetic cached private content' })
+    await act(async () => { release?.(Response.json({ items: records, next_cursor: null })) })
+  })
+
+  it('rejects a successful deletion label without a complete durable progress record', async () => {
+    records = [{ ...failedDeletion, state: 'DELETED' }]
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    mount()
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(screen.queryByRole('article')).not.toBeInTheDocument()
+    expect(screen.queryByText('素材清理完成')).not.toBeInTheDocument()
+  })
+
+  it('does not replace newer cleanup progress with a late command receipt at the same asset version', async () => {
+    records = [failedDeletion]
+    const queued: Asset = { ...failedDeletion, state: 'DELETING', version: 6, can_retry: false, problem: null,
+      cleanup: { ...cleanupJob, id: crypto.randomUUID(), input_snapshot_id: crypto.randomUUID(), state: 'QUEUED', version: 0,
+        steps: cleanupJob.steps.map((step, index) => ({ ...step, id: crypto.randomUUID(), state: index ? 'BLOCKED' : 'QUEUED', attempt: 0, result_id: null, last_error: null })) },
+      deletion: { original_erased: false, derived_purged: false, derived_purged_at: null } }
+    let receipt: ((response: Response) => void) | undefined
+    let refresh: ((response: Response) => void) | undefined
+    let holdRefresh = false
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path.endsWith('/retry')) return new Promise<Response>(resolve => { receipt = resolve })
+      if (holdRefresh && path.startsWith('/api/assets?')) return new Promise<Response>(resolve => { refresh = resolve })
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount()
+    await events.click(await screen.findByRole('button', { name: '重试清理' }))
+    await waitFor(() => expect(receipt).toBeDefined())
+    if (!queued.cleanup) throw new Error('Missing synthetic retry job')
+    records = [{ ...queued, cleanup: { ...queued.cleanup, version: 2,
+      steps: queued.cleanup.steps.map((step, index) => ({ ...step, state: index ? 'QUEUED' : 'COMPLETED',
+        attempt: index ? 0 : 1, result_id: index ? null : crypto.randomUUID() })) },
+      deletion: { original_erased: true, derived_purged: false, derived_purged_at: null } }]
+    await events.click(screen.getByRole('button', { name: '刷新状态' }))
+    await waitFor(() => expect(within(screen.getByLabelText('素材清理进度')).getByText('原件存储').parentElement).toHaveTextContent('已清理'))
+    holdRefresh = true
+    await act(async () => { receipt?.(Response.json(queued)) })
+    await waitFor(() => expect(refresh).toBeDefined())
+    expect(within(screen.getByLabelText('素材清理进度')).getByText('原件存储').parentElement).toHaveTextContent('已清理')
+    expect(screen.queryByText('素材清理完成')).not.toBeInTheDocument()
+    await act(async () => { refresh?.(Response.json({ items: records, next_cursor: null })) })
   })
 
   it('handles an expired session during binary download as an authentication error, not a file', async () => {

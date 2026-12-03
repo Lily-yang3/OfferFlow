@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { InfiniteData } from '@tanstack/react-query'
 import { Link, useOutletContext, useParams } from 'react-router'
 import { z } from 'zod'
 import { api, ApiError, interviewStatuses } from '../../api/client'
 import type { User } from '../../api/client'
 import { assetsApi } from '../../api/assets'
-import type { Asset, AssetKind } from '../../api/assets'
+import type { Asset, AssetKind, AssetPage } from '../../api/assets'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
 import { MaterialParsing } from '../parsing/MaterialParsing'
@@ -18,7 +19,7 @@ const kinds: { value: AssetKind; label: string; accept: string; limit: number; h
 const states: Record<Asset['state'], string> = {
   WAITING_UPLOAD: '等待上传', UPLOADING: '传输中 / 等待回执', UPLOAD_FAILED: '上传未确认', UPLOAD_EXPIRED: '上传已过期',
   WAITING_CONFIRMATION: '原件已入库 · 待提交核验', QUEUED: '等待后台核验', VERIFYING: '正在核验', RETRY_WAIT: '等待有限重试',
-  READY: '核验通过', REJECTED: '核验未通过', FAILED: '处理失败', DELETING: '正在清理原件', DELETE_FAILED: '清理未完成', DELETED: '原件已清理',
+  READY: '核验通过', REJECTED: '核验未通过', FAILED: '处理失败', DELETING: '正在清理素材', DELETE_FAILED: '清理未完成', DELETED: '素材清理完成',
 }
 const problems: Record<NonNullable<Asset['problem']>, string> = {
   TYPE_MISMATCH: '实际格式与文件名或所选类型不一致，或包含不支持的内容。请上传正确文件。',
@@ -32,6 +33,8 @@ const problems: Record<NonNullable<Asset['problem']>, string> = {
 }
 const pending = new Set<Asset['state']>(['UPLOADING', 'QUEUED', 'VERIFYING', 'RETRY_WAIT', 'DELETING'])
 const size = (bytes: number) => bytes < 1_000_000 ? `${(bytes / 1000).toFixed(1)} KB` : `${(bytes / 1_000_000).toFixed(2)} MB`
+const newerJob = (current: Asset['cleanup'], incoming: Asset['cleanup']) =>
+  Boolean(current && incoming && current.id === incoming.id && current.version > incoming.version)
 
 export function InterviewAssetsPage() {
   const { id, interview } = useParams()
@@ -61,7 +64,24 @@ function InterviewAssets({ applicationId, interviewId }: { applicationId: string
   const [phase, setPhase] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const draft = useRef<{ file: File; kind: AssetKind; key: string; completeKey: string; sent: boolean } | null>(null)
-  const refresh = () => { if (isCurrentUser(user.id)) void cache.invalidateQueries({ queryKey: listKey }) }
+  const refresh = async (updated?: Asset) => {
+    if (!isCurrentUser(user.id)) return
+    if (updated) {
+      await cache.cancelQueries({ queryKey: listKey })
+      if (!isCurrentUser(user.id)) return
+      cache.setQueryData<InfiniteData<AssetPage, string>>(listKey, current => current && ({
+        ...current, pages: current.pages.map(page => ({
+          ...page, items: page.items.map(item => {
+            if (item.id !== updated.id || item.version > updated.version) return item
+            // Asset rows and processing jobs have independent versions.
+            if (item.version === updated.version && (newerJob(item.cleanup, updated.cleanup) || newerJob(item.verification, updated.verification))) return item
+            return updated
+          }),
+        })),
+      }))
+    }
+    void cache.invalidateQueries({ queryKey: listKey })
+  }
   const clearFile = () => { setFile(null); draft.current = null; if (input.current) input.current.value = '' }
   const upload = useMutation({
     mutationKey: ['asset-upload', user.id, interviewId],
@@ -82,7 +102,7 @@ function InterviewAssets({ applicationId, interviewId }: { applicationId: string
         application_id: applicationId, interview_id: interviewId, file_name: file.name,
         declared_content_type: file.type || 'application/octet-stream', kind, bytes: file.size,
       }, attempt.key)
-      refresh()
+      void refresh()
       if (asset.state === 'WAITING_UPLOAD') {
         if (attempt.sent) throw new Error('上传请求已经发出，请先刷新记录核对状态，不会自动重发文件。')
         attempt.sent = true
@@ -103,7 +123,7 @@ function InterviewAssets({ applicationId, interviewId }: { applicationId: string
       clearFile()
       setMessage(`${asset.file_name}：${states[asset.state]}。上传成功不代表内容已通过核验。`)
     },
-    onSettled: () => { if (isCurrentUser(user.id)) { setPhase(''); refresh() } },
+    onSettled: (updated) => { if (isCurrentUser(user.id)) { setPhase(''); return refresh(updated) } },
   })
   if (application.isPending || interview.isPending) return <Loading />
   if (application.isError || interview.isError || !application.data || !interview.data) {
@@ -153,7 +173,10 @@ function InterviewAssets({ applicationId, interviewId }: { applicationId: string
   </main>
 }
 
-function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: string; timeZone: string; changed: () => void }) {
+function AssetCard({ asset, owner, timeZone, changed }: {
+  asset: Asset; owner: string; timeZone: string; changed: (updated?: Asset) => Promise<void>
+}) {
+  const cache = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [parsingOpen, setParsingOpen] = useState(false)
   const attempt = useRef<{ action: 'complete' | 'retry' | 'delete'; version: number; key: string } | null>(null)
@@ -166,8 +189,20 @@ function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: s
       }
       return assetsApi.command(owner, asset.id, name, attempt.current.version, attempt.current.key)
     },
-    onSuccess: () => { if (isCurrentUser(owner)) setConfirmDelete(false) },
-    onSettled: () => { if (isCurrentUser(owner)) changed() },
+    onSuccess: async (updated) => {
+      if (!isCurrentUser(owner)) return
+      setConfirmDelete(false)
+      if (updated.delete_requested_at) {
+        setParsingOpen(false)
+        const filter = { predicate: (query: { queryKey: readonly unknown[] }) => query.queryKey[1] === owner
+          && ((query.queryKey[0] === 'material-parses' && query.queryKey[2] === asset.id)
+            || (query.queryKey[0] === 'evidence'
+              && (query.queryKey.includes(asset.id) || query.queryKey.includes(asset.interview_id)))) }
+        await cache.cancelQueries(filter)
+        if (isCurrentUser(owner)) cache.removeQueries(filter)
+      }
+    },
+    onSettled: (updated) => { if (isCurrentUser(owner)) return changed(updated) },
   })
   const download = useMutation({
     mutationKey: ['asset-download', owner, asset.id],
@@ -190,13 +225,19 @@ function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: s
     <p className="muted">添加于 {new Date(asset.created_at).toLocaleString('zh-CN', { timeZone })} · 版本 {asset.version}</p>
     {media && <p className="asset-proof">{media.format} · {media.duration_millis ? `${(media.duration_millis / 1000).toFixed(2)} 秒` :
       media.pages ? `${media.pages} 页` : `${media.width} × ${media.height} 像素`} · 原件摘要已核对</p>}
-    {asset.problem && <p className="asset-problem">{problems[asset.problem]}</p>}
-    {asset.upload_failure && <p className="asset-problem">{asset.upload_failure === 'REMOTE_UNKNOWN'
+    {asset.problem && <p className="asset-problem">{asset.delete_requested_at && asset.problem === 'INPUT_UNAVAILABLE'
+      ? '旧清理任务已失效。可明确重试，建立新的一轮有限清理，历史次数不会被清除。' : problems[asset.problem]}</p>}
+    {asset.upload_failure && !asset.delete_requested_at && <p className="asset-problem">{asset.upload_failure === 'REMOTE_UNKNOWN'
       ? '存储回执未确认。可以核对同一原件是否入库，不会重发或覆盖文件。'
       : '原件传输未成功。不能继续覆盖此记录，请删除后选择新的上传。'}</p>}
     {asset.state === 'WAITING_UPLOAD' && <p className="muted">尚未接收文件。离开页面后不能恢复浏览器文件选择；可删除此记录后重新上传。</p>}
-    {asset.state === 'DELETED' && <p className="muted">活动原件已替换为永久空屏障，防止迟到上传重新写入。仅保留记录与处理历史。</p>}
-    {job && <p className="muted">本轮执行 {job.steps[0]?.attempt ?? 0} / {job.steps[0]?.max_attempts ?? 3} 次 · {asset.delete_requested_at ? '清理' : '核验'}状态独立保存</p>}
+    {asset.deletion && <DeletionStatus asset={asset} />}
+    {asset.deletion?.original_erased && asset.deletion.derived_purged && asset.state !== 'DELETED'
+      && <p className="muted">正文已净化，任务的最终确认尚未完成；请按当前状态等待或重试，已删除内容不会恢复。</p>}
+    {asset.state === 'DELETED' && <p className="muted">活动原件已替换为永久空屏障，相关解析、证据正文与修订说明已净化。保留删除标记和最小处理、用量审计；未知费用不会清零。</p>}
+    {asset.delete_requested_at && <p className="muted">已开始的读取和已保存的副本不能撤回。传输临时副本在操作结束或进程重启时清理；备份和供应商副本不在此进度内。</p>}
+    {asset.delete_requested_at && asset.can_retry && <p className="muted">重试会重新确认原件屏障，不恢复已删除内容，也不清除历史尝试。</p>}
+    {job && !asset.delete_requested_at && <p className="muted">本轮执行 {job.steps[0]?.attempt ?? 0} / {job.steps[0]?.max_attempts ?? 3} 次 · 核验状态独立保存</p>}
     <div className="form-actions asset-actions">
       {asset.can_download && <button className="button button--small button--plain" disabled={download.isPending || action.isPending}
         onClick={() => download.mutate()}>{download.isPending ? '正在核对原件…' : '下载已核验原件'}</button>}
@@ -207,16 +248,36 @@ function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: s
       {asset.can_confirm && <button className="button button--small" disabled={action.isPending} onClick={() => action.mutate('complete')}>提交后台核验</button>}
       {asset.can_recover_upload && <button className="button button--small button--plain" disabled={action.isPending} onClick={() => action.mutate('recover')}>核对存储回执</button>}
       {asset.can_retry && <button className="button button--small button--plain" disabled={action.isPending} onClick={() => action.mutate('retry')}>
-        {asset.delete_requested_at ? '重试清理' : '重试处理'}</button>}
+        {asset.delete_requested_at ? asset.cleanup?.processor_version === 'original-v1' ? '继续清理派生数据' : '重试清理' : '重试处理'}</button>}
       {!asset.delete_requested_at && !confirmDelete && <button className="text-button asset-delete" disabled={action.isPending}
-        onClick={() => setConfirmDelete(true)}>删除原件</button>}
+        onClick={() => setConfirmDelete(true)}>删除素材</button>}
     </div>
-    {confirmDelete && !asset.delete_requested_at && <div className="asset-delete-confirm" role="group" aria-label="确认删除原件">
-      <p>确认后立即停止原件和解析正文的新读取，阻止在途解析发布，并排队清理原件。解析历史暂保留但不可读取，不表示全部派生数据已物理清除。操作不能撤销，已下载的文件不会被收回。</p>
+    {confirmDelete && !asset.delete_requested_at && <div className="asset-delete-confirm" role="group" aria-label="确认删除素材">
+      <p>确认后立即停止这份素材及相关正文的新读取，阻止在途结果发布，再依次清理活动原件、解析和全部证据版本。页面会分别显示实际进度；保留最小删除与用量审计，不清零未知费用。操作不能撤销，已开始的读取、已保存文件和备份不能在这里收回。</p>
       <div className="form-actions"><button className="button button--small" disabled={action.isPending} onClick={() => action.mutate('delete')}>确认删除</button>
-        <button className="text-button" disabled={action.isPending} onClick={() => setConfirmDelete(false)}>保留原件</button></div>
+        <button className="text-button" disabled={action.isPending} onClick={() => setConfirmDelete(false)}>保留素材</button></div>
     </div>}
     <ErrorNotice error={action.error || download.error} />
     {asset.can_download && parsingOpen && <MaterialParsing asset={asset} owner={owner} timeZone={timeZone} />}
   </article>
+}
+
+function DeletionStatus({ asset }: { asset: Asset }) {
+  const deletion = asset.deletion
+  if (!deletion) return null
+  const stages = [
+    { name: 'asset.cleanup', title: '原件存储', done: deletion.original_erased },
+    { name: 'asset.purge', title: '派生正文与索引', done: deletion.derived_purged },
+  ]
+  return <dl className="asset-cleanup-progress" aria-label="素材清理进度">
+    {stages.map(stage => {
+      const step = asset.cleanup?.steps.find(item => item.name === stage.name)
+      const status = stage.done ? '已清理' : step?.state === 'RUNNING' ? '正在处理'
+        : step?.state === 'RETRY_WAIT' ? '等待有限重试'
+        : step && ['FAILED', 'CANCELLED', 'EXPIRED'].includes(step.state) ? '等待恢复'
+        : !step && stage.name === 'asset.purge' ? '待接续清理' : '等待处理'
+      return <div key={stage.name}><dt>{stage.title}</dt><dd>{status}
+        {step && <small>本轮尝试 {step.attempt} / {step.max_attempts}</small>}</dd></div>
+    })}
+  </dl>
 }

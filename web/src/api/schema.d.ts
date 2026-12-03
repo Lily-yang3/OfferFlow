@@ -1747,6 +1747,15 @@ export interface components {
             height: number | null;
             pages: number | null;
         };
+        /** @description Durable progress for the active original barrier and database-derived content, not backups, provider copies or already-started transfers. A tombstone or legacy original-only job does not prove complete cleanup. Unknown usage remains accounted. */
+        AssetDeletion: {
+            /** @description A matching committed checkpoint proves the permanent empty original barrier */
+            original_erased: boolean;
+            /** @description Private database-derived content was purged transactionally */
+            derived_purged: boolean;
+            /** Format: date-time */
+            derived_purged_at: string | null;
+        };
         Asset: {
             /** Format: uuid */
             id: string;
@@ -1780,6 +1789,7 @@ export interface components {
             can_retry: boolean;
             can_download: boolean;
             can_recover_upload: boolean;
+            deletion: components["schemas"]["AssetDeletion"] | null;
         };
         AssetPage: {
             items: components["schemas"]["Asset"][];

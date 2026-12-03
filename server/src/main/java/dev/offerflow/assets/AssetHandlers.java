@@ -34,6 +34,8 @@ public final class AssetHandlers {
 		catch (SdkException unavailable) { throw retry(unavailable); }
 	}
 
+	public String purge(Lease lease) { return json.writeValueAsString(assets.purgeDerived(lease)); }
+
 	private static JobWorker.WorkFailure retry(Exception failure) {
 		log.atWarn().addKeyValue("event", "asset_dependency_failed").addKeyValue("error_type", failure.getClass().getSimpleName())
 			.log("Asset execution failed; the durable job budget controls retries");

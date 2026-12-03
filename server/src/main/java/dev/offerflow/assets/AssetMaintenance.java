@@ -26,6 +26,25 @@ public final class AssetMaintenance implements AutoCloseable {
 				.addKeyValue("error_type", failure.getClass().getSimpleName())
 				.log("Abandoned uploads remain pending; the next bounded scan will retry");
 		}
+		try {
+			for (var row : assets.legacyDeletions(25)) {
+				if (Thread.currentThread().isInterrupted()) return;
+				try {
+					if (assets.resumeLegacyDeletion(row.ownerId(), row.id())) {
+						log.atInfo().addKeyValue("event", "asset_legacy_cleanup_resumed").addKeyValue("asset_id", row.id())
+							.log("Original-only deletion queued for derived content cleanup");
+					}
+				} catch (RuntimeException failure) {
+					log.atError().addKeyValue("event", "asset_legacy_cleanup_resume_failed").addKeyValue("asset_id", row.id())
+						.addKeyValue("error_type", failure.getClass().getSimpleName())
+						.log("Legacy cleanup could not resume; remaining records will still be checked");
+				}
+			}
+		} catch (RuntimeException failure) {
+			log.atError().addKeyValue("event", "asset_legacy_cleanup_scan_failed")
+				.addKeyValue("error_type", failure.getClass().getSimpleName())
+				.log("Legacy deletions remain pending; the next bounded scan will retry");
+		}
 	}
 	@Override public void close() { executor.shutdownNow(); }
 }

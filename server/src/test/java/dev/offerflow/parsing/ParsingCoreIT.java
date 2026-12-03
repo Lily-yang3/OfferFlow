@@ -270,7 +270,12 @@ class ParsingCoreIT {
 			try {
 				assertThat(barrier.entered.await(10, TimeUnit.SECONDS)).isTrue();
 				assertThat(parses.get(alice.id, queued.id()).usage().reservedMicros()).isEqualTo(1_000_000);
-				assets.delete(alice.id, asset.id(), UUID.randomUUID(), new AssetModels.VersionInput(asset.version()));
+				var deleting = assets.delete(alice.id, asset.id(), UUID.randomUUID(), new AssetModels.VersionInput(asset.version()));
+				var cleanup = originalDeletion(deleting);
+				var purge = assets.purgeDerived(cleanup);
+				assertThat(jobs.complete(cleanup, json.writeValueAsString(purge))).isEqualTo(JobModels.FinishStatus.COMMITTED);
+				assertThat(assets.get(alice.id, asset.id()).state()).isEqualTo(AssetModels.State.DELETED);
+				assertThat(usage.summary(alice.id, queued.id()).unknownMicros()).isEqualTo(1_000_000);
 				assertCode(() -> parses.get(alice.id, queued.id()), "NOT_FOUND");
 				assertCode(() -> parses.list(alice.id, asset.id(), null, 5), "NOT_FOUND");
 				assertStatus(alice.get("/api/parses/" + queued.id()), 404);
@@ -280,6 +285,8 @@ class ParsingCoreIT {
 		}
 		assertThat(jobMapper.steps(alice.id, queued.job().id()).getFirst().resultJson()).isNull();
 		assertThat(usage.summary(alice.id, queued.id()).settledMicros()).isEqualTo(1_000_000);
+		assertThat(mapper.row(alice.id, queued.id()).mediaJson()).isEqualTo("{\"purged\":true}");
+		assertThat(jobMapper.input(alice.id, queued.job().inputSnapshotId()).content()).isEqualTo("{\"purged\":true}");
 	}
 
 	@Test void cancellationDoesNotEraseUsageOrLetAnInFlightSuccessReopenTheJob() throws Exception {
@@ -710,6 +717,125 @@ class ParsingCoreIT {
 			new EvidenceModels.Edit(current.revision().version(), "a", false, "Would exceed total"), UUID.randomUUID()), 422);
 		assertThat(evidence.get(alice.id, asset.id()).document()).isEqualTo(current);
 		assertThat(count("idempotency_records", alice.id)).isEqualTo(keys);
+	}
+
+	@Test void purgeDeletesAllEvidenceVersionsAndPrivateCheckpointsWithoutReleasingUnknownUsage() throws Exception {
+		var asset = ready(alice, 2);
+		var source = submit(asset, Scenario.SUCCESS);
+		var acceptedLease = claim(source);
+		var acceptedBody = handler.execute(acceptedLease);
+		assertThat(jobs.complete(acceptedLease, acceptedBody)).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var document = evidence.importParse(alice.id, asset.id(), UUID.randomUUID(),
+			evidenceInput(asset, parses.get(alice.id, source.id()), 0));
+		evidence.edit(alice.id, document.items().getFirst().id(), UUID.randomUUID(),
+			new EvidenceModels.Edit(1L, "Synthetic private correction", false, "Synthetic private reason"));
+		evidence.edit(alice.id, document.items().getFirst().id(), UUID.randomUUID(),
+			new EvidenceModels.Edit(2L, "Synthetic newer private correction", false, "Synthetic second private reason"));
+		var unknown = submit(asset, Scenario.TIMEOUT_UNKNOWN);
+		finishAutomatic(unknown);
+		assertThat(usage.summary(alice.id, unknown.id()).unknownMicros()).isEqualTo(6_000_000);
+		var untouched = importCompleted(alice, ready(alice, 1));
+		var otherOwner = importCompleted(bob, ready(bob, 1));
+		var ledger = db.queryForList("SELECT * FROM usage_reservations ORDER BY id");
+		var budgets = db.queryForList("SELECT * FROM usage_budgets ORDER BY budget_key");
+		assertThat(ledger).anySatisfy(row -> assertThat(row.get("state")).isEqualTo("UNKNOWN"));
+		var key = UUID.randomUUID();
+		var deleting = assets.delete(alice.id, asset.id(), key, new AssetModels.VersionInput(asset.version()));
+		var derived = originalMapper.derivedJobs(alice.id, asset.id(), deleting.cleanup().id());
+		assertThat(derived).contains(asset.verification().id(), source.job().id(), unknown.job().id());
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM evidence_bodies WHERE document_id=?", Integer.class,
+			document.id().toString())).isEqualTo(6);
+		assertStatus(alice.get("/api/assets/" + asset.id() + "/evidence/revisions/" + document.revision().id()), 404);
+		var lease = originalDeletion(deleting);
+		var partial = assets.get(alice.id, asset.id());
+		assertThat(partial.deletion().originalErased()).isTrue();
+		assertThat(partial.deletion().derivedPurged()).isFalse();
+		assertThat(partial.state()).isEqualTo(AssetModels.State.DELETING);
+		var proof = assets.purgeDerived(lease);
+		assertThat(assets.get(alice.id, asset.id()).state()).isEqualTo(AssetModels.State.DELETING);
+		assertThat(jobs.complete(lease, json.writeValueAsString(proof))).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var erased = assets.get(alice.id, asset.id());
+		assertThat(erased.state()).isEqualTo(AssetModels.State.DELETED);
+		assertThat(erased.fileName()).isEqualTo("已删除素材");
+		assertThat(erased.declaredContentType()).isNull();
+		assertThat(assets.delete(alice.id, asset.id(), key, new AssetModels.VersionInput(asset.version()))).isEqualTo(erased);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM evidence_bodies WHERE document_id=?", Integer.class,
+			document.id().toString())).isZero();
+		for (var table : List.of("evidence_revisions", "evidence_fragments", "evidence_documents")) {
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id=? AND asset_id=?", Integer.class,
+				alice.id.toString(), asset.id().toString())).isZero();
+		}
+		for (var id : derived) {
+			var job = jobs.get(alice.id, id);
+			assertThat(job.inputAvailable()).isFalse();
+			assertThat(jobMapper.input(alice.id, job.inputSnapshotId()).content()).isEqualTo("{\"purged\":true}");
+			assertThat(jobMapper.steps(alice.id, id)).allSatisfy(step ->
+				assertThat(step.resultJson()).isEqualTo(step.state() == JobModels.StepState.COMPLETED ? "{\"purged\":true}" : null));
+		}
+		assertThat(jobs.complete(acceptedLease, acceptedBody)).isEqualTo(JobModels.FinishStatus.STALE);
+		assertThat(jobs.complete(acceptedLease, "{\"purged\":true}")).isEqualTo(JobModels.FinishStatus.STALE);
+		assertThat(mapper.row(alice.id, source.id()).mediaJson()).isEqualTo("{\"purged\":true}");
+		assertThat(mapper.row(alice.id, unknown.id()).mediaJson()).isEqualTo("{\"purged\":true}");
+		assertThat(db.queryForList("SELECT * FROM usage_reservations ORDER BY id")).isEqualTo(ledger);
+		assertThat(db.queryForList("SELECT * FROM usage_budgets ORDER BY budget_key")).isEqualTo(budgets);
+		assertThat(usage.summary(alice.id, unknown.id()).unknownMicros()).isEqualTo(6_000_000);
+		assertThat(evidence.get(alice.id, untouched.assetId()).document()).isEqualTo(untouched);
+		assertThat(evidence.get(bob.id, otherOwner.assetId()).document()).isEqualTo(otherOwner);
+		assertCode(() -> evidence.reference(alice.id, document.items().getFirst().id(), document.revision().id()), "NOT_FOUND");
+		assertThat(evidence.search(alice.id, alice.application, alice.interview, "Synthetic private", null, 20).items()).isEmpty();
+	}
+
+	@Test void derivedCleanupRollsBackAsOneTransactionAndAnExpiredLeaseCannotMarkItComplete() {
+		var asset = ready(alice, 1);
+		var document = importCompleted(alice, asset);
+		var deleting = assets.delete(alice.id, asset.id(), UUID.randomUUID(), new AssetModels.VersionInput(asset.version()));
+		var lease = originalDeletion(deleting);
+		var inputs = db.queryForList("SELECT id,content,revision,available FROM job_input_snapshots WHERE owner_id=? ORDER BY id", alice.id.toString());
+		new TransactionTemplate(transactions).executeWithoutResult(status -> {
+			assets.purgeDerived(lease);
+			assertThat(count("evidence_bodies", alice.id)).isZero();
+			assertThat(assets.get(alice.id, asset.id()).deletion().derivedPurged()).isTrue();
+			status.setRollbackOnly();
+		});
+		assertThat(count("evidence_bodies", alice.id)).isEqualTo(1);
+		assertThat(evidenceMapper.revision(alice.id, document.revision().id())).isNotNull();
+		assertThat(db.queryForList("SELECT id,content,revision,available FROM job_input_snapshots WHERE owner_id=? ORDER BY id",
+			alice.id.toString())).isEqualTo(inputs);
+		assertThat(assets.get(alice.id, asset.id()).fileName()).isEqualTo("synthetic.pdf");
+		assertThat(assets.get(alice.id, asset.id()).deletion().derivedPurged()).isFalse();
+		expire(deleting.cleanup().id());
+		assertThatThrownBy(() -> assets.purgeDerived(lease)).isInstanceOf(JobWorker.WorkFailure.class);
+		assertThat(count("evidence_bodies", alice.id)).isEqualTo(1);
+		assertThat(assets.get(alice.id, asset.id()).deletion().derivedPurged()).isFalse();
+		assertThat(jobs.recover(deleting.cleanup().id())).isTrue();
+		due(deleting.cleanup().id());
+		var replacement = cleanupLease(deleting);
+		assertThat(replacement.generation()).isGreaterThan(lease.generation());
+		assertThat(jobs.complete(replacement, json.writeValueAsString(assets.purgeDerived(replacement))))
+			.isEqualTo(JobModels.FinishStatus.COMMITTED);
+		assertThat(assets.get(alice.id, asset.id()).state()).isEqualTo(AssetModels.State.DELETED);
+		assertThat(count("evidence_bodies", alice.id)).isZero();
+	}
+
+	private JobModels.Lease originalDeletion(AssetModels.View deleting) {
+		var lease = cleanupLease(deleting);
+		assertThat(lease.stepName()).isEqualTo("asset.cleanup");
+		assertThat(jobs.complete(lease, json.writeValueAsString(new AssetModels.Cleanup(deleting.id(),
+			UploadPolicy.CLEANUP_STRATEGY, 0L, true)))).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var purge = cleanupLease(deleting);
+		assertThat(purge.stepName()).isEqualTo(AssetService.PURGE_STEP);
+		return purge;
+	}
+
+	private JobModels.Lease cleanupLease(AssetModels.View deleting) {
+		var job = jobs.get(alice.id, deleting.cleanup().id());
+		var step = job.steps().stream().filter(item -> item.state() == JobModels.StepState.QUEUED
+			|| item.state() == JobModels.StepState.RETRY_WAIT).findFirst().orElseThrow();
+		var event = jobMapper.envelope(job.dispatches().stream().filter(item -> item.stepId().equals(step.id())
+			&& item.attempt() == step.attempt() + 1).findFirst().orElseThrow().id());
+		var claim = jobs.claim(event, UUID.randomUUID());
+		assertThat(claim.status()).isEqualTo(JobModels.ClaimStatus.ACQUIRED);
+		return claim.lease();
 	}
 
 	private EvidenceModels.Document evidenceDocument(HttpResponse<byte[]> response, int status) {

@@ -464,8 +464,15 @@ class AssetStorageIT {
 	}
 
 	private void execute(JobModels.JobView job) {
-		var worker = new JobWorker(jobs, Map.of("asset.verify", handlers::verify, "asset.cleanup", handlers::cleanup), UUID.randomUUID(), json);
+		var worker = new JobWorker(jobs, Map.of("asset.verify", handlers::verify, "asset.cleanup", handlers::cleanup,
+			AssetService.PURGE_STEP, handlers::purge), UUID.randomUUID(), json);
 		assertThat(worker.process(jobMapper.envelope(job.dispatches().getFirst().id())).persistence()).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		if (job.operation().equals("asset.cleanup")) {
+			var current = jobs.get(alice.id, job.id());
+			var step = current.steps().get(1);
+			var event = current.dispatches().stream().filter(item -> item.stepId().equals(step.id())).findFirst().orElseThrow();
+			assertThat(worker.process(jobMapper.envelope(event.id())).persistence()).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		}
 	}
 	private View upload(String name, byte[] bytes) throws Exception {
 		var format = UploadPolicy.extension(name);

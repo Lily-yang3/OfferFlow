@@ -26,7 +26,7 @@ class AssetTransfersTest {
 	private Row row() {
 		return new Row(id, owner, UUID.randomUUID(), UUID.randomUUID(), "synthetic.pdf", "application/pdf", Kind.PDF,
 			3, "synthetic/test", UploadState.RECEIVING, token, "a".repeat(64), 3L, null, null, null, null,
-			1, Instant.now(), Instant.now(), Instant.now().plusSeconds(3600));
+			1, Instant.now(), Instant.now(), Instant.now().plusSeconds(3600), null);
 	}
 
 	@Test void doesNotSendAnIncompleteBodyToStorage() throws Exception {

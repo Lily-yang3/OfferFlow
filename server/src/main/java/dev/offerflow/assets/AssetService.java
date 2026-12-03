@@ -26,6 +26,9 @@ import dev.offerflow.assets.AssetModels.*;
 @Validated
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class AssetService {
+	public static final String CLEANUP_VERSION = "deletion-v1";
+	public static final String PURGE_STEP = "asset.purge";
+	public static final String DERIVED_STRATEGY = "private-content-v1";
 	private final AssetMapper mapper;
 	private final JobMapper jobMapper;
 	private final JobService jobs;
@@ -161,6 +164,7 @@ public class AssetService {
 		} else {
 			var next = newRun(row, purpose);
 			changed(purpose == Purpose.VERIFY ? mapper.verification(row, next, jobMapper.now()) : mapper.cleanup(row, next, jobMapper.now()));
+			if (purpose == Purpose.CLEANUP) invalidateDerived(owned(owner, id));
 		}
 		bind(owner, "RETRY_ASSET", key, nonce, id);
 		return get(owner, id);
@@ -168,6 +172,21 @@ public class AssetService {
 
 	@Transactional(readOnly = true)
 	public java.util.List<Row> abandoned(@Min(1) @Max(50) int limit) { return mapper.abandoned(limit); }
+
+	@Transactional(readOnly = true)
+	public java.util.List<AssetMapper.DeletedAsset> legacyDeletions(@Min(1) @Max(50) int limit) { return mapper.legacyDeletions(limit); }
+
+	public boolean resumeLegacyDeletion(@NotNull UUID owner, @NotNull UUID id) {
+		var row = locked(owner, id);
+		if (row.deleteRequestedAt() == null || row.derivedPurgedAt() != null) return false;
+		var job = jobs.lockForProjection(owner, row.cleanupJobId());
+		if (!job.inputAvailable() || !job.processorVersion().equals("original-v1")
+				|| job.state() != JobModels.JobState.COMPLETED) return false;
+		originalErased(row, job);
+		changed(mapper.cleanup(row, newRun(row, Purpose.CLEANUP), jobMapper.now()));
+		invalidateDerived(owned(owner, id));
+		return true;
+	}
 
 	public boolean expire(@NotNull UUID owner, @NotNull UUID id) {
 		var row = locked(owner, id);
@@ -204,8 +223,10 @@ public class AssetService {
 		var row = owned(job.ownerId(), run.assetId());
 		var snapshot = jobMapper.input(job.ownerId(), job.inputSnapshotId());
 		var input = json.readValue(snapshot.content(), JobInput.class);
-		if (!input.assetId().equals(row.id()) || !input.runId().equals(run.id()) || input.purpose() != purpose
-				|| input.bytes() != row.expectedBytes() || !Objects.equals(input.sha256(), row.sha256())) {
+		var metadataMatches = purpose == Purpose.CLEANUP && CLEANUP_VERSION.equals(job.processorVersion())
+			? input.bytes() == 0 && input.sha256() == null
+			: input.bytes() == row.expectedBytes() && Objects.equals(input.sha256(), row.sha256());
+		if (!row.id().equals(input.assetId()) || !run.id().equals(input.runId()) || input.purpose() != purpose || !metadataMatches) {
 			throw new IllegalStateException("Asset input binding changed");
 		}
 		var current = purpose == Purpose.VERIFY ? row.verificationJobId() : row.cleanupJobId();
@@ -215,23 +236,53 @@ public class AssetService {
 		return new Source(row, run);
 	}
 
+	public DerivedCleanup purgeDerived(@NotNull JobModels.Lease lease) {
+		var job = jobMapper.workerJob(lease.event().jobId());
+		var run = job == null ? null : mapper.runByJob(job.ownerId(), job.id());
+		if (run == null || !PURGE_STEP.equals(lease.stepName()) || !CLEANUP_VERSION.equals(job.processorVersion())) {
+			throw new IllegalStateException("Invalid derived cleanup association");
+		}
+		var row = locked(job.ownerId(), run.assetId());
+		sourceForLease(lease, Purpose.CLEANUP);
+		if (row.deleteRequestedAt() == null || !originalErased(row, jobs.get(row.ownerId(), job.id()))) {
+			throw new IllegalStateException("Derived cleanup requires a committed original barrier");
+		}
+		invalidateDerived(row);
+		for (var id : mapper.derivedJobs(row.ownerId(), row.id(), row.cleanupJobId())) {
+			if (jobs.get(row.ownerId(), id).inputAvailable()) throw new IllegalStateException("Cannot purge a live job input");
+			changed(mapper.purgeInput(row.ownerId(), id));
+			mapper.purgeResults(row.ownerId(), id);
+		}
+		mapper.purgeParsing(row.ownerId(), row.id());
+		mapper.purgeEvidenceBodies(row.ownerId(), row.id());
+		mapper.purgeEvidenceFragments(row.ownerId(), row.id());
+		mapper.purgeEvidenceRevisions(row.ownerId(), row.id());
+		mapper.purgeEvidenceDocument(row.ownerId(), row.id());
+		if (!jobs.renew(lease)) throw new JobWorker.WorkFailure(JobModels.Failure.PERMANENT_FAILURE);
+		if (row.derivedPurgedAt() == null) changed(mapper.purged(row, jobMapper.now()));
+		return new DerivedCleanup(row.id(), DERIVED_STRATEGY, owned(row.ownerId(), row.id()).derivedPurgedAt());
+	}
+
 	private void deleteLocked(Row row) {
-		for (var id : mapper.activeParsingJobs(row.ownerId(), row.id())) {
+		changed(mapper.cleanup(row, newRun(row, Purpose.CLEANUP), jobMapper.now()));
+		invalidateDerived(owned(row.ownerId(), row.id()));
+	}
+
+	private void invalidateDerived(Row row) {
+		if (row.deleteRequestedAt() == null) throw new IllegalStateException("Derived invalidation requires a tombstone");
+		for (var id : mapper.derivedJobs(row.ownerId(), row.id(), row.cleanupJobId())) {
 			var job = jobs.get(row.ownerId(), id);
 			if (job.inputAvailable()) jobs.invalidateInput(row.ownerId(), job.inputSnapshotId(), job.inputRevision());
 		}
-		if (row.verificationJobId() != null) {
-			var job = jobs.get(row.ownerId(), row.verificationJobId());
-			if (job.inputAvailable()) jobs.invalidateInput(row.ownerId(), job.inputSnapshotId(), job.inputRevision());
-		}
-		changed(mapper.cleanup(row, newRun(row, Purpose.CLEANUP), jobMapper.now()));
 	}
 
 	private UUID newRun(Row row, Purpose purpose) {
 		var run = UUID.randomUUID();
 		var name = purpose == Purpose.VERIFY ? "asset.verify" : "asset.cleanup";
-		var content = json.writeValueAsString(new JobInput(row.id(), run, purpose, row.sha256(), row.expectedBytes()));
-		var job = jobs.submit(row.ownerId(), run, new JobModels.Spec(name, "original-v1", content, java.util.List.of(name), 3));
+		var cleanup = purpose == Purpose.CLEANUP;
+		var content = json.writeValueAsString(new JobInput(row.id(), run, purpose, cleanup ? null : row.sha256(), cleanup ? 0 : row.expectedBytes()));
+		var job = jobs.submit(row.ownerId(), run, new JobModels.Spec(name, cleanup ? CLEANUP_VERSION : "original-v1", content,
+			cleanup ? java.util.List.of(name, PURGE_STEP) : java.util.List.of(name), 3));
 		mapper.run(run, row.ownerId(), row.id(), purpose, Math.addExact(mapper.runNumber(row.ownerId(), row.id(), purpose), 1), job.id(), jobMapper.now());
 		return job.id();
 	}
@@ -242,27 +293,31 @@ public class AssetService {
 		State state;
 		Problem problem = null;
 		Media media = null;
+		DeletionProgress deletion = null;
 		boolean retry = false;
 		if (row.deleteRequestedAt() != null) {
 			if (cleanup == null) throw new IllegalStateException("Deletion has no cleanup job");
+			var erased = originalErased(row, cleanup);
+			deletion = new DeletionProgress(erased, row.derivedPurgedAt() != null, row.derivedPurgedAt());
 			if (!cleanup.inputAvailable()) {
-				state = State.DELETE_FAILED; problem = Problem.INPUT_UNAVAILABLE;
-			} else if (cleanup.state() == JobModels.JobState.COMPLETED) {
-				var proof = json.readValue(result(row, cleanup, Purpose.CLEANUP), Cleanup.class);
-				if (!row.id().equals(proof.assetId()) || !UploadPolicy.CLEANUP_STRATEGY.equals(proof.strategy())
-						|| proof.retainedBytes() == null || proof.retainedBytes() != 0 || !proof.markerPresent()) {
-					throw new IllegalStateException("Invalid cleanup proof");
+				state = State.DELETE_FAILED; problem = Problem.INPUT_UNAVAILABLE; retry = true;
+			} else if (cleanup.state() == JobModels.JobState.COMPLETED && CLEANUP_VERSION.equals(cleanup.processorVersion())) {
+				var proof = json.readValue(result(row, cleanup, Purpose.CLEANUP, 1), DerivedCleanup.class);
+				if (!erased || !row.id().equals(proof.assetId()) || !DERIVED_STRATEGY.equals(proof.strategy())
+						|| row.derivedPurgedAt() == null || !row.derivedPurgedAt().equals(proof.purgedAt())) {
+					throw new IllegalStateException("Invalid derived cleanup proof");
 				}
 				state = State.DELETED;
 			} else {
-				retry = retryable(cleanup);
-				state = retry ? State.DELETE_FAILED : State.DELETING;
-				if (retry) problem = dispatch(cleanup) != null ? Problem.DISPATCH_FAILED : Problem.EXECUTION_FAILED;
+				var legacy = cleanup.state() == JobModels.JobState.COMPLETED;
+				retry = legacy || retryable(cleanup);
+				state = retry && !legacy ? State.DELETE_FAILED : State.DELETING;
+				if (retry && !legacy) problem = dispatch(cleanup) != null ? Problem.DISPATCH_FAILED : Problem.EXECUTION_FAILED;
 			}
 		} else if (verification != null) {
 			if (!verification.inputAvailable()) { state = State.FAILED; problem = Problem.INPUT_UNAVAILABLE; }
 			else if (verification.state() == JobModels.JobState.COMPLETED) {
-				var proof = json.readValue(result(row, verification, Purpose.VERIFY), Verification.class);
+				var proof = json.readValue(result(row, verification, Purpose.VERIFY, 0), Verification.class);
 				if (!row.id().equals(proof.assetId()) || !Objects.equals(row.sha256(), proof.sha256())) {
 					throw new IllegalStateException("Verification is bound to another original");
 				}
@@ -298,18 +353,39 @@ public class AssetService {
 			row.expectedBytes(), state, row.version(), row.createdAt(), row.updatedAt(), row.uploadExpiresAt(), row.deleteRequestedAt(),
 			row.uploadFailure(), problem, media, verification, cleanup, state == State.WAITING_CONFIRMATION, retry, state == State.READY,
 			row.deleteRequestedAt() == null && row.uploadExpiresAt().isAfter(jobMapper.now()) && row.sha256() != null
-				&& (row.uploadState() == UploadState.STORING || (row.uploadState() == UploadState.FAILED && row.uploadFailure() == UploadFailure.REMOTE_UNKNOWN)));
+				&& (row.uploadState() == UploadState.STORING || (row.uploadState() == UploadState.FAILED && row.uploadFailure() == UploadFailure.REMOTE_UNKNOWN)),
+			deletion);
 	}
 
-	private String result(Row row, JobModels.JobView job, Purpose purpose) {
+	private void definition(JobModels.JobView job, Purpose purpose) {
 		var name = purpose == Purpose.VERIFY ? "asset.verify" : "asset.cleanup";
-		if (!name.equals(job.operation()) || job.steps().size() != 1 || !name.equals(job.steps().getFirst().name())
-				|| job.steps().getFirst().state() != JobModels.StepState.COMPLETED) throw new IllegalStateException("Invalid asset job definition");
+		var derived = purpose == Purpose.CLEANUP && CLEANUP_VERSION.equals(job.processorVersion());
+		if (!name.equals(job.operation()) || (!derived && !"original-v1".equals(job.processorVersion()))
+				|| job.steps().size() != (derived ? 2 : 1) || !name.equals(job.steps().getFirst().name())
+				|| (derived && !PURGE_STEP.equals(job.steps().get(1).name()))) {
+			throw new IllegalStateException("Invalid asset job definition");
+		}
+	}
+
+	private boolean originalErased(Row row, JobModels.JobView job) {
+		definition(job, Purpose.CLEANUP);
+		if (job.steps().getFirst().state() != JobModels.StepState.COMPLETED) return false;
+		var proof = json.readValue(result(row, job, Purpose.CLEANUP, 0), Cleanup.class);
+		if (!row.id().equals(proof.assetId()) || !UploadPolicy.CLEANUP_STRATEGY.equals(proof.strategy())
+				|| proof.retainedBytes() == null || proof.retainedBytes() != 0 || !proof.markerPresent()) {
+			throw new IllegalStateException("Invalid original cleanup proof");
+		}
+		return true;
+	}
+
+	private String result(Row row, JobModels.JobView job, Purpose purpose, int order) {
+		definition(job, purpose);
+		if (job.steps().get(order).state() != JobModels.StepState.COMPLETED) throw new IllegalStateException("Asset stage is not committed");
 		var run = mapper.runByJob(row.ownerId(), job.id());
 		if (run == null || !row.id().equals(run.assetId()) || run.purpose() != purpose) {
 			throw new IllegalStateException("Asset result has no matching durable run");
 		}
-		var result = mapper.result(row.ownerId(), job.id());
+		var result = mapper.result(row.ownerId(), job.id(), order);
 		if (result == null) throw new IllegalStateException("Missing committed asset checkpoint");
 		return result;
 	}

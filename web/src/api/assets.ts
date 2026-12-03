@@ -5,6 +5,7 @@ import { json, owned, query } from './client'
 type Schemas = components['schemas']
 export type Asset = Schemas['Asset']
 export type AssetKind = Schemas['AssetKind']
+export type AssetPage = Schemas['AssetPage']
 export type InitializeAsset = Schemas['InitializeAsset']
 const uuid = z.uuid()
 const time = z.iso.datetime({ offset: true })
@@ -39,7 +40,13 @@ const asset = z.object({
     height: z.int().positive().nullable(), pages: z.int().positive().nullable(),
   }).nullable(),
   verification: processingJobSchema.nullable(), cleanup: processingJobSchema.nullable(), can_confirm: z.boolean(), can_retry: z.boolean(), can_download: z.boolean(), can_recover_upload: z.boolean(),
-}) satisfies z.ZodType<Asset>
+  deletion: z.object({ original_erased: z.boolean(), derived_purged: z.boolean(), derived_purged_at: time.nullable() }).nullable(),
+}).refine(value =>
+  Boolean(value.delete_requested_at) === Boolean(value.deletion)
+  && (!value.deletion || value.deletion.derived_purged === Boolean(value.deletion.derived_purged_at))
+  && (value.state !== 'DELETED' || Boolean(value.deletion?.original_erased && value.deletion.derived_purged)),
+  '素材清理状态不一致，请刷新后重试。',
+) satisfies z.ZodType<Asset>
 const page = z.object({ items: z.array(asset), next_cursor: z.string().nullable() }) satisfies z.ZodType<Schemas['AssetPage']>
 
 function command(owner: string, id: string, action: 'complete' | 'retry' | 'delete', version: number, key: string) {

@@ -248,11 +248,15 @@ class AssetCoreIT {
 		assertThat(deleting.state()).isEqualTo(State.DELETING);
 		assertThat(deleting.canDownload()).isFalse();
 		assertThat(deleting.verification().inputAvailable()).isFalse();
-		assertThat(jobs.complete(lease, result)).isIn(JobModels.FinishStatus.STALE, JobModels.FinishStatus.DUPLICATE);
+		assertThat(jobs.complete(lease, result)).isEqualTo(JobModels.FinishStatus.STALE);
 		assertCode(() -> assets.readableOriginal(owner, queued.id()), "ORIGINAL_NOT_AVAILABLE");
 		var cleanupLease = claim(deleting.cleanup());
 		assertThat(assets.sourceForLease(cleanupLease, Purpose.CLEANUP).asset().deleteRequestedAt()).isNotNull();
 		jobs.complete(cleanupLease, cleanup(queued.id()));
+		assertThat(assets.get(owner, queued.id()).deletion().originalErased()).isTrue();
+		assertThat(assets.get(owner, queued.id()).deletion().derivedPurged()).isFalse();
+		assertThat(assets.get(owner, queued.id()).state()).isEqualTo(State.DELETING);
+		finishDerived(deleting.cleanup().id());
 		assertThat(assets.get(owner, queued.id()).state()).isEqualTo(State.DELETED);
 	}
 
@@ -263,6 +267,7 @@ class AssetCoreIT {
 		var staged = assets.stageUpload(owner, fresh.id(), receiving.uploadToken(), DIGEST);
 		var deleting = assets.delete(owner, fresh.id(), UUID.randomUUID(), new VersionInput(staged.version()));
 		jobs.complete(claim(deleting.cleanup()), cleanup(fresh.id()));
+		finishDerived(deleting.cleanup().id());
 		var late = assets.recordStored(owner, fresh.id(), receiving.uploadToken(), DIGEST);
 		assertThat(late.state()).isEqualTo(State.DELETED);
 		assertThat(late.canDownload()).isFalse();
@@ -338,14 +343,105 @@ class AssetCoreIT {
 	}
 
 	@Test
-	void invalidatedCleanupIsReportedAsFailedNotAnEndlessInProgressStatus() {
+	void invalidatedCleanupIsReportedAsFailedAndExplicitRecoveryDoesNotReactivateItsInput() {
 		var fresh = assets.initialize(owner, UUID.randomUUID(), input());
 		var deleting = assets.delete(owner, fresh.id(), UUID.randomUUID(), new VersionInput(fresh.version()));
+		var oldLease = claim(deleting.cleanup());
 		jobs.invalidateInput(owner, deleting.cleanup().inputSnapshotId(), deleting.cleanup().inputRevision());
 		var failed = assets.get(owner, fresh.id());
 		assertThat(failed.state()).isEqualTo(State.DELETE_FAILED);
 		assertThat(failed.problem()).isEqualTo(Problem.INPUT_UNAVAILABLE);
-		assertThat(failed.canRetry()).isFalse();
+		assertThat(failed.canRetry()).isTrue();
+		var key = UUID.randomUUID();
+		var recovered = assets.retry(owner, fresh.id(), key, new VersionInput(failed.version()));
+		assertThat(assets.retry(owner, fresh.id(), key, new VersionInput(failed.version()))).isEqualTo(recovered);
+		assertThat(recovered.cleanup().id()).isNotEqualTo(failed.cleanup().id());
+		assertThat(recovered.cleanup().inputSnapshotId()).isNotEqualTo(failed.cleanup().inputSnapshotId());
+		assertThat(recovered.cleanup().steps()).allSatisfy(step -> assertThat(step.maxAttempts()).isEqualTo(3));
+		assertThat(jobs.get(owner, failed.cleanup().id()).inputAvailable()).isFalse();
+		assertThat(jobs.complete(oldLease, cleanup(fresh.id()))).isEqualTo(JobModels.FinishStatus.STALE);
+		assertThat(recovered.canDownload()).isFalse();
+	}
+
+	@Test
+	void aLegacyOriginalOnlyCheckpointIsNotFullDeletionAndConcurrentRecoveryCreatesOneNewRun() throws Exception {
+		var fresh = assets.initialize(owner, UUID.randomUUID(), input());
+		var legacy = new TransactionTemplate(transactions).execute(status -> {
+			var row = mapper.lock(owner, fresh.id());
+			var run = UUID.randomUUID();
+			var job = jobs.submit(owner, run, new JobModels.Spec("asset.cleanup", "original-v1",
+				json.writeValueAsString(new JobInput(row.id(), run, Purpose.CLEANUP, row.sha256(), row.expectedBytes())),
+				List.of("asset.cleanup"), 3));
+			mapper.run(run, owner, row.id(), Purpose.CLEANUP, 1, job.id(), jobMapper.now());
+			assertThat(mapper.cleanup(row, job.id(), jobMapper.now())).isEqualTo(1);
+			return job;
+		});
+		jobs.complete(claim(legacy), cleanup(fresh.id()));
+		var pending = assets.get(owner, fresh.id());
+		assertThat(pending.state()).isEqualTo(State.DELETING);
+		assertThat(pending.deletion()).isEqualTo(new DeletionProgress(true, false, null));
+		assertThat(pending.canRetry()).isTrue();
+		assertThat(assets.legacyDeletions(25)).contains(new AssetMapper.DeletedAsset(owner, fresh.id()));
+		assertThat(concurrent(() -> assets.resumeLegacyDeletion(owner, fresh.id()), () -> assets.resumeLegacyDeletion(owner, fresh.id())))
+			.containsExactlyInAnyOrder(true, false);
+		var current = assets.get(owner, fresh.id());
+		assertThat(current.cleanup().processorVersion()).isEqualTo(AssetService.CLEANUP_VERSION);
+		assertThat(current.cleanup().steps()).extracting(JobModels.StepView::name).containsExactly("asset.cleanup", AssetService.PURGE_STEP);
+		assertThat(current.cleanup().id()).isNotEqualTo(legacy.id());
+		assertThat(count("asset_runs")).isEqualTo(2);
+		assertThat(assets.legacyDeletions(25)).doesNotContain(new AssetMapper.DeletedAsset(owner, fresh.id()));
+		assertThat(jobs.get(owner, legacy.id()).inputAvailable()).isFalse();
+		jobs.complete(claim(current.cleanup()), cleanup(fresh.id()));
+		finishDerived(current.cleanup().id());
+		assertThat(assets.get(owner, fresh.id()).state()).isEqualTo(State.DELETED);
+		assertThat(assets.get(owner, fresh.id()).fileName()).isEqualTo("已删除素材");
+		assertThat(jobMapper.input(owner, legacy.inputSnapshotId()).content()).isEqualTo("{\"purged\":true}");
+	}
+
+	@Test
+	void aCompletedJobCannotClaimDerivedCleanupWithoutTheMatchingTransactionalMarker() {
+		for (var invalid : List.of("missing-marker", "wrong-asset", "wrong-time")) {
+			var fresh = assets.initialize(owner, UUID.randomUUID(), input());
+			var deleting = assets.delete(owner, fresh.id(), UUID.randomUUID(), new VersionInput(fresh.version()));
+			jobs.complete(claim(deleting.cleanup()), cleanup(fresh.id()));
+			var lease = claim(jobs.get(owner, deleting.cleanup().id()));
+			var proof = invalid.equals("missing-marker")
+				? new DerivedCleanup(fresh.id(), AssetService.DERIVED_STRATEGY, jobMapper.now())
+				: assets.purgeDerived(lease);
+			var malformed = switch (invalid) {
+				case "wrong-asset" -> new DerivedCleanup(UUID.randomUUID(), proof.strategy(), proof.purgedAt());
+				case "wrong-time" -> new DerivedCleanup(fresh.id(), proof.strategy(), proof.purgedAt().plusSeconds(1));
+				default -> proof;
+			};
+			jobs.complete(lease, json.writeValueAsString(malformed));
+			assertThatThrownBy(() -> assets.get(owner, fresh.id())).isInstanceOf(IllegalStateException.class)
+				.hasMessage("Invalid derived cleanup proof");
+		}
+	}
+
+	@Test
+	void committedPurgingWithoutFinalJobAcceptanceRemainsRecoverableNotFalseSuccess() {
+		var fresh = assets.initialize(owner, UUID.randomUUID(), input());
+		var deleting = assets.delete(owner, fresh.id(), UUID.randomUUID(), new VersionInput(fresh.version()));
+		jobs.complete(claim(deleting.cleanup()), cleanup(fresh.id()));
+		var purge = claim(jobs.get(owner, deleting.cleanup().id()));
+		var proof = assets.purgeDerived(purge);
+		var inProgress = assets.get(owner, fresh.id());
+		assertThat(inProgress.deletion().derivedPurged()).isTrue();
+		assertThat(inProgress.state()).isEqualTo(State.DELETING);
+		var cancelled = jobs.get(owner, deleting.cleanup().id());
+		jobs.cancel(owner, cancelled.id(), cancelled.version());
+		assertThat(jobs.complete(purge, json.writeValueAsString(proof))).isEqualTo(JobModels.FinishStatus.STALE);
+		var failed = assets.get(owner, fresh.id());
+		assertThat(failed.state()).isEqualTo(State.DELETE_FAILED);
+		assertThat(failed.canRetry()).isTrue();
+		var retry = assets.retry(owner, fresh.id(), UUID.randomUUID(), new VersionInput(failed.version()));
+		jobs.complete(claim(retry.cleanup()), cleanup(fresh.id()));
+		finishDerived(retry.cleanup().id());
+		var complete = assets.get(owner, fresh.id());
+		assertThat(complete.state()).isEqualTo(State.DELETED);
+		assertThat(complete.deletion().derivedPurgedAt()).isEqualTo(proof.purgedAt());
+		assertThat(jobs.get(owner, cancelled.id()).state()).isEqualTo(JobModels.JobState.CANCELLED);
 	}
 
 	private Initialize input() { return new Initialize(application, interview, "synthetic.pdf", "application/pdf", Kind.PDF, 100); }
@@ -359,10 +455,18 @@ class AssetCoreIT {
 		return assets.complete(owner, stored.id(), UUID.randomUUID(), new VersionInput(stored.version()));
 	}
 	private JobModels.Lease claim(JobModels.JobView job) {
-		var event = jobMapper.envelope(job.dispatches().getLast().id());
+		var step = job.steps().stream().filter(item -> item.state() == JobModels.StepState.QUEUED
+			|| item.state() == JobModels.StepState.RETRY_WAIT).findFirst().orElseThrow();
+		var event = jobMapper.envelope(job.dispatches().stream().filter(item -> item.stepId().equals(step.id())
+			&& item.attempt() == step.attempt() + 1).findFirst().orElseThrow().id());
 		var claim = jobs.claim(event, UUID.randomUUID());
 		assertThat(claim.status()).isEqualTo(JobModels.ClaimStatus.ACQUIRED);
 		return claim.lease();
+	}
+	private void finishDerived(UUID job) {
+		var lease = claim(jobs.get(owner, job));
+		assertThat(lease.stepName()).isEqualTo(AssetService.PURGE_STEP);
+		assertThat(jobs.complete(lease, json.writeValueAsString(assets.purgeDerived(lease)))).isEqualTo(JobModels.FinishStatus.COMMITTED);
 	}
 	private String verification(UUID asset) {
 		return json.writeValueAsString(new Verification(asset, HASH, true, null, new Media(Format.PDF, HASH, 100, null, null, null, 1)));

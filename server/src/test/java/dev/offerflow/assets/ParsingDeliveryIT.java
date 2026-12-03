@@ -287,7 +287,7 @@ class ParsingDeliveryIT {
 			"lease", "The isolated lease timestamp was accelerated after the killed transaction rolled back")));
 	}
 
-	@Test void completedEvidenceStaysUnreadableAfterRealOriginalCleanupLateRedeliveryAndWorkerRestart() throws Exception {
+	@Test void completedEvidenceIsPurgedAfterRealCleanupLateRedeliveryAndWorkerRestart() throws Exception {
 		var uploaded = upload("synthetic-evidence.pdf", SyntheticAssets.pdf(1, false, 1));
 		startWorker();
 		var ready = waitAsset(uploaded.id(), AssetModels.State.READY);
@@ -299,7 +299,9 @@ class ParsingDeliveryIT {
 		assertStatus(client.write("/api/assets/" + ready.id() + "/delete",
 			new AssetModels.VersionInput(ready.version()), UUID.randomUUID()), 200);
 		assertStatus(client.get(reference), 404);
-		waitAsset(ready.id(), AssetModels.State.DELETED);
+		var deleted = waitAsset(ready.id(), AssetModels.State.DELETED);
+		assertThat(deleted.deletion().originalErased()).isTrue();
+		assertThat(deleted.deletion().derivedPurged()).isTrue();
 		var beforeDuplicates = receipts(event.eventId(), "DUPLICATE");
 		assertThat(new RabbitPublisher(rabbit, json).publish(event)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
 		until(() -> receipts(event.eventId(), "DUPLICATE") > beforeDuplicates, Duration.ofSeconds(15));
@@ -309,11 +311,18 @@ class ParsingDeliveryIT {
 		assertStatus(client.get("/api/assets/" + ready.id() + "/evidence/revisions/" + document.revision().id()), 404);
 		assertThat(evidenceService.search(client.id, client.application, client.interview, null, null, 20).items()).isEmpty();
 		assertThat(s3.headObject(b -> b.bucket(settings.bucket()).key(assetMapper.row(client.id, ready.id()).objectKey())).contentLength()).isZero();
-		assertThat(db.queryForObject("SELECT COUNT(*) FROM evidence_bodies WHERE owner_id=?", Integer.class, client.id.toString())).isEqualTo(1);
+		for (var table : List.of("evidence_bodies", "evidence_fragments", "evidence_revisions", "evidence_documents")) {
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id=?", Integer.class, client.id.toString())).isZero();
+		}
+		assertThat(jobMapper.input(client.id, parsed.job().inputSnapshotId()).content()).isEqualTo("{\"purged\":true}");
+		assertThat(jobMapper.steps(client.id, parsed.job().id()).getFirst().resultJson()).isEqualTo("{\"purged\":true}");
+		assertThat(usage.summary(client.id, parsed.id()).calls()).isEqualTo(1);
+		assertThat(usage.summary(client.id, parsed.id()).settledMicros()).isEqualTo(1_000_000);
 		Files.writeString(evidence.resolve("evidence-deletion-restart.json"), json.writeValueAsString(Map.of(
 			"asset", ready.id(), "evidence", document.items().getFirst().id(), "revision", document.revision().id(),
 			"read_status_after_restart", 404, "late_event", event.eventId(), "retained_original_bytes", 0,
-			"evidence_rows_retained_but_unreadable", true, "full_derived_cleanup", "Deferred to T14")));
+			"evidence_rows_remaining", 0, "private_input_and_checkpoint", "purged",
+			"usage_calls_preserved", 1, "settled_micros_preserved", 1_000_000)));
 	}
 
 	private EvidenceModels.Document importEvidence(AssetModels.View asset, View parsed) throws Exception {

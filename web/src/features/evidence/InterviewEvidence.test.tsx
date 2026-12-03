@@ -22,7 +22,7 @@ const asset: Asset = {
   state: 'READY', created_at: application.created_at, updated_at: application.updated_at,
   upload_expires_at: '2030-01-01T00:00:00Z', delete_requested_at: null, upload_failure: null, problem: null,
   media: { format: 'PDF', sha256: 'a'.repeat(64), bytes: 100, duration_millis: null, width: null, height: null, pages: 1 },
-  verification: null, cleanup: null, can_confirm: false, can_retry: false, can_download: true, can_recover_upload: false,
+  verification: null, cleanup: null, can_confirm: false, can_retry: false, can_download: true, can_recover_upload: false, deletion: null,
 }
 const parsed: MaterialParse = {
   id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', asset_id: asset.id, root_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',

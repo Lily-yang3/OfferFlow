@@ -52,6 +52,8 @@ public class AssetConfiguration {
 	JobWorker.Handler verifyOriginal(AssetHandlers handlers) { return handlers::verify; }
 	@Bean("asset.cleanup")
 	JobWorker.Handler cleanupOriginal(AssetHandlers handlers) { return handlers::cleanup; }
+	@Bean(AssetService.PURGE_STEP)
+	JobWorker.Handler purgeDerived(AssetHandlers handlers) { return handlers::purge; }
 	@Bean(initMethod = "start", destroyMethod = "close")
 	@ConditionalOnNotWebApplication
 	AssetMaintenance assetMaintenance(AssetService assets) { return new AssetMaintenance(assets); }

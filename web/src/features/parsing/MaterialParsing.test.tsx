@@ -17,7 +17,7 @@ const asset: Asset = {
   created_at: application.created_at, updated_at: application.updated_at, upload_expires_at: '2030-01-01T00:00:00Z',
   delete_requested_at: null, upload_failure: null, problem: null,
   media: { format: 'PDF', sha256: 'a'.repeat(64), bytes: 100, duration_millis: null, width: null, height: null, pages: 1 },
-  verification: null, cleanup: null, can_confirm: false, can_retry: false, can_download: true, can_recover_upload: false,
+  verification: null, cleanup: null, can_confirm: false, can_retry: false, can_download: true, can_recover_upload: false, deletion: null,
 }
 const queued: MaterialParse = {
   id: parseId, asset_id: id, root_id: parseId, previous_id: null, source_version: 4, source_sha256: 'a'.repeat(64),
