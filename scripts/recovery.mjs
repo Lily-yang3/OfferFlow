@@ -26,7 +26,7 @@ export function identifier(value) {
 export function databaseLocation(value) {
   if (typeof value !== 'string' || !value.startsWith('jdbc:mysql://')) throw new Error('An explicit local JDBC URL is required.')
   const url = new URL(value.slice(5))
-  if (url.hostname !== '127.0.0.1' || url.username || url.password || url.hash) throw new Error("Recovery only manages this workspace's loopback database.")
+  if (url.hostname !== '127.0.0.1' || !url.port || url.username || url.password || url.hash) throw new Error("Recovery requires this workspace's explicit loopback database port.")
   const database = identifier(url.pathname.slice(1))
   const port = checkedPort(url.port, 33077)
   const expected = { connectionTimeZone: 'UTC', forceConnectionTimeZoneToSession: 'true', sslMode: 'DISABLED', allowPublicKeyRetrieval: 'true' }
@@ -71,7 +71,8 @@ async function privateFile(value) {
 
 async function privateDirectory(path) {
   await mkdir(path, { recursive: true, mode: 0o700 })
-  if (await realpath(path) !== path || ((await stat(path)).mode & 0o077) !== 0) throw new Error('Recovery directories must be real and private (mode 700).')
+  const info = await stat(path)
+  if (await realpath(path) !== path || (info.mode & 0o077) !== 0 || info.uid !== process.getuid()) throw new Error('Recovery directories must be owned, real and private (mode 700).')
 }
 
 async function config(file) {

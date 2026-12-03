@@ -87,11 +87,13 @@ class RecoveryJournalIT {
 	void concurrentOwnersAppendContiguousFactsWithoutLosingEitherTombstone() throws Exception {
 		var one = fixture(); var two = fixture();
 		var before = journal.state().sequence();
+		var snapshots = new CountDownLatch(2);
 		var barrier = new CountDownLatch(1);
 		try (var pool = Executors.newFixedThreadPool(2)) {
-			var first = pool.submit(() -> { barrier.await(); return assets.delete(one.owner(), one.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(one.asset().version())); });
-			var second = pool.submit(() -> { barrier.await(); return assets.delete(two.owner(), two.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(two.asset().version())); });
-			barrier.countDown();
+			var first = pool.submit(() -> deleteAfterSnapshot(one, before, snapshots, barrier));
+			var second = pool.submit(() -> deleteAfterSnapshot(two, before, snapshots, barrier));
+			try { assertThat(snapshots.await(10, TimeUnit.SECONDS)).isTrue(); }
+			finally { barrier.countDown(); }
 			assertThat(first.get(20, TimeUnit.SECONDS).deleteRequestedAt()).isNotNull();
 			assertThat(second.get(20, TimeUnit.SECONDS).deleteRequestedAt()).isNotNull();
 		}
@@ -100,6 +102,18 @@ class RecoveryJournalIT {
 		assertThat(records).extracting(RecoveryJournal.Deletion::assetId).containsExactlyInAnyOrder(one.asset().id(), two.asset().id());
 		assertThat(journal.binding().sequence()).isEqualTo(before + 2);
 		assertThat(journal.state().sequence()).isEqualTo(before + 2);
+	}
+
+	private AssetModels.View deleteAfterSnapshot(Fixture fixture, long sequence, CountDownLatch snapshots, CountDownLatch barrier) {
+		var transaction = new TransactionTemplate(transactions);
+		transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+		return transaction.execute(status -> {
+			assertThat(journal.binding().sequence()).isEqualTo(sequence);
+			snapshots.countDown();
+			try { if (!barrier.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Synthetic snapshot barrier timed out"); }
+			catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IllegalStateException(interrupted); }
+			return assets.delete(fixture.owner(), fixture.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(fixture.asset().version()));
+		});
 	}
 
 	@Test

@@ -19,6 +19,7 @@ test('recovery cannot select system, remote, shared-demo or credential-bearing d
   for (const url of [
     `jdbc:mysql://example.org:33077/owned_fixture${suffix}`, `jdbc:mysql://user:password@127.0.0.1:33077/owned_fixture${suffix}`,
     `jdbc:mysql://127.0.0.1:33067/owned_fixture${suffix}`, `jdbc:mysql://127.0.0.1:33077/owned_fixture${suffix}&allowMultiQueries=true`,
+    `jdbc:mysql://127.0.0.1/owned_fixture${suffix}`,
     `jdbc:mysql://127.0.0.1:33077/owned_fixture${suffix}&connectionTimeZone=UTC`, 'jdbc:mysql://127.0.0.1:33077/owned_fixture',
   ]) assert.throws(() => databaseLocation(url))
 })
@@ -60,9 +61,9 @@ test('timeout waits for owned child termination before the command lock is relea
       try { await stat(stopped); break }
       catch (error) { if (error.code !== 'ENOENT' || Date.now() >= deadline) throw error; await delay(20) }
     }
-    await assert.rejects(acquireLock(lock, { workspace, database: 'owned_fixture' }), { code: 'EEXIST' })
     const pid = Number(await readFile(stopped, 'utf8'))
     fixturePid = pid
+    await assert.rejects(acquireLock(lock, { workspace, database: 'owned_fixture' }), { code: 'EEXIST' })
     assert.doesNotThrow(() => process.kill(pid, 0))
     await writeFile(releasePath, 'finish', { flag: 'wx', mode: 0o600 })
     assert.match((await execution).message, /bounded command time/)

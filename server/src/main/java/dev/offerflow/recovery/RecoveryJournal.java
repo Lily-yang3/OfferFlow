@@ -59,10 +59,12 @@ public class RecoveryJournal {
 	public String journalSchema() { return schema; }
 	public String database() { return database; }
 
-	public Binding binding() {
+	public Binding binding() { return binding(false); }
+
+	private Binding binding(boolean lock) {
 		return jdbc.queryForObject("""
 			SELECT instance_id,journal_schema,applied_sequence,generation FROM recovery_binding WHERE singleton_id=1
-			""", (row, index) -> new Binding(uuid(row.getString(1)), row.getString(2), row.getLong(3), row.getLong(4)));
+			""" + (lock ? " FOR UPDATE" : ""), (row, index) -> new Binding(uuid(row.getString(1)), row.getString(2), row.getLong(3), row.getLong(4)));
 	}
 
 	public void assertReady() {
@@ -99,10 +101,10 @@ public class RecoveryJournal {
 			return;
 		}
 		var state = state(true);
-		var binding = binding();
+		var binding = binding(true);
 		if (!"READY".equals(state.state()) || !matches(binding, state)
 				|| binding.sequence() != state.sequence()) throw new Blocked();
-		var previous = deletion(state.instanceId(), asset.id());
+		var previous = deletion(state.instanceId(), asset.id(), true);
 		if (previous != null) {
 			if (!previous.ownerId().equals(asset.ownerId()) || !previous.requestedAt().equals(asset.deleteRequestedAt())) {
 				throw new IllegalStateException("A deletion identity cannot be replaced.");
@@ -127,7 +129,7 @@ public class RecoveryJournal {
 		if (!"RESTORING".equals(state.state()) || !operation.equals(state.operationId())) throw new Blocked();
 		var binding = binding();
 		if (!schema.equals(binding.journalSchema()) || !state.instanceId().equals(binding.instanceId())) throw new Blocked();
-		var deletion = deletion(state.instanceId(), asset);
+		var deletion = deletion(state.instanceId(), asset, false);
 		if (deletion == null || !owner.equals(deletion.ownerId())) throw new Blocked();
 		return deletion;
 	}
@@ -144,16 +146,16 @@ public class RecoveryJournal {
 	}
 
 	public boolean deleted(UUID owner, UUID asset) {
-		var deletion = deletion(state().instanceId(), asset);
+		var deletion = deletion(state().instanceId(), asset, false);
 		if (deletion != null && !owner.equals(deletion.ownerId())) throw new Blocked();
 		return deletion != null;
 	}
 
-	private Deletion deletion(UUID instance, UUID asset) {
+	private Deletion deletion(UUID instance, UUID asset, boolean lock) {
 		var rows = jdbc.query("""
 			SELECT asset_id,owner_id,sequence_no,requested_at FROM %s.recovery_deletions
 			WHERE instance_id=? AND asset_id=?
-			""".formatted(qualified()), (row, index) -> new Deletion(UUID.fromString(row.getString(1)),
+			""".formatted(qualified()) + (lock ? " FOR UPDATE" : ""), (row, index) -> new Deletion(UUID.fromString(row.getString(1)),
 				UUID.fromString(row.getString(2)), row.getLong(3), row.getTimestamp(4).toInstant()),
 			instance.toString(), asset.toString());
 		return rows.isEmpty() ? null : rows.getFirst();
