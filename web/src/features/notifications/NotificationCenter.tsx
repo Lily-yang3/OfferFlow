@@ -69,7 +69,8 @@ export function NotificationCenter() {
           <h2>{item.company_name} · {item.interview_id ? item.round_name : '准备安排'}</h2></div>
           <span className="notification-state">{item.read_at ? '已读' : '未读'}</span></div>
         <p className="notification-title">{item.event_title}</p>
-        <div className="notification-plan"><span className="stage-pill">{contexts[item.context]}</span>
+        <div className="notification-plan"><span className="stage-pill">
+          {item.context === 'COMPLETED' && !item.interview_id ? '任务已完成' : contexts[item.context]}</span>
           <p>原计划开始：<time dateTime={item.starts_at}>{time(item.starts_at, user.time_zone)}</time></p>
           {(item.context === 'UPDATED' || item.context === 'CANCELLED') && <p>这不是当前有效的安排，请打开对应记录查看最新状态。</p>}
         </div>
