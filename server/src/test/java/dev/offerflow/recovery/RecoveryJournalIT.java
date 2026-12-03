@@ -3,6 +3,7 @@ package dev.offerflow.recovery;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +28,7 @@ import static org.assertj.core.api.Assertions.*;
 class RecoveryJournalIT {
 	@Autowired RecoveryJournal journal;
 	@Autowired AssetService assets;
+	@Autowired AssetMapper assetMapper;
 	@Autowired JdbcTemplate db;
 	@Autowired DataSource dataSource;
 	@Autowired PlatformTransactionManager transactions;
@@ -87,13 +89,11 @@ class RecoveryJournalIT {
 	void concurrentOwnersAppendContiguousFactsWithoutLosingEitherTombstone() throws Exception {
 		var one = fixture(); var two = fixture();
 		var before = journal.state().sequence();
-		var snapshots = new CountDownLatch(2);
 		var barrier = new CountDownLatch(1);
 		try (var pool = Executors.newFixedThreadPool(2)) {
-			var first = pool.submit(() -> deleteAfterSnapshot(one, before, snapshots, barrier));
-			var second = pool.submit(() -> deleteAfterSnapshot(two, before, snapshots, barrier));
-			try { assertThat(snapshots.await(10, TimeUnit.SECONDS)).isTrue(); }
-			finally { barrier.countDown(); }
+			var first = pool.submit(() -> { barrier.await(); return assets.delete(one.owner(), one.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(one.asset().version())); });
+			var second = pool.submit(() -> { barrier.await(); return assets.delete(two.owner(), two.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(two.asset().version())); });
+			barrier.countDown();
 			assertThat(first.get(20, TimeUnit.SECONDS).deleteRequestedAt()).isNotNull();
 			assertThat(second.get(20, TimeUnit.SECONDS).deleteRequestedAt()).isNotNull();
 		}
@@ -104,16 +104,38 @@ class RecoveryJournalIT {
 		assertThat(journal.state().sequence()).isEqualTo(before + 2);
 	}
 
-	private AssetModels.View deleteAfterSnapshot(Fixture fixture, long sequence, CountDownLatch snapshots, CountDownLatch barrier) {
-		var transaction = new TransactionTemplate(transactions);
-		transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
-		return transaction.execute(status -> {
-			assertThat(journal.binding().sequence()).isEqualTo(sequence);
-			snapshots.countDown();
-			try { if (!barrier.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Synthetic snapshot barrier timed out"); }
-			catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IllegalStateException(interrupted); }
-			return assets.delete(fixture.owner(), fixture.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(fixture.asset().version()));
-		});
+	@Test
+	void aPreexistingSnapshotStillSeesTheCommittedBindingAndTheImmutableDeletion() throws Exception {
+		var fixture = fixture();
+		var before = journal.state().sequence();
+		var snapshot = new CountDownLatch(1);
+		var committedRow = new CompletableFuture<AssetModels.Row>();
+		try (var pool = Executors.newSingleThreadExecutor()) {
+			var reader = pool.submit(() -> {
+				var transaction = new TransactionTemplate(transactions);
+				transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+				transaction.executeWithoutResult(status -> {
+					assertThat(journal.binding().sequence()).isEqualTo(before);
+					snapshot.countDown();
+					try { journal.record(committedRow.get(10, TimeUnit.SECONDS)); }
+					catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IllegalStateException(interrupted); }
+					catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failed) { throw new IllegalStateException(failed); }
+				});
+			});
+			try {
+				assertThat(snapshot.await(10, TimeUnit.SECONDS)).isTrue();
+				var deleted = assets.delete(fixture.owner(), fixture.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(fixture.asset().version()));
+				var committed = mutations(fixture.owner());
+				committedRow.complete(assetMapper.row(fixture.owner(), fixture.asset().id()));
+				reader.get(20, TimeUnit.SECONDS);
+				assertThat(mutations(fixture.owner())).isEqualTo(committed);
+				assertThat(assets.get(fixture.owner(), fixture.asset().id())).isEqualTo(deleted);
+				assertThat(journal.deletions(before, 100)).extracting(RecoveryJournal.Deletion::assetId).containsExactly(fixture.asset().id());
+				assertThat(journal.state().sequence()).isEqualTo(before + 1);
+			} finally {
+				committedRow.completeExceptionally(new IllegalStateException("Synthetic snapshot fixture is closing"));
+			}
+		}
 	}
 
 	@Test

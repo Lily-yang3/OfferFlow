@@ -1992,3 +1992,7 @@ T-19 生产冻结 `6546cc9`；`9058957` 仅修正一个测试文件的浏览器 
 `bb48ab8` 已按复查记录执行首轮：Node 启停/恢复共 23 项通过，生成类型的 `tsc -b` 通过。后端私有副本的 135 个生产源编译通过，但 `RecoveryFilterTest` 把并非 AutoCloseable 的 `SimpleMeterRegistry` 放进 try-with-resources，72 个测试源编译在此失败，JUnit 尚未执行。保留 `backend-unit-v1` 原始日志，按既有 `RequestIdsTest` 改为 finally 显式 close 后重新冻结复查；不把编译失败记成已跑单元。三轮均保存 378 个原 Git 来源、实际依赖及旧展示前后摘要，全部未改变；TypeScript 自身 `.cache` build-info 明确不作安装依赖统计。
 
 `d8ac489` 复查后七个后端单元类实际执行 36 项全通过。准备独占管理命令验收时另发现配置依赖：复用 Worker 服务上下文会无条件校验 Rabbit 设置，即使管理命令不使用 broker。已把普通 Rabbit runtime/设置限制到非 Web、非管理命令上下文；不通过填假凭据或借用共享 broker 绕过。普通原件存储初始化也显式依赖 READY 检查。升级用例移除 Rabbit 环境，分别核对缺 PROCESS / 其他账号连接的实际拒绝原因及前后 DDL；这些新修订须另行冻结复查，不以先前 36 项替代其执行。
+
+`5ae98e9` 的相同七类 36 项再次通过，私有 JAR 构建成功，438 个编译资源与该单元编译逐字一致、119 个库均来自既有离线缓存、class major 69，V1–V15 与 `7654abf` 相同。包检查器首次把 jarmode 错当平铺缓存 JAR 而拒绝，实际它是已测量 loader-tools 内的精确嵌套资源；保留失败和更正，不将它报成产品红例或新下载。
+
+随后真实 `core-v1` 中实际 CLI 初始化成功；Journal 三项为 1 通过、1 失败、1 错误。普通账号仅 SELECT/INSERT 的删除历史不能使用 FOR UPDATE，已改为可读取最新提交且不增加 UPDATE 权限的 FOR SHARE。另一个错误来自夹具强制把整个素材/作业链改为 REPEATABLE READ，在进入 journal 前的作业插入发生死锁；并发业务用例恢复真实 READ COMMITTED，另外用已建立旧快照的事务读取另一连接真实完成的删除，再重复记录，单独检验当前 binding/历史读取，不改既有作业隔离。`migration-v1` 一项在完整 DDL 快照阶段错误拒绝大写 Quartz 表名，尚未执行任何拒绝迁移子命令；仅修正测试枚举的表名校验。两轮新建的三个 schema/四个账号均在零连接后清除，共享账号权限、展示、源文件和依赖前后未变。修订后仍须冻结复查再跑，不改写这些失败。

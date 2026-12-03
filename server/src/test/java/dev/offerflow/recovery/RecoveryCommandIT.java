@@ -32,7 +32,7 @@ class RecoveryCommandIT {
 	private Snapshot snapshot() {
 		var tables = new LinkedHashMap<String, Map<String, Object>>();
 		for (var table : db.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() ORDER BY table_name", String.class)) {
-			RecoveryJournal.identifier(table);
+			assertThat(table).matches("[A-Za-z][A-Za-z0-9_]{0,63}");
 			tables.put(table, db.queryForMap("SHOW CREATE TABLE `" + table + "`"));
 		}
 		return new Snapshot(tables, db.queryForList(

@@ -155,7 +155,7 @@ public class RecoveryJournal {
 		var rows = jdbc.query("""
 			SELECT asset_id,owner_id,sequence_no,requested_at FROM %s.recovery_deletions
 			WHERE instance_id=? AND asset_id=?
-			""".formatted(qualified()) + (lock ? " FOR UPDATE" : ""), (row, index) -> new Deletion(UUID.fromString(row.getString(1)),
+			""".formatted(qualified()) + (lock ? " FOR SHARE" : ""), (row, index) -> new Deletion(UUID.fromString(row.getString(1)),
 				UUID.fromString(row.getString(2)), row.getLong(3), row.getTimestamp(4).toInstant()),
 			instance.toString(), asset.toString());
 		return rows.isEmpty() ? null : rows.getFirst();
