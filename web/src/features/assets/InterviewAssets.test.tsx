@@ -5,7 +5,10 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../App'
 import type { Asset } from '../../api/assets'
-import { apiError, application, user } from '../../test/fixtures'
+import type { CalendarEvent } from '../../api/calendar'
+import type { NotificationItem, ReminderSettings } from '../../api/notifications'
+import type { components } from '../../api/schema'
+import { apiError, application, learningTask, question, user } from '../../test/fixtures'
 import { queryClient, setSession } from '../../session'
 
 const interview = {
@@ -38,15 +41,20 @@ const failedDeletion: Asset = {
   delete_requested_at: '2026-01-02T00:00:00Z', cleanup: cleanupJob, problem: 'EXECUTION_FAILED',
   deletion: { original_erased: true, derived_purged: false, derived_purged_at: null },
 }
+const deletionImpact: components['schemas']['PlanDeletionImpact'] = {
+  plans: 2, tasks: 3, events: 2, edited_tasks_retained: 1, edited_events_retained: 1,
+  edited_notifications_retained: 2, completion_facts_retained: 5, tombstoned: false, plan_bodies_purged: false,
+  affected_data_domains: ['plans', 'learning_tasks', 'calendar', 'reminders', 'notifications'],
+  retention_policy: 'Unchanged generated text is removed; user edits and completion facts remain.',
+}
 let records: Asset[]
 
 beforeEach(() => { queryClient.clear(); setSession(user); records = [] })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
 
-function mount() {
-  return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[
-    `/applications/${application.id}/interviews/${interview.id}/materials`,
-  ]}><AppRoutes /></MemoryRouter></QueryClientProvider>)
+function mount(path = `/applications/${application.id}/interviews/${interview.id}/materials`) {
+  return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[path]}>
+    <AppRoutes /></MemoryRouter></QueryClientProvider>)
 }
 function base(path: string) {
   if (path === `/api/applications/${application.id}`) return Response.json(application)
@@ -55,10 +63,51 @@ function base(path: string) {
   if (path === '/api/auth/csrf') return Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
   if (path === '/api/health') return Response.json({ status: 'UP' })
   if (path === '/api/notifications/unread-count') return Response.json({ unread_count: 0, checked_at: application.created_at })
+  if (path === `/api/assets/${ready.id}/plan-impact`) return Response.json({ ...deletionImpact,
+    tombstoned: Boolean(records[0]?.delete_requested_at), plan_bodies_purged: Boolean(records[0]?.deletion?.derived_purged) })
   return null
+}
+async function confirmDeletion(events: ReturnType<typeof userEvent.setup>, page: ReturnType<typeof within>) {
+  const button = page.getByRole('button', { name: '确认删除' })
+  await waitFor(() => expect(button).toBeEnabled())
+  await events.click(button)
 }
 
 describe('owned interview originals', () => {
+  it('requires a readable impact preview and distinguishes retained user edits and facts before explicit deletion', async () => {
+    records = [ready]
+    let impactReads = 0
+    let deletes = 0
+    let release: ((response: Response) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path.endsWith('/plan-impact') && ++impactReads === 1) return new Promise<Response>(resolve => { release = resolve })
+      if (path.endsWith('/delete')) { deletes++; records = [failedDeletion]; return Response.json(records[0]) }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount()
+    await events.click(await screen.findByRole('button', { name: '删除素材' }))
+    const confirmation = within(screen.getByRole('group', { name: '确认删除素材' }))
+    try {
+      await waitFor(() => expect(release).toBeDefined())
+      expect(confirmation.getByRole('button', { name: '确认删除' })).toBeDisabled()
+      await act(async () => { release?.(apiError(503, 'DEPENDENCY_UNAVAILABLE', '删除影响暂不可用。')) })
+      expect(await confirmation.findByRole('alert')).toHaveTextContent('删除影响暂不可用')
+      expect(confirmation.getByRole('button', { name: '确认删除' })).toBeDisabled()
+      expect(deletes).toBe(0)
+      await events.click(confirmation.getByRole('button', { name: '重新加载' }))
+      expect(await confirmation.findByText(/2 份计划 · 3 个任务 · 2 个日程/)).toBeVisible()
+      expect(confirmation.getByText(/1 个任务、1 个日程、2 条通知/)).toBeVisible()
+      expect(confirmation.getByText(/5 条完成事实/)).toBeVisible()
+      expect(confirmation.getByText(/预览不是锁定的最终范围/)).toBeVisible()
+      expect(confirmation.getByRole('button', { name: '确认删除' })).toBeEnabled()
+      await events.click(confirmation.getByRole('button', { name: '确认删除' }))
+      await waitFor(() => expect(deletes).toBe(1))
+    } finally { await act(async () => { release?.(Response.json(deletionImpact)) }) }
+  })
+
   it('sends actual binary separately from the acceptance command and never labels queued data as verified', async () => {
     const calls: { path: string; init?: RequestInit }[] = []
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
@@ -145,7 +194,7 @@ describe('owned interview originals', () => {
     mount()
     await events.click(await screen.findByRole('button', { name: '删除素材' }))
     expect(deletes).toBe(0)
-    await events.click(within(screen.getByRole('group', { name: '确认删除素材' })).getByRole('button', { name: '确认删除' }))
+    await confirmDeletion(events, within(screen.getByRole('group', { name: '确认删除素材' })))
     await waitFor(() => expect(screen.queryByRole('button', { name: '下载已核验原件' })).not.toBeInTheDocument())
     expect(screen.getByRole('article')).toHaveTextContent('正在清理素材')
     expect(screen.getByRole('article')).not.toHaveTextContent('素材清理完成')
@@ -244,6 +293,16 @@ describe('owned interview originals', () => {
     const planStatusKey = [...planKey, 'submission', 'synthetic-submission']
     const foreignAnalysisKey = ['analyses', '77777777-7777-4777-8777-777777777777', 'detail', 'foreign-review']
     const foreignPlanKey = ['plans', '77777777-7777-4777-8777-777777777777', 'plan', 'foreign-plan']
+    const derivedKeys = [
+      ['learning-tasks', user.id, 'OPEN', '', '', ''], ['learning-task', user.id, learningTask.id],
+      ['learning-completions', user.id, learningTask.id], ['calendar', user.id, 'from', 'to'],
+      ['calendar-event', user.id, 'synthetic-event'], ['calendar-settings', user.id],
+      ['calendar-agenda', user.id, 'from', 'to'], ['overview', user.id],
+      ['reminder-settings', user.id, application.id, interview.id], ['notifications', user.id, false],
+    ]
+    const manualQuestionKey = ['learning-question', user.id, question.id]
+    queryClient.setQueryData(manualQuestionKey, question)
+    for (const key of derivedKeys) queryClient.setQueryData(key, { text: 'synthetic derived private content' })
     for (const key of [contentKey, parseKey, searchKey, otherKey, analysisKey, planKey]) {
       queryClient.setQueryData(key, { text: 'synthetic cached private content' })
     }
@@ -290,14 +349,20 @@ describe('owned interview originals', () => {
     window.sessionStorage.setItem(otherSavedPlanKey, 'synthetic foreign operation metadata')
     queryClient.setQueryData(foreignAnalysisKey, { text: 'synthetic cached private content' })
     queryClient.setQueryData(foreignPlanKey, { text: 'synthetic other-owner plan' })
+    queryClient.setQueryData(['notification-count', user.id], { unread_count: 7, checked_at: application.created_at })
     expect(queryClient.getQueryData(foreignAnalysisKey)).toEqual({ text: 'synthetic cached private content' })
     await events.click(deleteButton)
     expect(screen.getByRole('group', { name: '确认删除素材' })).toHaveTextContent('关联复盘的输入、过程与报告')
-    await events.click(screen.getByRole('button', { name: '确认删除' }))
+    await confirmDeletion(events, within(screen.getByRole('group', { name: '确认删除素材' })))
     await waitFor(() => expect(release).toBeDefined())
     expect(screen.getByRole('article')).toHaveTextContent('正在清理素材')
     expect(screen.queryByRole('button', { name: '下载已核验原件' })).not.toBeInTheDocument()
     for (const key of [contentKey, parseKey, searchKey, analysisKey, analysisHistoryKey, planKey, planStatusKey]) expect(queryClient.getQueryData(key)).toBeUndefined()
+    for (const key of derivedKeys) expect(queryClient.getQueryData(key)).toBeUndefined()
+    await waitFor(() => expect(queryClient.getQueryData(['notification-count', user.id])).toEqual({
+      unread_count: 0, checked_at: application.created_at,
+    }))
+    expect(queryClient.getQueryData(manualQuestionKey)).toEqual(question)
     expect(queryClient.getQueryData(otherKey)).toEqual({ text: 'synthetic cached private content' })
     expect(queryClient.getQueryData(foreignAnalysisKey)).toEqual({ text: 'synthetic cached private content' })
     expect(queryClient.getQueryData(foreignPlanKey)).toEqual({ text: 'synthetic other-owner plan' })
@@ -315,6 +380,152 @@ describe('owned interview originals', () => {
     expect(queryClient.getQueryData(analysisHistoryKey)).toBeUndefined()
     expect(queryClient.getQueryData(planStatusKey)).toBeUndefined()
     expect(window.sessionStorage.getItem(savedPlanKey)).toBeNull()
+  })
+
+  it('closes a mounted task draft and prevents an abort-ignoring old task read from restoring deleted source text', async () => {
+    records = [ready]
+    const original = { ...learningTask, title: 'synthetic private task', notes: 'synthetic source details' }
+    const redacted = { ...original, title: '已清理的计划任务', notes: null, version: 1 }
+    let deleted = false
+    let reads = 0
+    let late: ((response: Response) => void) | undefined
+    let signal: AbortSignal | undefined
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === `/api/learning/tasks/${original.id}`) {
+        if (deleted) return Response.json(redacted)
+        if (++reads === 1) return Response.json(original)
+        signal = init?.signal ?? undefined
+        return new Promise<Response>(resolve => { late = resolve })
+      }
+      if (path.startsWith(`/api/learning/tasks/${original.id}/completions`)) return Response.json({ items: [], next_before: null })
+      if (path.endsWith('/delete')) { deleted = true; records = [failedDeletion]; return Response.json(records[0]) }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    const task = within(mount(`/learning/tasks/${original.id}`).container)
+    await events.click(await task.findByRole('button', { name: '编辑任务' }))
+    await events.type(task.getByLabelText('任务名称'), ' unsaved private draft')
+    void queryClient.invalidateQueries({ queryKey: ['learning-task', user.id, original.id] })
+    await waitFor(() => expect(late).toBeDefined())
+    const materials = within(mount().container)
+    try {
+      await events.click(await materials.findByRole('button', { name: '删除素材' }))
+      await confirmDeletion(events, materials)
+      expect(await task.findByText(redacted.title)).toBeVisible()
+      expect(task.queryByLabelText('任务名称')).not.toBeInTheDocument()
+      expect(task.queryByText(original.notes)).not.toBeInTheDocument()
+      expect(signal?.aborted).toBe(true)
+      await act(async () => { late?.(Response.json(original)) })
+      expect(queryClient.getQueryData(['learning-task', user.id, original.id])).toEqual(redacted)
+      expect(task.queryByText(original.title)).not.toBeInTheDocument()
+    } finally { await act(async () => { late?.(Response.json(original)) }) }
+  })
+
+  it('discards the mounted calendar editor rather than retaining its copied source title and notes', async () => {
+    records = [ready]
+    const event: CalendarEvent = {
+      id: '55555555-5555-4555-8555-555555555555', title: 'synthetic private preparation', kind: 'PREPARATION',
+      status: 'SCHEDULED', starts_at: '2026-12-03T08:00:00Z', ends_at: '2026-12-03T09:00:00Z', time_zone: 'UTC',
+      application_id: application.id, interview_id: null, learning_task_id: learningTask.id,
+      notes: 'synthetic private calendar notes', deadline_at: null, version: 0,
+      created_at: application.created_at, updated_at: application.updated_at,
+    }
+    const settings = { revision: 1, time_zone: 'UTC', time_zone_confirmed: true }
+    let deleted = false
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === '/api/calendar/settings') return Response.json(settings)
+      if (path === `/api/calendar/events/${event.id}`) return Response.json(event)
+      if (path.startsWith('/api/calendar?')) return Response.json({ settings, events: deleted ? [] : [event], availability: [] })
+      if (path === `/api/learning/tasks/${learningTask.id}`) return Response.json(learningTask)
+      if (path.startsWith('/api/learning/tasks')) return Response.json({ items: [learningTask], next_cursor: null })
+      if (path.endsWith('/delete')) { deleted = true; records = [failedDeletion]; return Response.json(records[0]) }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    const calendar = within(mount(`/calendar?event=${event.id}`).container)
+    await events.type(await calendar.findByLabelText('日程备注（选填）'), ' unsaved private draft')
+    const materials = within(mount().container)
+    await events.click(await materials.findByRole('button', { name: '删除素材' }))
+    await confirmDeletion(events, materials)
+    await waitFor(() => expect(calendar.queryByLabelText('日程备注（选填）')).not.toBeInTheDocument())
+    expect(calendar.queryByText(event.title)).not.toBeInTheDocument()
+    expect(calendar.queryByText(/unsaved private draft/)).not.toBeInTheDocument()
+  })
+
+  it('does not repopulate reminder settings from an old save receipt after source deletion and a failed fresh read', async () => {
+    records = [ready]
+    const path = `/api/applications/${application.id}/interviews/${interview.id}/reminders`
+    const oldNotes = 'synthetic old reminder snapshot'
+    const settings: ReminderSettings = { interview: { ...interview, status: 'PLANNED', notes: oldNotes },
+      minutes: [], version: 0, reminders: [] }
+    let deleted = false
+    let late: ((response: Response) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === path && init?.method === 'PUT') return new Promise<Response>(resolve => { late = resolve })
+      if (url === path) return deleted ? apiError(404, 'NOT_FOUND', '提醒来源已不可读。') : Response.json(settings)
+      if (url.endsWith('/delete')) { deleted = true; records = [failedDeletion]; return Response.json(records[0]) }
+      const response = base(url)
+      if (response) return response
+      throw new Error(`Unexpected request: ${url}`)
+    }))
+    const events = userEvent.setup()
+    const reminders = within(mount(path.slice(4)).container)
+    await events.click(await reminders.findByRole('checkbox', { name: /提前 1 小时/ }))
+    await events.click(reminders.getByRole('button', { name: '保存提醒设置' }))
+    await waitFor(() => expect(late).toBeDefined())
+    const materials = within(mount().container)
+    try {
+      await events.click(await materials.findByRole('button', { name: '删除素材' }))
+      await confirmDeletion(events, materials)
+      expect(await reminders.findByRole('alert')).toHaveTextContent('提醒来源已不可读')
+      await act(async () => { late?.(Response.json({ ...settings, minutes: [60], version: 1 })) })
+      expect(reminders.queryByText(oldNotes)).not.toBeInTheDocument()
+      expect(queryClient.getQueryData(['reminder-settings', user.id, application.id, interview.id])).toBeUndefined()
+      expect(JSON.stringify(queryClient.getMutationCache().getAll().map(item => item.state.data))).not.toContain('synthetic old reminder snapshot')
+    } finally { await act(async () => { late?.(Response.json(settings)) }) }
+  })
+
+  it('does not keep a late private notification receipt or refresh the new view for the retired read action', async () => {
+    records = [ready]
+    const original: NotificationItem = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', application_id: application.id, interview_id: null,
+      event_id: '55555555-5555-4555-8555-555555555555', company_name: application.company_name, round_name: 'Preparation',
+      event_title: 'synthetic private reminder title', starts_at: '2026-12-03T08:00:00Z', due_at: '2026-12-03T07:00:00Z',
+      offset_minutes: 60, created_at: application.created_at, read_at: null, context: 'CURRENT',
+    }
+    let deleted = false
+    let reads = 0
+    let late: ((response: Response) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === `/api/notifications/${original.id}/read`) return new Promise<Response>(resolve => { late = resolve })
+      if (path === '/api/notifications') {
+        reads++
+        return Response.json({ items: [{ ...original, event_title: deleted ? '已清理的准备提醒' : original.event_title }], next_cursor: null })
+      }
+      if (path.endsWith('/delete')) { deleted = true; records = [failedDeletion]; return Response.json(records[0]) }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    const notifications = within(mount('/notifications').container)
+    await events.click(await notifications.findByRole('button', { name: '标记已读' }))
+    await waitFor(() => expect(late).toBeDefined())
+    const materials = within(mount().container)
+    try {
+      await events.click(await materials.findByRole('button', { name: '删除素材' }))
+      await confirmDeletion(events, materials)
+      expect(await notifications.findByText('已清理的准备提醒')).toBeVisible()
+      const freshReads = reads
+      await act(async () => { late?.(Response.json({ ...original, read_at: application.created_at })) })
+      expect(reads).toBe(freshReads)
+      expect(notifications.queryByText('这条通知已标记为已读。')).not.toBeInTheDocument()
+      expect(JSON.stringify(queryClient.getMutationCache().getAll().map(item => item.state.data))).not.toContain(original.event_title)
+    } finally { await act(async () => { late?.(Response.json(original)) }) }
   })
 
   it('rejects a successful deletion label without a complete durable progress record', async () => {
