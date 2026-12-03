@@ -6,6 +6,7 @@ import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -17,6 +18,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import software.amazon.awssdk.services.s3.S3Client;
 import tools.jackson.databind.json.JsonMapper;
+import dev.offerflow.agents.AgentModels;
+import dev.offerflow.agents.AgentService;
+import dev.offerflow.applications.ApplicationModels;
+import dev.offerflow.applications.ApplicationService;
 import dev.offerflow.jobs.*;
 import dev.offerflow.evidence.*;
 import dev.offerflow.parsing.*;
@@ -24,7 +29,7 @@ import dev.offerflow.parsing.ParsingModels.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** Real originals, HTTP, MySQL, RabbitMQ and production worker; its demo adapter deliberately does not recognize bytes. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "offerflow.agents.demo-enabled=true")
 @ActiveProfiles("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ParsingDeliveryIT {
@@ -36,6 +41,8 @@ class ParsingDeliveryIT {
 	@Autowired ParsingService parses;
 	@Autowired UsageBudgetService usage;
 	@Autowired EvidenceService evidenceService;
+	@Autowired AgentService agents;
+	@Autowired ApplicationService applications;
 	@Autowired JobService jobs;
 	@Autowired JobMapper jobMapper;
 	@Autowired JdbcTemplate db;
@@ -52,9 +59,11 @@ class ParsingDeliveryIT {
 		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_upgrade_parsinglive_[a-f0-9]{12}");
 		assertThat(settings.endpoint().toString()).isEqualTo("http://127.0.0.1:9007");
 		assertThat(settings.bucket()).matches("offerflow-parsing-it-[a-f0-9]{12}");
-		assertThat(settings.spoolDirectory().toString()).containsPattern("(parsing-2026-12-02|evidence-2026-12-03)");
+		assertThat(settings.spoolDirectory().toString()).containsPattern("(parsing-2026-12-02|evidence-2026-12-03|deletion-2026-12-03)");
 		assertThat(parses.capabilities().demoEnabled()).isTrue();
 		assertThat(parses.capabilities().realProviderEnabled()).isFalse();
+		assertThat(agents.capabilities().demoEnabled()).isTrue();
+		assertThat(agents.capabilities().realProviderEnabled()).isFalse();
 		rabbit = new RabbitSettings("127.0.0.1", Integer.parseInt(System.getenv("OFFERFLOW_RABBIT_PORT")),
 			System.getenv("OFFERFLOW_RABBIT_USERNAME"), System.getenv("OFFERFLOW_RABBIT_PASSWORD"),
 			System.getenv("OFFERFLOW_RABBIT_VIRTUALHOST"), "offerflow.parsing.it." + UUID.randomUUID(),
@@ -80,6 +89,12 @@ class ParsingDeliveryIT {
 			}
 		}
 		if (client == null) return;
+		for (var action : db.queryForList("SELECT id FROM agent_actions WHERE owner_id=? ORDER BY sequence DESC", String.class, client.id.toString())) {
+			db.update("DELETE FROM agent_actions WHERE owner_id=? AND id=?", client.id.toString(), action);
+		}
+		for (var table : List.of("agent_sources", "agent_executions", "agent_inputs")) {
+			db.update("DELETE FROM " + table + " WHERE owner_id=?", client.id.toString());
+		}
 		db.update("DELETE FROM evidence_bodies WHERE owner_id=?", client.id.toString());
 		for (var id : db.queryForList("SELECT id FROM evidence_revisions WHERE owner_id=? ORDER BY version DESC", String.class, client.id.toString())) {
 			db.update("DELETE FROM evidence_revisions WHERE owner_id=? AND id=?", client.id.toString(), id);
@@ -90,13 +105,15 @@ class ParsingDeliveryIT {
 			s3.deleteObject(b -> b.bucket(settings.bucket()).key(key));
 		}
 		db.update("DELETE FROM usage_reservations WHERE owner_id=?", client.id.toString());
+		db.update("DELETE FROM agent_runs WHERE owner_id=?", client.id.toString());
 		db.update("DELETE FROM usage_slot_recoveries WHERE owner_id=?", client.id.toString());
 		db.update("DELETE FROM usage_execution_slots WHERE owner_id=?", client.id.toString());
 		for (var id : db.queryForList("SELECT id FROM material_parses WHERE owner_id=? ORDER BY created_at DESC,id DESC", String.class, client.id.toString())) {
 			db.update("DELETE FROM material_parses WHERE owner_id=? AND id=?", client.id.toString(), id);
 		}
 		for (var table : List.of("usage_budgets", "asset_runs", "assets", "outbox_recoveries", "outbox_events", "job_steps",
-				"processing_jobs", "job_input_snapshots", "idempotency_records", "interviews", "applications")) {
+				"processing_jobs", "job_input_snapshots", "idempotency_records", "calendar_state",
+				"application_material_versions", "jd_snapshots", "resume_versions", "application_stage_history", "interviews", "applications")) {
 			db.update("DELETE FROM " + table + " WHERE owner_id=?", client.id.toString());
 		}
 		db.update("DELETE FROM users WHERE id=?", client.id.toString());
@@ -328,6 +345,118 @@ class ParsingDeliveryIT {
 			"usage_calls_preserved", 1, "settled_micros_preserved", 1_000_000)));
 	}
 
+	@Test void realOriginalCleanupPurgesCompletedAndUnknownReviewsAcrossRestartAndBrokerRedelivery() throws Exception {
+		var targetBytes = SyntheticAssets.pdf(1, false, 1);
+		var retainedBytes = SyntheticAssets.pdf(2, false, 1);
+		var uploaded = upload("synthetic-review.pdf", targetBytes);
+		var retainedUpload = upload("synthetic-retained.pdf", retainedBytes);
+		startWorker();
+		var target = waitAsset(uploaded.id(), AssetModels.State.READY);
+		var retained = waitAsset(retainedUpload.id(), AssetModels.State.READY);
+		var document = importEvidence(target, waitParse(create(target, Scenario.SUCCESS).id(), JobModels.JobState.COMPLETED, 1));
+		var retainedDocument = importEvidence(retained, waitParse(create(retained, Scenario.SUCCESS).id(), JobModels.JobState.COMPLETED, 1));
+		assertThat(client.get("/api/assets/" + target.id() + "/original").body()).isEqualTo(targetBytes);
+		var selections = List.of(new AgentModels.Selection(target.id(), document.revision().id(), true),
+			new AgentModels.Selection(retained.id(), retainedDocument.revision().id(), true));
+		var requested = createReview(selections, AgentModels.Scenario.SUCCESS);
+		var complete = waitReview(requested.id(), AgentModels.State.COMPLETED);
+		assertThat(complete.report().simulated()).isTrue();
+		assertThat(complete.usage().calls()).isEqualTo(7);
+		var unknown = createReview(selections, AgentModels.Scenario.TIMEOUT_UNKNOWN);
+		for (var attempt = 1; attempt < 3; attempt++) {
+			waitReview(unknown.id(), AgentModels.State.RETRY_WAIT);
+			due(unknown.job().id());
+			final int nextAttempt = attempt + 1;
+			until(() -> jobs.get(client.id, unknown.job().id()).steps().getFirst().attempt() == nextAttempt, Duration.ofSeconds(40));
+		}
+		var failed = waitReview(unknown.id(), AgentModels.State.FAILED);
+		assertThat(failed.usage().unknownMicros()).isEqualTo(3_000_000);
+		var completedEvent = jobMapper.envelope(complete.job().dispatches().getFirst().id());
+		var failedEvent = jobMapper.envelope(failed.job().dispatches().getFirst().id());
+		var privateAction = complete.actions().getFirst().id();
+		var usageRows = db.queryForList("SELECT * FROM usage_reservations WHERE owner_id=? ORDER BY id", client.id.toString());
+		var budgets = db.queryForList("SELECT * FROM usage_budgets ORDER BY budget_key");
+		stopWorker(false);
+		var deleting = asset(client.write("/api/assets/" + target.id() + "/delete",
+			new AssetModels.VersionInput(target.version()), UUID.randomUUID()), 200);
+		assertThat(deleting.state()).isEqualTo(AssetModels.State.DELETING);
+		assertThat(jobs.get(client.id, complete.job().id()).inputAvailable()).isFalse();
+		assertThat(jobs.get(client.id, failed.job().id()).inputAvailable()).isFalse();
+		assertStatus(client.get("/api/analyses/" + complete.id()), 404);
+		startWorker();
+		var deleted = waitAsset(target.id(), AssetModels.State.DELETED);
+		assertThat(deleted.deletion().originalErased()).isTrue();
+		assertThat(deleted.deletion().derivedPurged()).isTrue();
+		assertThat(deleted.cleanup().steps()).allSatisfy(step -> assertThat(step.state()).isEqualTo(JobModels.StepState.COMPLETED));
+		var marker = s3.headObject(b -> b.bucket(settings.bucket()).key(assetMapper.row(client.id, target.id()).objectKey()));
+		assertThat(marker.contentLength()).isZero();
+		assertThat(marker.metadata()).containsEntry("offerflow-deleted", "permanent-empty-v1");
+		var duplicates = receipts(completedEvent.eventId(), "DUPLICATE");
+		var stale = receipts(failedEvent.eventId(), "STALE");
+		var publisher = new RabbitPublisher(rabbit, json);
+		assertThat(publisher.publish(completedEvent)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
+		assertThat(publisher.publish(failedEvent)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
+		until(() -> receipts(completedEvent.eventId(), "DUPLICATE") > duplicates && receipts(failedEvent.eventId(), "STALE") > stale,
+			Duration.ofSeconds(15));
+		stopWorker(false);
+		startWorker();
+		assertStatus(client.get("/api/assets/" + target.id() + "/original"), 409);
+		assertStatus(client.get("/api/evidence/" + document.items().getFirst().id() + "?revision=" + document.revision().id()), 404);
+		for (var run : List.of(complete.id(), failed.id())) {
+			assertStatus(client.get("/api/analyses/" + run), 404);
+			assertStatus(client.get("/api/analyses/" + run + "/history"), 404);
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_inputs WHERE run_id=? AND content_json IS NOT NULL", Integer.class, run.toString())).isZero();
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_actions WHERE run_id=? AND (request_json IS NOT NULL OR response_json IS NOT NULL OR summary IS NOT NULL)",
+				Integer.class, run.toString())).isZero();
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_sources WHERE run_id=? AND (revision_id IS NOT NULL OR document_id IS NOT NULL)",
+				Integer.class, run.toString())).isZero();
+		}
+		assertStatus(client.get("/api/analyses/" + complete.id() + "/actions/" + privateAction), 404);
+		var list = client.get("/api/applications/" + client.application + "/interviews/" + client.interview + "/analyses");
+		assertStatus(list, 200);
+		assertThat(json.readTree(list.body()).get("items").size()).isZero();
+		assertThat(jobMapper.input(client.id, complete.job().inputSnapshotId()).content()).isEqualTo("{\"purged\":true}");
+		assertThat(jobMapper.input(client.id, failed.job().inputSnapshotId()).content()).isEqualTo("{\"purged\":true}");
+		assertThat(jobMapper.steps(client.id, complete.job().id()).getFirst().resultJson()).isEqualTo("{\"redacted\":true}");
+		assertThat(jobMapper.steps(client.id, failed.job().id()).getFirst().resultJson()).isNull();
+		assertThat(usage.agentSummary(client.id, complete.id())).isEqualTo(complete.usage());
+		assertThat(usage.agentSummary(client.id, failed.id())).isEqualTo(failed.usage());
+		assertThat(db.queryForList("SELECT * FROM usage_reservations WHERE owner_id=? ORDER BY id", client.id.toString())).isEqualTo(usageRows);
+		assertThat(db.queryForList("SELECT * FROM usage_budgets ORDER BY budget_key")).isEqualTo(budgets);
+		assertThat(client.get("/api/assets/" + retained.id() + "/original").body()).isEqualTo(retainedBytes);
+		assertThat(evidenceService.revision(client.id, retained.id(), retainedDocument.revision().id())).isEqualTo(retainedDocument);
+		assertThat(evidenceService.search(client.id, client.application, client.interview, null, null, 20).items())
+			.isNotEmpty().allSatisfy(item -> assertThat(item.assetId()).isEqualTo(retained.id()));
+		for (var table : List.of("learning_tasks", "calendar_events", "interview_reminders", "notifications")) {
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id=?", Integer.class, client.id.toString())).isZero();
+		}
+		Files.writeString(evidence.resolve("review-deletion-restart.json"), json.writeValueAsString(Map.of(
+			"asset", deleted, "completed_run", complete.id(), "failed_run", failed.id(),
+			"real_original_sha256", SyntheticAssets.sha256(targetBytes), "original_barrier_metadata", marker.metadata(),
+			"completed_redelivery", "DUPLICATE", "failed_redelivery", "STALE",
+			"unknown_micros_preserved", 3_000_000, "ledger_unchanged", true,
+			"retained_source_sha256", SyntheticAssets.sha256(retainedBytes))));
+	}
+
+	private AgentModels.View createReview(List<AgentModels.Selection> selected, AgentModels.Scenario scenario) throws Exception {
+		var application = applications.detail(client.id, client.application);
+		var interview = applications.interview(client.id, client.application, client.interview);
+		var from = Instant.parse("2026-12-04T09:00:00Z");
+		var request = new AgentModels.Create(client.application, client.interview, new AgentModels.InputRequest(
+			"Review synthetic originals without formal writes.", application.version(), interview.version(), application.materialRevision(),
+			selected, true, true, from, from.plus(Duration.ofDays(1))), scenario, true);
+		var response = client.write("/api/analyses", request, UUID.randomUUID());
+		assertStatus(response, 202);
+		return json.readValue(response.body(), AgentModels.View.class);
+	}
+
+	private AgentModels.View waitReview(UUID id, AgentModels.State state) throws Exception {
+		until(() -> agents.get(client.id, id).state() == state, Duration.ofSeconds(45));
+		var response = client.get("/api/analyses/" + id);
+		assertStatus(response, 200);
+		return json.readValue(response.body(), AgentModels.View.class);
+	}
+
 	private EvidenceModels.Document importEvidence(AssetModels.View asset, View parsed) throws Exception {
 		return evidenceDocument(client.write("/api/assets/" + asset.id() + "/evidence",
 			new EvidenceModels.Import(parsed.id(), asset.version(), parsed.job().version(), 0L, true), UUID.randomUUID()), 201);
@@ -386,14 +515,14 @@ class ParsingDeliveryIT {
 		var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-cp", classpath,
 			dev.offerflow.OfferFlowApplication.class.getName(), "--worker", "--spring.profiles.active=integration",
 			"--offerflow.rabbit.exchange=" + rabbit.exchange(), "--offerflow.rabbit.queue=" + rabbit.queue(),
-			"--offerflow.rabbit.routing-key=" + rabbit.routingKey(), "--offerflow.parsing.demo-enabled=true");
+			"--offerflow.rabbit.routing-key=" + rabbit.routingKey(), "--offerflow.parsing.demo-enabled=true", "--offerflow.agents.demo-enabled=true");
 		worker = builder.redirectErrorStream(true).redirectOutput(workerLog.toFile()).start();
 		until(() -> {
 			assertThat(worker.isAlive()).as("Production worker exited; inspect %s", workerLog).isTrue();
 			try { return Files.readString(workerLog).contains("\"event\":\"job_runtime_ready\""); }
 			catch (IOException failure) { throw new IllegalStateException(failure); }
 		}, Duration.ofSeconds(40));
-		assertThat(Files.readString(workerLog)).contains("\"handler_count\":4", "\"event\":\"reminder_scheduler_ready\"");
+		assertThat(Files.readString(workerLog)).contains("\"handler_count\":5", "\"event\":\"reminder_scheduler_ready\"");
 		routesCreated = true;
 	}
 	private void stopWorker(boolean injectedKill) throws Exception {
@@ -428,7 +557,7 @@ class ParsingDeliveryIT {
 	}
 	private static void assertStatus(HttpResponse<byte[]> response, int status) { assertThat(response.statusCode()).isEqualTo(status); }
 	private final class Client {
-		final UUID id = UUID.randomUUID(), application = UUID.randomUUID(), interview = UUID.randomUUID();
+		final UUID id = UUID.randomUUID(), application, interview;
 		final HttpClient http = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
 			.connectTimeout(Duration.ofSeconds(5)).build();
 		Client() throws Exception {
@@ -436,10 +565,11 @@ class ParsingDeliveryIT {
 			var password = UUID.randomUUID().toString();
 			db.update("INSERT INTO users (id,username,password_hash,display_name,time_zone,created_at) VALUES (?,?,?,'Synthetic parsing','UTC',UTC_TIMESTAMP(6))",
 				id.toString(), username, passwords.encode(password));
-			db.update("INSERT INTO applications (id,owner_id,company_name,job_title,stage,created_at,updated_at) VALUES (?,?,'Synthetic parsing','Synthetic role','INTERVIEWING',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
-				application.toString(), id.toString());
-			db.update("INSERT INTO interviews (id,owner_id,application_id,round_name,status,created_at,updated_at) VALUES (?,?,?,'Synthetic round','COMPLETED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
-				interview.toString(), id.toString(), application.toString());
+			db.update("INSERT INTO calendar_state (owner_id) VALUES (?)", id.toString());
+			application = applications.create(id, UUID.randomUUID(), new ApplicationModels.CreateApplication("Synthetic parsing",
+				"Synthetic role", null, null, ApplicationModels.Stage.INTERVIEWING, "Synthetic JD.", "Synthetic resume.", null)).id();
+			interview = applications.addInterview(id, application,
+				new ApplicationModels.InterviewInput("Synthetic round", ApplicationModels.InterviewStatus.COMPLETED, null, 0L)).id();
 			assertStatus(send("POST", "/api/auth/login", ("username=" + username + "&password=" + password).getBytes(StandardCharsets.UTF_8),
 				Map.of("Content-Type", "application/x-www-form-urlencoded", "X-CSRF-TOKEN", csrf())), 200);
 		}

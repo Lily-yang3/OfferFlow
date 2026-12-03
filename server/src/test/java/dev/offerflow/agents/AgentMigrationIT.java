@@ -13,8 +13,8 @@ class AgentMigrationIT {
 	@Test void v12AndV13PreserveV11DataUnknownUsageAndAllPriorMigrationChecksums() throws Exception {
 		var url = System.getenv("OFFERFLOW_TEST_DB_URL");
 		assertThat(url).matches("jdbc:mysql://127\\.0\\.0\\.1:33077/offerflow_(?:upgrade_)?agent_migrate_[a-f0-9]{12}\\?.*");
-		var user = System.getenv("OFFERFLOW_DB_USER");
-		var password = System.getenv("OFFERFLOW_DB_PASSWORD");
+		var user = Objects.requireNonNull(System.getenv("OFFERFLOW_DB_USER"), "Explicit migration-test database user is required");
+		var password = Objects.requireNonNull(System.getenv("OFFERFLOW_DB_PASSWORD"), "Explicit migration-test database password is required");
 		var db = new JdbcTemplate(new DriverManagerDataSource(url, user, password));
 		Flyway.configure().dataSource(url, user, password).locations("classpath:db/migration").target("11").cleanDisabled(true).load().migrate();
 		var owner = UUID.randomUUID().toString();
