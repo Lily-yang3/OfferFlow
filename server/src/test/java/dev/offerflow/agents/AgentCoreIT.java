@@ -86,6 +86,29 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		record("successful-synthetic-review", done);
 	}
 
+	@ParameterizedTest
+	@ValueSource(ints = {398, 399, 400})
+	void supplementaryEvidencePreviewStaysBoundedAndIsExplicitlyTruncated(int prefixLength) throws Exception {
+		var first = sample(alice);
+		var original = "x".repeat(prefixLength) + "\uD83D\uDE00" + "tail";
+		var revision = evidence.edit(alice.id, first.document().items().getFirst().id(), UUID.randomUUID(),
+			new EvidenceModels.Edit(1L, original, false, "Legal supplementary-code-point preview fixture"));
+		record("unicode-input-" + prefixLength, Map.of("prefix_length", prefixLength, "original_text", original,
+			"revision", revision.revision().id()));
+		var done = execute(submit(new Sample(first.asset(), revision), Scenario.SUCCESS));
+		record("unicode-preview-" + prefixLength, done);
+		assertThat(done.state()).isEqualTo(State.COMPLETED);
+		var statement = done.report().observations().getFirst().text();
+		assertThat(statement).contains("truncated");
+		var excerpt = statement.substring(statement.indexOf('"') + 1, statement.lastIndexOf('"'));
+		assertThat(excerpt).isEqualTo("x".repeat(prefixLength) + (prefixLength == 398 ? "\uD83D\uDE00" : ""));
+		assertThat(excerpt.length()).isLessThanOrEqualTo(400);
+		assertThat(new String(excerpt.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(excerpt);
+		assertThat(parsed(alice.get("/api/analyses/" + done.id()), 200).report()).isEqualTo(done.report());
+		assertThat(evidence.reference(alice.id, revision.items().getFirst().id(), revision.revision().id()).item().text()).isEqualTo(original);
+		noFormalWrites();
+	}
+
 	@Test void repairSharesTheExactEightRequestLimitAndInvalidResponsesNeverBecomeEmptySuccess() throws Exception {
 		var sample = sample(alice);
 		var repaired = execute(submit(sample, Scenario.REPAIR_ONCE));
@@ -219,7 +242,7 @@ class AgentCoreIT extends AgentIntegrationSupport {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"deleted", "invalidated", "malformed-proposal"})
+	@ValueSource(strings = {"deleted", "invalidated", "verification-invalidated", "malformed-proposal"})
 	void publicationRejectionCommitsAnExpiredTerminalStateInsteadOfRollingBack(String fixture) throws Exception {
 		var sample = sample(alice);
 		var queued = submit(sample, Scenario.SUCCESS);
@@ -230,6 +253,10 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		} else if (fixture.equals("invalidated")) {
 			var parse = parsing.get(alice.id, sample.document().revision().parseId());
 			jobs.invalidateInput(alice.id, parse.job().inputSnapshotId(), parse.job().inputRevision());
+			assertThat(agents.get(alice.id, queued.id()).outdated()).isTrue();
+		} else if (fixture.equals("verification-invalidated")) {
+			var verification = sample.asset().verification();
+			jobs.invalidateInput(alice.id, verification.inputSnapshotId(), verification.inputRevision());
 			assertThat(agents.get(alice.id, queued.id()).outdated()).isTrue();
 		} else {
 			var outcome = json.readValue(proposal, Outcome.class);
