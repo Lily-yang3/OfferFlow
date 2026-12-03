@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { mkdir, readFile, writeFile, stat, rm, unlink, symlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { acquireLock, canonicalUuid, checkBackup, command, databaseLocation, identifier } from './recovery.mjs'
+import { acquireLock, canonicalUuid, checkBackup, command, containerCommand, databaseLocation, identifier } from './recovery.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const hash = data => createHash('sha256').update(data).digest('hex')
@@ -169,3 +169,45 @@ test('orphaned and broken-link container receipts are not treated as an absent e
     await assert.rejects(stat(lock), { code: 'ENOENT' })
   } finally { await rm(directory, { recursive: true }) }
 })
+
+test('an existing but unreadable process stat is not accepted as proof of termination',
+  { skip: process.getuid?.() === 0 }, async () => {
+    const directory = join(root, '.cache', `recovery-command-test-${randomUUID()}`)
+    await mkdir(directory, { mode: 0o700 })
+    const proc = join(directory, 'proc'), bin = join(directory, 'bin'), boot = randomUUID()
+    await mkdir(join(proc, 'sys/kernel/random'), { recursive: true, mode: 0o700 })
+    await mkdir(join(proc, '42'), { mode: 0o700 })
+    await mkdir(bin, { mode: 0o700 })
+    await writeFile(join(proc, 'sys/kernel/random/boot_id'), `${boot}\n`, { flag: 'wx', mode: 0o600 })
+    const unreadable = join(proc, '42/stat')
+    await writeFile(unreadable, 'synthetic-private-stat', { flag: 'wx', mode: 0o000 })
+    const lockPath = join(directory, 'command.lock'), savedPath = process.env.PATH
+    const shim = `#!${process.execPath}
+const {spawnSync}=require('node:child_process');
+const args=process.argv.slice(2), scriptIndex=args.indexOf('-c')+1;
+if(args.includes('inspect-recorded-recovery-process')){
+  const result=spawnSync('/bin/sh',['-c',args[scriptIndex].replaceAll('/proc',${JSON.stringify(proc)}),...args.slice(scriptIndex+1)],{stdio:'inherit',env:{...process.env,LC_ALL:'C'}});
+  process.exit(result.status??99);
+}
+process.stderr.write('OFFERFLOW_RECOVERY_EXEC '+args[scriptIndex+1]+' 42 ${boot} 10\\n');
+process.stdin.resume();process.stdin.on('end',()=>process.stdout.write('synthetic-client-completed\\n'));
+`
+    try {
+      await assert.rejects(readFile(unreadable), { code: 'EACCES' })
+      await writeFile(join(bin, 'docker'), shim, { flag: 'wx', mode: 0o700 })
+      await acquireLock(lockPath, { workspace, database: 'owned_fixture' })
+      process.env.PATH = `${bin}:${savedPath}`
+      await assert.rejects(containerCommand({ lockPath, database: 'owned_fixture', containerId: 'a'.repeat(64) },
+        ['synthetic-only'], { label: 'owned unreadable observation fixture', timeout: 5000 }), error => {
+        assert.equal(error.retainLock, true)
+        assert.match(error.cause.message, /Permission denied/)
+        return true
+      })
+      assert.equal(JSON.parse(await readFile(lockPath, 'utf8')).pid, process.pid)
+      assert.equal(JSON.parse(await readFile(`${lockPath}.container`, 'utf8')).process.pid, 42)
+    } finally {
+      if (savedPath === undefined) delete process.env.PATH
+      else process.env.PATH = savedPath
+      await rm(directory, { recursive: true })
+    }
+  })
