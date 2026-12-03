@@ -456,7 +456,7 @@ describe('owned interview originals', () => {
     expect(calendar.queryByText(/unsaved private draft/)).not.toBeInTheDocument()
   })
 
-  it('does not repopulate reminder settings from an old save receipt after source deletion and a failed fresh read', async () => {
+  it.each(['response', 'callback'])('does not repopulate reminder settings across a delayed %s after deletion and a failed fresh read', async stage => {
     records = [ready]
     const path = `/api/applications/${application.id}/interviews/${interview.id}/reminders`
     const oldNotes = 'synthetic old reminder snapshot'
@@ -464,8 +464,22 @@ describe('owned interview originals', () => {
       minutes: [], version: 0, reminders: [] }
     let deleted = false
     let late: ((response: Response) => void) | undefined
+    let releaseCallback: (() => void) | undefined
+    let callbackEntered = false
+    const callbackGate = new Promise<void>(resolve => { releaseCallback = resolve })
+    const mutationCache = queryClient.getMutationCache()
+    const previousSuccess = mutationCache.config.onSuccess
+    if (stage === 'callback') mutationCache.config.onSuccess = async (...args) => {
+      await previousSuccess?.(...args)
+      if (args[3].options.mutationKey?.[0] === 'save-reminders') {
+        callbackEntered = true
+        await callbackGate
+      }
+    }
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === path && init?.method === 'PUT') return new Promise<Response>(resolve => { late = resolve })
+      if (url === path && init?.method === 'PUT') return stage === 'callback'
+        ? Response.json({ ...settings, minutes: [60], version: 1 })
+        : new Promise<Response>(resolve => { late = resolve })
       if (url === path) return deleted ? apiError(404, 'NOT_FOUND', '提醒来源已不可读。') : Response.json(settings)
       if (url.endsWith('/delete')) { deleted = true; records = [failedDeletion]; return Response.json(records[0]) }
       const response = base(url)
@@ -473,20 +487,23 @@ describe('owned interview originals', () => {
       throw new Error(`Unexpected request: ${url}`)
     }))
     const events = userEvent.setup()
-    const reminders = within(mount(path.slice(4)).container)
-    await events.click(await reminders.findByRole('checkbox', { name: /提前 1 小时/ }))
-    await events.click(reminders.getByRole('button', { name: '保存提醒设置' }))
-    await waitFor(() => expect(late).toBeDefined())
-    const materials = within(mount().container)
     try {
+      const reminders = within(mount(path.slice(4)).container)
+      await events.click(await reminders.findByRole('checkbox', { name: /提前 1 小时/ }))
+      await events.click(reminders.getByRole('button', { name: '保存提醒设置' }))
+      await waitFor(() => stage === 'callback' ? expect(callbackEntered).toBe(true) : expect(late).toBeDefined())
+      const materials = within(mount().container)
       await events.click(await materials.findByRole('button', { name: '删除素材' }))
       await confirmDeletion(events, materials)
       expect(await reminders.findByRole('alert')).toHaveTextContent('提醒来源已不可读')
-      await act(async () => { late?.(Response.json({ ...settings, minutes: [60], version: 1 })) })
+      await act(async () => { late?.(Response.json({ ...settings, minutes: [60], version: 1 })); releaseCallback?.() })
       expect(reminders.queryByText(oldNotes)).not.toBeInTheDocument()
       expect(queryClient.getQueryData(['reminder-settings', user.id, application.id, interview.id])).toBeUndefined()
       expect(JSON.stringify(queryClient.getMutationCache().getAll().map(item => item.state.data))).not.toContain('synthetic old reminder snapshot')
-    } finally { await act(async () => { late?.(Response.json(settings)) }) }
+    } finally {
+      await act(async () => { late?.(Response.json(settings)); releaseCallback?.() })
+      mutationCache.config.onSuccess = previousSuccess
+    }
   })
 
   it('does not keep a late private notification receipt or refresh the new view for the retired read action', async () => {
