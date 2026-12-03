@@ -50,6 +50,12 @@ class OpenAiReviewTest {
 			review.validateState(next.providerState(), JSON.readValue(next.content(), Decision.class));
 			var changed = new Decision(DecisionKind.CONTINUE, null, null, null, "A different local summary");
 			assertThatExceptionOfType(AgentFailure.class).isThrownBy(() -> review.validateState(next.providerState(), changed));
+			stub.respond(request -> request.path().endsWith("/input_tokens") ? count(10) : Reply.json(nativeReply));
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> review.request(continued, new ProviderCall(() -> {})))
+				.satisfies(failure -> {
+					assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.INVALID_RESPONSE);
+					assertThat(failure.chargedMicros()).isEqualTo(60L);
+				});
 		}
 	}
 
