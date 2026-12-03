@@ -5,13 +5,15 @@ import type { QueryClient } from '@tanstack/react-query'
 import { deletionDomains } from './api/assets'
 import { isCurrentUser } from './session'
 
-export type PrivateDataDomain = typeof deletionDomains[number]
+export type PrivateDataDomain = typeof deletionDomains[number] | 'originals'
+const privateDomains: readonly PrivateDataDomain[] = [...deletionDomains, 'originals']
 const queryPrefixes: Record<PrivateDataDomain, readonly string[]> = {
   plans: ['plans'],
   learning_tasks: ['learning-tasks', 'learning-task', 'learning-completions', 'overview'],
   calendar: ['calendar', 'calendar-event', 'calendar-settings', 'calendar-agenda', 'overview'],
   reminders: ['reminder-settings'],
   notifications: ['notifications', 'notification-count'],
+  originals: ['asset-original'],
 }
 const mutationPrefixes: Record<PrivateDataDomain, readonly string[]> = {
   plans: ['plans'],
@@ -19,6 +21,7 @@ const mutationPrefixes: Record<PrivateDataDomain, readonly string[]> = {
   calendar: ['save-calendar', 'cancel-calendar', 'reload-calendar', 'save-calendar-settings', 'reload-calendar-settings'],
   reminders: ['save-reminders', 'retry-reminder'],
   notifications: ['read-notification'],
+  originals: [],
 }
 const scopeKey = (owner: string, domain: PrivateDataDomain) => ['private-data-scope', owner, domain] as const
 
@@ -63,13 +66,13 @@ export function usePrivateDataGuard(owner: string, domains: readonly PrivateData
 
 export function discardDerivedData(cache: QueryClient, owner: string) {
   if (!isCurrentUser(owner)) return Promise.resolve()
-  const queries = new Set(deletionDomains.flatMap(domain => queryPrefixes[domain]))
-  const mutations = new Set(deletionDomains.flatMap(domain => mutationPrefixes[domain]))
+  const queries = new Set(privateDomains.flatMap(domain => queryPrefixes[domain]))
+  const mutations = new Set(privateDomains.flatMap(domain => mutationPrefixes[domain]))
   const filter = { predicate: (query: { queryKey: readonly unknown[] }) =>
     query.queryKey[1] === owner && typeof query.queryKey[0] === 'string' && queries.has(query.queryKey[0]) }
   return notifyManager.batch(() => {
     // Retire callbacks synchronously, before cancellation promises or fresh reads can settle.
-    for (const domain of deletionDomains) cache.setQueryData(scopeKey(owner, domain), crypto.randomUUID())
+    for (const domain of privateDomains) cache.setQueryData(scopeKey(owner, domain), crypto.randomUUID())
     const cancelled = cache.cancelQueries(filter)
     cache.removeQueries({ queryKey: ['plans', owner] })
     void cache.resetQueries({ ...filter, type: 'active' })

@@ -11,6 +11,7 @@ import { ErrorNotice, Loading } from '../../components/Feedback'
 import { clearPrivateSessionState, isCurrentUser, privateSessionPrefix } from '../../session'
 import { discardDerivedData } from '../../privateData'
 import { MaterialParsing } from '../parsing/MaterialParsing'
+import { AssetPreview } from './AssetPreview'
 
 const kinds: { value: AssetKind; label: string; accept: string; limit: number; hint: string }[] = [
   { value: 'AUDIO', label: '面试录音', accept: '.mp3,.m4a,.wav', limit: 200_000_000, hint: 'MP3 / M4A / WAV · 200 MB · 最多 60 分钟' },
@@ -283,6 +284,7 @@ function AssetCard({ asset, owner, timeZone, changed }: {
     </div>}
     <ErrorNotice error={action.error || download.error} />
     <ErrorNotice error={recoveryCleanupError} />
+    {asset.can_download && <AssetPreview asset={asset} owner={owner} />}
     {asset.can_download && parsingOpen && <MaterialParsing asset={asset} owner={owner} timeZone={timeZone} />}
   </article>
 }

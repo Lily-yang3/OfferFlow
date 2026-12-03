@@ -1,4 +1,6 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Blob as NativeBlob } from 'node:buffer'
+import { createHash, webcrypto } from 'node:crypto'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router'
@@ -9,6 +11,7 @@ import type { MaterialParse } from '../../api/parsing'
 import type { EditEvidence, EvidenceDocument } from '../../api/evidence'
 import { apiError, application as applicationFixture, user } from '../../test/fixtures'
 import { queryClient, setSession } from '../../session'
+import { discardDerivedData } from '../../privateData'
 
 const application = { ...applicationFixture, id: '22222222-2222-4222-8222-222222222abc' }
 const interview = {
@@ -61,7 +64,7 @@ beforeEach(() => {
   queryClient.clear(); setSession(user)
   current = structuredClone(initial); history = [structuredClone(initial)]; failedRead = false; override = undefined; selectedAsset = asset
 })
-afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
+afterEach(() => { cleanup(); setSession(null); queryClient.clear(); vi.restoreAllMocks() })
 
 function mount(parameters = `asset=${asset.id}`, route = `/applications/${application.id}/interviews/${interview.id}/evidence`) {
   return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[
@@ -426,5 +429,164 @@ describe('versioned simulated evidence', () => {
     expect(screen.getByText('旧版本 · 仅供追溯')).toBeVisible()
     expect(screen.getByText(/当前已是版本 2/)).toBeVisible()
     expect(screen.queryByRole('button', { name: '修订片段 1' })).not.toBeInTheDocument()
+  })
+})
+
+const originalBytes = new Uint8Array([79, 70, 32, 115, 121, 110, 116, 104, 101, 116, 105, 99])
+function previewFixture(kind: Asset['kind'] = 'IMAGE') {
+  const format = kind === 'AUDIO' ? 'WAV' : kind === 'IMAGE' ? 'PNG' : 'PDF'
+  const hash = createHash('sha256').update(originalBytes).digest('hex')
+  selectedAsset = { ...asset, kind, file_name: `synthetic-original.${format.toLowerCase()}`, bytes: originalBytes.length,
+    media: { ...asset.media!, format, bytes: originalBytes.length, sha256: hash,
+      duration_millis: kind === 'AUDIO' ? 1000 : null, pages: kind === 'PDF' ? 1 : null,
+      width: kind === 'IMAGE' ? 1 : null, height: kind === 'IMAGE' ? 1 : null } }
+  current = { ...initial, file_name: selectedAsset.file_name, modality: kind,
+    revision: { ...initial.revision, source_sha256: hash } }
+  history = [structuredClone(current)]
+  vi.stubGlobal('Blob', NativeBlob)
+  vi.stubGlobal('crypto', webcrypto)
+  const create = vi.fn((_object: Blob | MediaSource) => 'blob:synthetic-original-preview')
+  const revoke = vi.fn((_url: string) => {})
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = create
+    static revokeObjectURL = revoke
+  })
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  return { create, revoke, pause, load }
+}
+const originalPath = `/api/assets/${asset.id}/original`
+const originalRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === originalPath)
+const openPreview = async () => {
+  const events = userEvent.setup()
+  await events.click(await screen.findByRole('button', { name: '载入原件预览' }))
+  return events
+}
+
+describe('original media beside exact evidence', () => {
+  it.each(['AUDIO', 'IMAGE', 'PDF'] as const)('loads %s only on request, preserves the exact simulated citation, and releases the preview', async kind => {
+    const proof = previewFixture(kind)
+    fetcher(url => url === originalPath ? new Response(originalBytes) : null)
+    mount(`asset=${asset.id}&revision=${initial.revision.id}&evidence=${initial.items[0].id}`)
+    const fragment = await screen.findByRole('article', { name: '证据片段 1' })
+    await waitFor(() => expect(fragment).toHaveFocus())
+    expect(originalRequests()).toHaveLength(0)
+    expect(proof.create).not.toHaveBeenCalled()
+    const events = await openPreview()
+    await screen.findByText(/原件字节与已核验摘要一致/)
+    if (kind === 'IMAGE') expect(screen.getByRole('img', { name: `原件图片：${selectedAsset.file_name}` })).toHaveAttribute('src', 'blob:synthetic-original-preview')
+    if (kind === 'AUDIO') {
+      const player = screen.getByLabelText<HTMLAudioElement>(`原件录音：${selectedAsset.file_name}`)
+      expect(player).toHaveAttribute('controls')
+      expect(player).not.toHaveAttribute('autoplay')
+      expect(player.currentTime).toBe(0)
+    }
+    if (kind === 'PDF') {
+      expect(screen.getByRole('link', { name: '在新标签页查看 PDF 原件' })).toHaveAttribute('href', 'blob:synthetic-original-preview')
+      expect(screen.getByText(/不将模拟页码当作定位/)).toBeVisible()
+    }
+    expect(fragment).toHaveTextContent('模拟内容 · 不能定位原件')
+    const request = originalRequests()[0][1]
+    expect(new Headers(request?.headers).get('X-Expected-User')).toBe(user.id)
+    expect(request?.credentials).toBe('same-origin')
+    expect(request?.cache).toBe('no-store')
+    expect(originalRequests()).toHaveLength(1)
+    expect(proof.create).toHaveBeenCalledWith(expect.objectContaining({
+      type: kind === 'AUDIO' ? 'audio/wav' : kind === 'IMAGE' ? 'image/png' : 'application/pdf',
+    }))
+    await events.click(screen.getByRole('button', { name: '释放本页原件' }))
+    expect(screen.getByRole('button', { name: '载入原件预览' })).toHaveFocus()
+    expect(proof.revoke).toHaveBeenCalledWith('blob:synthetic-original-preview')
+    if (kind === 'AUDIO') {
+      expect(proof.pause).toHaveBeenCalledOnce()
+      expect(proof.load).toHaveBeenCalledOnce()
+    }
+    await waitFor(() => expect(queryClient.getQueriesData({ queryKey: ['asset-original', user.id] })).toHaveLength(0))
+  })
+
+  it.each(['length', 'digest'])('refuses original bytes with a different %s instead of displaying the wrong source', async mismatch => {
+    const proof = previewFixture()
+    fetcher(url => url === originalPath ? new Response(mismatch === 'length'
+      ? new Uint8Array([1]) : new Uint8Array(originalBytes.length).fill(1)) : null)
+    mount()
+    await openPreview()
+    expect(await screen.findByRole('alert')).toHaveTextContent(mismatch === 'length' ? '原件长度与核验记录不符' : '原件摘要与核验记录不符')
+    expect(proof.create).not.toHaveBeenCalled()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('does not replace a citation whose original digest no longer matches the verified asset', async () => {
+    const proof = previewFixture()
+    current = { ...current!, revision: { ...current!.revision, source_sha256: 'f'.repeat(64) } }
+    history = [structuredClone(current)]
+    fetcher()
+    mount()
+    expect(await screen.findByRole('alert')).toHaveTextContent('引用绑定的原件摘要与当前核验记录不一致')
+    expect(screen.queryByRole('button', { name: '载入原件预览' })).not.toBeInTheDocument()
+    expect(originalRequests()).toHaveLength(0)
+    expect(proof.create).not.toHaveBeenCalled()
+  })
+
+  it.each(['close', 'logout'])('rejects a late original response after %s even when transport ignores abort', async reason => {
+    const proof = previewFixture()
+    let release!: (response: Response) => void
+    fetcher(url => url === originalPath ? new Promise<Response>(resolve => { release = resolve }) : null)
+    mount()
+    const events = await openPreview()
+    await waitFor(() => expect(originalRequests()).toHaveLength(1))
+    try {
+      const signal = originalRequests()[0][1]?.signal
+      if (reason === 'close') await events.click(screen.getByRole('button', { name: '关闭原件预览' }))
+      else act(() => setSession(null))
+      await waitFor(() => expect(signal?.aborted).toBe(true))
+      await act(async () => { release(new Response(originalBytes)) })
+      expect(proof.create).not.toHaveBeenCalled()
+      expect(screen.queryByRole('img')).not.toBeInTheDocument()
+      await waitFor(() => expect(queryClient.getQueriesData({ queryKey: ['asset-original', user.id] })).toHaveLength(0))
+    } finally { release(new Response(originalBytes)) }
+  })
+
+  it('retires a preview while its already received bytes are still being verified', async () => {
+    const proof = previewFixture()
+    const verified = await webcrypto.subtle.digest('SHA-256', originalBytes)
+    let release!: (value: ArrayBuffer) => void
+    const digest = vi.spyOn(webcrypto.subtle, 'digest').mockImplementation(() => new Promise(resolve => { release = resolve }))
+    fetcher(url => url === originalPath ? new Response(originalBytes) : null)
+    mount()
+    await openPreview()
+    try {
+      await waitFor(() => expect(digest).toHaveBeenCalledOnce())
+      await act(async () => { await discardDerivedData(queryClient, user.id) })
+      await act(async () => { release(verified) })
+      expect(proof.create).not.toHaveBeenCalled()
+      expect(screen.queryByRole('img')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '载入原件预览' })).toHaveAttribute('aria-expanded', 'false')
+      expect(originalRequests()).toHaveLength(1)
+    } finally { release?.(verified) }
+  })
+
+  it('closes and revokes an already rendered original when the shared deletion scope retires', async () => {
+    const proof = previewFixture()
+    fetcher(url => url === originalPath ? new Response(originalBytes) : null)
+    mount()
+    await openPreview()
+    await screen.findByRole('img')
+    await act(async () => { await discardDerivedData(queryClient, user.id) })
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(proof.revoke).toHaveBeenCalledWith('blob:synthetic-original-preview')
+    expect(screen.getByRole('button', { name: '载入原件预览' })).toHaveAttribute('aria-expanded', 'false')
+    expect(originalRequests()).toHaveLength(1)
+    await waitFor(() => expect(queryClient.getQueriesData({ queryKey: ['asset-original', user.id] })).toHaveLength(0))
+  })
+
+  it('surfaces a browser decoder error instead of leaving a broken image marked as ready', async () => {
+    const proof = previewFixture()
+    fetcher(url => url === originalPath ? new Response(originalBytes) : null)
+    mount()
+    await openPreview()
+    fireEvent.error(await screen.findByRole('img'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('浏览器无法显示或播放此原件')
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(proof.revoke).toHaveBeenCalledWith('blob:synthetic-original-preview')
   })
 })

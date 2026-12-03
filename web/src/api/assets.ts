@@ -80,6 +80,6 @@ export const assetsApi = {
   recover: (owner: string, id: string, version: number) =>
     owned(owner, `/assets/${id}/recover-upload`, asset, json('POST', { version }), { timeoutMs: 180_000 }),
   command,
-  original: (owner: string, id: string) =>
-    owned(owner, `/assets/${id}/original`, z.instanceof(Blob), {}, { timeoutMs: 180_000, binary: true }),
+  original: (owner: string, id: string, signal?: AbortSignal) =>
+    owned(owner, `/assets/${id}/original`, z.instanceof(Blob), { signal }, { timeoutMs: 180_000, binary: true }),
 }

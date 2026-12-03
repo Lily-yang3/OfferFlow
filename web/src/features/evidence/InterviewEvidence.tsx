@@ -11,6 +11,7 @@ import type { EditEvidence, EvidenceDocument, ImportEvidence } from '../../api/e
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
 import { recordedAt } from '../learning/shared'
+import { AssetPreview } from '../assets/AssetPreview'
 
 function useEvidenceWrite<T>(owner: string, submit: (input: T, key: string) => Promise<EvidenceDocument>,
   saved: (document: EvidenceDocument) => void) {
@@ -90,7 +91,7 @@ function InterviewEvidence({ applicationId, interviewId }: { applicationId: stri
     <div className="page-heading"><div><span className="section-label">保留来源，也保留每一次修订</span><h1>这轮的证据与修订</h1>
       <p className="detail-job">{application.data.job_title} · {interview.data.round_name}</p></div><span className="stage-pill">模拟来源</span></div>
     <div className="asset-scope-note"><strong>文字可整理，来源不能被改写</strong>
-      <p>当前文字来自模拟解析，不是原件识别。人工修订仍是模拟来源；没有可靠时间或区域，不能据此定位原件内容。原件访问在素材页，二者不等同。</p></div>
+      <p>当前文字来自模拟解析，不是原件识别。人工修订仍是模拟来源；没有可靠时间或区域，不能据此定位原件内容。选中证据后可手动回听或查看绑定原件，二者不等同。</p></div>
     <section className="panel evidence-search" aria-labelledby="evidence-search-title">
       <h2 id="evidence-search-title">在当前面试内查找</h2>
       <form className="form-stack" onSubmit={event => { event.preventDefault(); setSearch(text.trim()) }}>
@@ -200,7 +201,9 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
     <ErrorNotice error={bodyError} onRetry={invalidReference ? undefined : refresh} />
     {current.isPending || (selected && old.isPending) ? <Loading /> : null}
     {checking && document && !bodyError && <p className="muted" role="status">正在核对版本；下方为上次读取内容，暂不可修改。</p>}
-    {!bodyError && document && <div className="panel evidence-version">
+    {!bodyError && document && <div className="evidence-workspace">
+      <AssetPreview asset={asset.data} owner={owner} sourceSha256={document.revision.source_sha256} />
+      <div className="panel evidence-version">
       <div className="asset-card-heading"><h3>证据版本 {document.revision.version}</h3>
         <span className="asset-status">{checking ? '上次读取 · 核对中' : latest ? '当前版本' : '旧版本 · 仅供追溯'}</span></div>
       {!latest && <p className="evidence-outdated" role="status">当前已是版本 {latestVersion}。本页旧内容不能作为最新分析依据，也不能直接修改。</p>}
@@ -219,7 +222,7 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
         {writable && <button className="text-button" disabled={Boolean(draft) || adopt.isPending}
           onClick={() => { edit.resetIntent(); setDraft({ id: item.id, document_version: document.revision.version, text: item.text, unrecognized: item.unrecognized, reason: '' }) }}>修订片段 {item.position}</button>}
       </article>)}</div>
-    </div>}
+    </div></div>}
     {!bodyError && current.isSuccess && !current.data.document && !selected && <p className="empty-panel">尚未整理证据。下方选择一个有效完成的模拟解析，再明确采用。</p>}
     {draft && <EvidenceEditor draft={draft} change={setDraft} error={edit.error} busy={edit.isPending}
       allowed={Boolean(writable && draft.document_version === document?.revision.version)}
