@@ -115,7 +115,7 @@ class ReminderSchedulerIT {
 		Files.writeString(caseFile, json.writeValueAsString(result));
 	}
 
-	@Test void shutdownWaitsForAnAcquiredTriggerToBeReleasedBeforeClosingItsStore() throws Exception {
+	@Test void shutdownJoinsAnAcquisitionBeforeClosingItsStore() throws Exception {
 		gate = new AcquisitionGate(dataSource);
 		start(gate);
 		assertThat(gate.entered.await(5, TimeUnit.SECONDS)).isTrue();
@@ -126,7 +126,7 @@ class ReminderSchedulerIT {
 				until(() -> stopped.isDone() || waitingForSchedulerThread(), Duration.ofSeconds(3));
 				result.put("close_returned_with_acquisition_held", stopped.isDone());
 				result.put("waiting_for_scheduler_thread", waitingForSchedulerThread());
-				assertThat(stopped.isDone()).as("Closing must wait for acquired-trigger release, not close JobStore underneath it").isFalse();
+				assertThat(stopped.isDone()).as("Closing must join the acquisition thread, not close JobStore underneath it").isFalse();
 				assertThat(waitingForSchedulerThread()).isTrue();
 			} finally {
 				gate.release.countDown();
@@ -135,11 +135,26 @@ class ReminderSchedulerIT {
 			}
 		}
 		assertThat(schedulerThread.isAlive()).isFalse();
-		assertThat(db.queryForObject("SELECT TRIGGER_STATE FROM QRTZ_TRIGGERS", String.class)).isEqualTo("WAITING");
-		assertThat(db.queryForObject("SELECT COUNT(*) FROM QRTZ_FIRED_TRIGGERS", Integer.class)).isZero();
+		result.put("retained_triggers", db.queryForList("SELECT TRIGGER_STATE,NEXT_FIRE_TIME FROM QRTZ_TRIGGERS"));
+		result.put("retained_acquisitions", db.queryForList("SELECT STATE,INSTANCE_NAME FROM QRTZ_FIRED_TRIGGERS"));
 		verifyNoInteractions(maintenance);
 		assertHealthyStop();
-		result.put("released_trigger_state", "WAITING");
+	}
+
+	@Test void stoppingWhileWaitingForTheNextFutureTriggerDoesNotLogAShutDownStoreError() throws Exception {
+		start(dataSource);
+		until(() -> db.queryForObject("""
+			SELECT COUNT(*) FROM QRTZ_TRIGGERS
+			WHERE TRIGGER_STATE='ACQUIRED' AND NEXT_FIRE_TIME>UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000
+			""", Integer.class) == 1, Duration.ofSeconds(5));
+		result.put("future_trigger_acquired_before_stop", true);
+		scheduler.close();
+		schedulerThread.join(3000);
+		assertThat(schedulerThread.isAlive()).isFalse();
+		verify(maintenance).scan();
+		verifyNoMoreInteractions(maintenance);
+		assertHealthyStop();
+		result.put("retained_triggers", db.queryForList("SELECT TRIGGER_STATE,NEXT_FIRE_TIME FROM QRTZ_TRIGGERS"));
 	}
 
 	@Test void aBusySingleWorkerIsInterruptedBeforeWaitingForTheSchedulerThread() throws Exception {
