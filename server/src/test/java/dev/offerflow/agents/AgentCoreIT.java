@@ -11,6 +11,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.*;
 import dev.offerflow.applications.ApplicationModels;
 import dev.offerflow.assets.AssetModels;
+import dev.offerflow.assets.AssetService;
+import dev.offerflow.assets.UploadPolicy;
 import dev.offerflow.common.AppException;
 import dev.offerflow.evidence.EvidenceModels;
 import dev.offerflow.jobs.*;
@@ -710,6 +712,193 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		record("multi-source-cleanup-hook", Map.of("active_for_update_on_held_target", observed, "run", queued.id(),
 			"completion_incomplete_while_target_held", true, "observation", "Own schema/account/processlist, exact completion connection and asset",
 			"job", jobs.get(alice.id, queued.job().id()), "mainline_asset_cleanup_not_integrated", true));
+	}
+
+	@Test void actualAssetDeletionPurgesEveryReviewRevisionWithoutResettingUnknownUsage() throws Exception {
+		var asset = ready(alice, 1);
+		var waiting = execute(agents.create(alice.id, UUID.randomUUID(), new Create(alice.application, alice.interview,
+			input(alice, List.of(new Selection(asset.id(), null, true))), Scenario.SUCCESS, true)));
+		assertThat(waiting.state()).isEqualTo(State.WAITING_INPUT);
+		var document = importEvidence(alice, asset);
+		var other = sample(alice);
+		var resumed = agents.resume(alice.id, waiting.id(), UUID.randomUUID(), new Resume(waiting.version(),
+			input(alice, List.of(new Selection(asset.id(), document.revision().id(), true),
+				new Selection(other.asset().id(), other.document().revision().id(), true))), true));
+		var completedLease = claim(resumed);
+		var report = handler.execute(completedLease);
+		assertThat(jobs.complete(completedLease, report)).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var completed = agents.get(alice.id, resumed.id());
+		assertThat(completed.state()).isEqualTo(State.COMPLETED);
+		assertThat(agents.history(alice.id, completed.id())).hasSize(2);
+		var independent = execute(submit(other, Scenario.SUCCESS));
+		var unknown = submit(new Sample(asset, document), Scenario.TIMEOUT_UNKNOWN);
+		for (var attempt = 0; attempt < 3; attempt++) {
+			unknown = execute(unknown);
+			if (unknown.state() == State.RETRY_WAIT) due(unknown.job().id());
+		}
+		assertThat(unknown.state()).isEqualTo(State.FAILED);
+		assertThat(unknown.usage().unknownMicros()).isEqualTo(3_000_000);
+		var queued = submit(new Sample(asset, document), Scenario.SUCCESS);
+		var foreign = agents.create(bob.id, UUID.randomUUID(), request(bob, sample(bob), Scenario.SUCCESS));
+		var changed = evidence.edit(alice.id, document.items().getFirst().id(), UUID.randomUUID(),
+			new EvidenceModels.Edit(document.currentVersion(), "Synthetic later private body", false, "Synthetic later private reason"));
+		assertThat(changed.revision().version()).isEqualTo(2);
+		var references = cleanup.references(alice.id, asset.id());
+		assertThat(references).hasSize(4);
+		var ledger = cleanupLedger();
+		var resultId = jobMapper.steps(alice.id, completed.job().id()).getFirst().resultId();
+		var key = UUID.randomUUID();
+		var command = new AssetModels.VersionInput(asset.version());
+		var deleting = assets.delete(alice.id, asset.id(), key, command);
+		assertThat(assets.delete(alice.id, asset.id(), key, command).cleanup().id()).isEqualTo(deleting.cleanup().id());
+		for (var reference : references) assertThat(jobs.get(alice.id, reference.jobId()).inputAvailable()).isFalse();
+		assertThat(jobs.get(alice.id, queued.job().id()).state()).isEqualTo(JobModels.JobState.EXPIRED);
+		status(alice.get("/api/analyses/" + completed.id()), 404);
+		status(alice.get("/api/analyses/" + completed.id() + "/history"), 404);
+		status(alice.get("/api/analyses/" + completed.id() + "/actions/" + completed.actions().getFirst().id()), 404);
+
+		var purge = fixtureOriginalBarrier(deleting);
+		var proof = assets.purgeDerived(purge);
+		assertThat(jobs.complete(purge, json.writeValueAsString(proof))).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		assertThat(assets.get(alice.id, asset.id()).state()).isEqualTo(AssetModels.State.DELETED);
+		for (var run : List.of(completed.id(), unknown.id(), queued.id())) assertPrivateReviewPurged(run);
+		for (var reference : references) {
+			assertThat(jobMapper.input(alice.id, reference.jobInputId()).content()).isEqualTo("{\"purged\":true}");
+		}
+		var stored = jobMapper.steps(alice.id, completed.job().id()).getFirst();
+		assertThat(stored.resultId()).isEqualTo(resultId);
+		assertThat(stored.state()).isEqualTo(JobModels.StepState.COMPLETED);
+		assertThat(json.readTree(stored.resultJson()).get("redacted").asBoolean()).isTrue();
+		assertThat(jobs.complete(completedLease, report)).isEqualTo(JobModels.FinishStatus.STALE);
+		assertThat(jobs.complete(completedLease, stored.resultJson())).isEqualTo(JobModels.FinishStatus.STALE);
+		assertThat(jobMapper.steps(alice.id, completed.job().id()).getFirst()).isEqualTo(stored);
+		for (var table : List.of("evidence_documents", "evidence_revisions", "evidence_fragments")) {
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id=? AND asset_id=?",
+				Integer.class, alice.id.toString(), asset.id().toString())).as(table).isZero();
+		}
+		assertThat(cleanupLedger()).isEqualTo(ledger);
+		assertThat(agents.get(alice.id, independent.id())).isEqualTo(independent);
+		assertThat(agents.get(bob.id, foreign.id())).isEqualTo(foreign);
+		assertThat(evidence.revision(alice.id, other.asset().id(), other.document().revision().id())).isEqualTo(other.document());
+		noFormalWrites();
+		record("actual-asset-review-purge", Map.of("asset", assets.get(alice.id, asset.id()), "executions", references,
+			"retained_unknown_micros", unknown.usage().unknownMicros(), "ledger_unchanged", true,
+			"historical_and_current_private_content_removed", true, "unrelated_reviews_unchanged", true,
+			"original_barrier", "Explicit checkpoint fixture, not a physical S3 cleanup claim"));
+	}
+
+	@Test void actualDerivedPurgeRollsBackAgentRedactionAndRejectsAnExpiredLease() throws Exception {
+		var sample = sample(alice);
+		var completed = execute(submit(sample, Scenario.SUCCESS));
+		var deleting = assets.delete(alice.id, sample.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(sample.asset().version()));
+		var purge = fixtureOriginalBarrier(deleting);
+		var before = privateCleanupRows();
+		new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+			assertThat(assets.purgeDerived(purge).assetId()).isEqualTo(sample.asset().id());
+			assertPrivateReviewPurged(completed.id());
+			assertThat(count("evidence_bodies", alice.id)).isZero();
+			tx.setRollbackOnly();
+		});
+		assertThat(privateCleanupRows()).isEqualTo(before);
+		expire(purge.event().jobId());
+		var expired = privateCleanupRows();
+		assertThatExceptionOfType(JobWorker.WorkFailure.class).isThrownBy(() -> assets.purgeDerived(purge));
+		assertThat(privateCleanupRows()).isEqualTo(expired);
+		assertThat(jobs.recover(purge.event().jobId())).isTrue();
+		due(purge.event().jobId());
+		var replacement = claimPurge(deleting.cleanup().id());
+		assertThat(replacement.generation()).isGreaterThan(purge.generation());
+		var proof = assets.purgeDerived(replacement);
+		assertThat(jobs.complete(replacement, json.writeValueAsString(proof))).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		assertPrivateReviewPurged(completed.id());
+		assertThat(assets.get(alice.id, sample.asset().id()).state()).isEqualTo(AssetModels.State.DELETED);
+		record("actual-review-purge-rollback", Map.of("whole_transaction_rolled_back", true, "expired_lease_rejected", true,
+			"replacement_generation", replacement.generation(), "original_barrier", "Explicit synthetic checkpoint fixture"));
+	}
+
+	@Test void deletionKeepsThePhysicalCallSlotUntilItsActualReturnAndRejectsLatePrivateContent() throws Exception {
+		var sample = sample(alice);
+		var queued = submit(sample, Scenario.SUCCESS);
+		var entered = new CountDownLatch(1);
+		var release = new CountDownLatch(1);
+		var blocked = withModel(context -> {
+			entered.countDown();
+			try {
+				if (!release.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("Synthetic invocation barrier was not released");
+			} catch (InterruptedException interrupted) {
+				Thread.currentThread().interrupt(); throw new IllegalStateException(interrupted);
+			}
+			return new ModelResponse(null, null);
+		});
+		try (var pool = Executors.newSingleThreadExecutor()) {
+			var running = pool.submit(() -> worker(blocked).process(event(queued)));
+			try {
+				assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+				assertThat(usageMapper.heldSlots(alice.id)).isEqualTo(1);
+				var ledger = cleanupLedger();
+				var deleting = assets.delete(alice.id, sample.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(sample.asset().version()));
+				assertThat(jobs.get(alice.id, queued.job().id()).inputAvailable()).isFalse();
+				var purge = fixtureOriginalBarrier(deleting);
+				assertThat(jobs.complete(purge, json.writeValueAsString(assets.purgeDerived(purge)))).isEqualTo(JobModels.FinishStatus.COMMITTED);
+				assertPrivateReviewPurged(queued.id());
+				assertThat(cleanupLedger()).isEqualTo(ledger);
+				assertThat(running.isDone()).isFalse();
+				assertThat(usageMapper.heldSlots(alice.id)).isEqualTo(1);
+			} finally { release.countDown(); }
+			assertThat(running.get(15, TimeUnit.SECONDS).persistence()).isEqualTo(JobModels.FinishStatus.STALE);
+		}
+		assertPrivateReviewPurged(queued.id());
+		assertThat(usageMapper.heldSlots(alice.id)).isZero();
+		assertThat(usage.agentSummary(alice.id, queued.id()).unknownMicros()).isEqualTo(1_000_000);
+		status(alice.get("/api/analyses/" + queued.id()), 404);
+		record("actual-delete-in-flight-review", Map.of("slot_retained_during_physical_call", true,
+			"slot_released_only_after_return", true, "retained_unknown_micros", 1_000_000,
+			"model", "Barrier-controlled local response with absent usage; no external provider",
+			"original_barrier", "Explicit synthetic checkpoint fixture"));
+	}
+
+	private JobModels.Lease fixtureOriginalBarrier(AssetModels.View deleting) {
+		var original = jobs.claim(jobMapper.envelope(deleting.cleanup().dispatches().getFirst().id()), UUID.randomUUID()).lease();
+		assertThat(original).isNotNull();
+		assertThat(jobs.complete(original, json.writeValueAsString(
+			new AssetModels.Cleanup(deleting.id(), UploadPolicy.CLEANUP_STRATEGY, 0, true)))).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		return claimPurge(deleting.cleanup().id());
+	}
+
+	private JobModels.Lease claimPurge(UUID id) {
+		var job = jobs.get(alice.id, id);
+		var step = job.steps().stream().filter(item -> item.name().equals(AssetService.PURGE_STEP)).findFirst().orElseThrow();
+		var dispatch = job.dispatches().stream().filter(item -> item.stepId().equals(step.id())
+			&& item.attempt() == step.attempt() + 1).findFirst().orElseThrow();
+		var claim = jobs.claim(jobMapper.envelope(dispatch.id()), UUID.randomUUID());
+		assertThat(claim.status()).isEqualTo(JobModels.ClaimStatus.ACQUIRED);
+		return claim.lease();
+	}
+
+	private void assertPrivateReviewPurged(UUID run) {
+		assertThat(mapper.row(alice.id, run).redactedAt()).isNotNull();
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_inputs WHERE run_id=? AND content_json IS NOT NULL", Integer.class, run.toString())).isZero();
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_actions WHERE run_id=? AND (request_json IS NOT NULL OR response_json IS NOT NULL OR summary IS NOT NULL)",
+			Integer.class, run.toString())).isZero();
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_sources WHERE run_id=? AND (document_id IS NOT NULL OR revision_id IS NOT NULL)",
+			Integer.class, run.toString())).isZero();
+	}
+
+	private Map<String, Object> cleanupLedger() {
+		return Map.of("reservations", db.queryForList("SELECT * FROM usage_reservations ORDER BY id"),
+			"budgets", db.queryForList("SELECT * FROM usage_budgets ORDER BY budget_key"),
+			"slots", db.queryForList("SELECT * FROM usage_execution_slots ORDER BY owner_id,step_id,generation"),
+			"recoveries", db.queryForList("SELECT * FROM usage_slot_recoveries ORDER BY id"));
+	}
+
+	private Map<String, Object> privateCleanupRows() {
+		var rows = new LinkedHashMap<String, Object>();
+		for (var table : List.of("assets", "material_parses", "evidence_documents", "evidence_revisions", "evidence_fragments",
+				"evidence_bodies", "agent_runs", "agent_inputs", "agent_sources", "agent_actions", "job_input_snapshots", "job_steps")) {
+			rows.put(table, db.queryForList("SELECT * FROM " + table + " WHERE owner_id=? ORDER BY 1,2", alice.id.toString()));
+		}
+		rows.put("ledger", cleanupLedger());
+		return rows;
 	}
 
 	private String admit(JobModels.Lease lease) {
