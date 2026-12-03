@@ -33,7 +33,7 @@ class OriginalStoreTest {
 			return new ResponseInputStream<>(GetObjectResponse.builder().contentLength(100L).metadata(Map.of("sha256", "a".repeat(64))).build(),
 				AbortableInputStream.create(stream, stream::abort));
 		});
-		try (var spool = new AssetSpool(temp, "worker")) {
+		try (var spool = new AssetSpool(temp.toRealPath(), "worker")) {
 			var store = new OriginalStore(s3, "synthetic-owned-bucket", spool);
 			var failure = new AtomicReference<Throwable>();
 			var maximum = interrupt ? Duration.ofSeconds(5) : Duration.ofMillis(200);

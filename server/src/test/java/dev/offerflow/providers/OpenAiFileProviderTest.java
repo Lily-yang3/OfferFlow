@@ -29,7 +29,7 @@ class OpenAiFileProviderTest {
 		var media = new AssetModels.Media(format, SyntheticAssets.sha256(bytes), bytes.length,
 			format.kind() == AssetModels.Kind.AUDIO ? 1000L : null, format.kind() == AssetModels.Kind.IMAGE ? 24 : null,
 			format.kind() == AssetModels.Kind.IMAGE ? 16 : null, format == AssetModels.Format.PDF ? 2 : null);
-		try (var stub = new OpenAiFixture(); var client = new OpenAiClient(stub.settings(), JSON); var spool = new AssetSpool(temp, "worker")) {
+		try (var stub = new OpenAiFixture(); var client = new OpenAiClient(stub.settings(), JSON); var spool = new AssetSpool(temp.toRealPath(), "worker")) {
 			var source = source(media, stub.settings().parseQuote(JSON, media));
 			var inputs = mock(OriginalInputs.class);
 			var file = spool.receive(new ByteArrayInputStream(bytes), bytes.length);
@@ -89,7 +89,7 @@ class OpenAiFileProviderTest {
 	@Test void missingUsageCanCarryValidatedTextButAnInventedLocatorOrExtraFieldCannot() throws Exception {
 		var bytes = SyntheticAssets.image("png", 2, 2);
 		var media = new AssetModels.Media(AssetModels.Format.PNG, SyntheticAssets.sha256(bytes), bytes.length, null, 2, 2, null);
-		try (var stub = new OpenAiFixture(); var client = new OpenAiClient(stub.settings(), JSON); var spool = new AssetSpool(temp, "worker")) {
+		try (var stub = new OpenAiFixture(); var client = new OpenAiClient(stub.settings(), JSON); var spool = new AssetSpool(temp.toRealPath(), "worker")) {
 			var inputs = mock(OriginalInputs.class);
 			when(inputs.open(any(), any(), anyLong(), any(), anyLong(), any())).thenAnswer(call ->
 				spool.receive(new ByteArrayInputStream(bytes), bytes.length));

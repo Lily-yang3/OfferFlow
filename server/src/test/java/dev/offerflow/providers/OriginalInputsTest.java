@@ -24,7 +24,7 @@ class OriginalInputsTest {
 		@SuppressWarnings("unchecked") ObjectProvider<OriginalStore> stores = mock(ObjectProvider.class);
 		when(stores.getIfAvailable()).thenReturn(store);
 		when(assets.readableOriginal(row.ownerId(), row.id())).thenReturn(row).thenThrow(AppException.notFound());
-		try (var spool = new AssetSpool(temp, "worker")) {
+		try (var spool = new AssetSpool(temp.toRealPath(), "worker")) {
 			var file = spool.receive(new ByteArrayInputStream(bytes), bytes.length);
 			when(store.verified(eq(row), any(Duration.class))).thenReturn(file);
 			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() ->

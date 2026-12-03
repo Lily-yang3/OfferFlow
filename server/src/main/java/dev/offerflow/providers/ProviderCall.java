@@ -26,6 +26,7 @@ public final class ProviderCall {
 	public synchronized Long failureCharge(Long reported) {
 		// Close the send gate before settling zero, including an outer timeout racing the invocation thread.
 		cancelled = true;
-		return billableStarted ? reported : 0L;
+		if (!billableStarted) return 0L;
+		return reported;
 	}
 }
