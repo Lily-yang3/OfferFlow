@@ -5,7 +5,7 @@ import { ApiError } from '../../api/client'
 import { calendarApi } from '../../api/calendar'
 import type { Plan, PlanPage } from '../../api/plans'
 import { sameBinding } from '../../api/plans'
-import { isCurrentUser } from '../../session'
+import { clearPrivateSessionState, isCurrentUser, privateSessionPrefix } from '../../session'
 
 export type PlanScope = { owner: string; application: string; interview: string; analysis: string }
 export const planKeys = {
@@ -15,6 +15,7 @@ export const planKeys = {
   list: (scope: PlanScope) => [...planKeys.context(scope), 'list'] as const,
   plan: (scope: PlanScope, id: string) => [...planKeys.context(scope), 'plan', id] as const,
 }
+export const submissionStoragePrefix = (owner: string) => `${privateSessionPrefix}${owner}:plans:submissions:`
 export const unreadablePlan = (error: unknown) => error instanceof ApiError
   && (error.status === 403 || error.status === 404 || error.code === 'PLAN_SOURCE_UNAVAILABLE')
 export const uncertainPlan = (error: unknown) => error instanceof ApiError
@@ -34,7 +35,8 @@ export function usePlanGuard(scope: PlanScope) {
     blocked.current = true
     controller.current.abort()
     known.current.clear()
-    setRejection(error)
+    const cleanupError = clearPrivateSessionState({ prefix: submissionStoragePrefix(scope.owner) })
+    setRejection(cleanupError ? new Error(`${error.message} ${cleanupError.message}`) : error)
     void cache.cancelQueries({ queryKey: planKeys.all(scope.owner) })
     cache.removeQueries({ queryKey: planKeys.all(scope.owner) })
     for (const mutation of cache.getMutationCache().getAll()) {

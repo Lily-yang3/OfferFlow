@@ -21,6 +21,7 @@ const binding = z.object({
   plan_revision: count, input_id: uuid, input_sha256: digest, sources_sha256: digest,
   calendar_revision: count, actions_sha256: digest,
 }) satisfies z.ZodType<PlanBinding>
+export const planBindingSchema = binding
 export const planItemSchema = z.object({
   id: uuid, title: z.string().min(1, '请输入任务名称。').max(160), notes: z.string().max(2000).nullable().optional(),
   reason: z.string().min(1, '请输入采用这项任务的理由。').max(2000),

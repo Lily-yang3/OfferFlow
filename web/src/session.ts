@@ -4,8 +4,23 @@ import { api, ApiError, resetSessionRequests } from './api/client'
 import type { User } from './api/client'
 
 const sessionKey = ['session'] as const
+export const privateSessionPrefix = 'offerflow:private:'
 let sessionNotice: string | null = null
 const noticeListeners = new Set<() => void>()
+
+export function clearPrivateSessionState({ keepOwner, prefix = privateSessionPrefix }: { keepOwner?: string; prefix?: string } = {}) {
+  try {
+    const storage = window.sessionStorage
+    for (let index = storage.length - 1; index >= 0; index--) {
+      const key = storage.key(index)
+      if (key?.startsWith(prefix) && !(keepOwner && key.startsWith(`${privateSessionPrefix}${keepOwner}:`))) storage.removeItem(key)
+    }
+    return null
+  } catch (error) {
+    if (!(error instanceof DOMException) || !['SecurityError', 'QuotaExceededError'].includes(error.name)) throw error
+    return new Error('无法清除本页的私有操作恢复记录，请关闭此标签页。')
+  }
+}
 
 function notice(message: string | null) {
   sessionNotice = message
@@ -45,7 +60,8 @@ export function isCurrentUser(id: unknown): boolean {
 }
 
 export function setSession(user: User | null, message: string | null = null) {
-  notice(message)
+  const cleanupError = clearPrivateSessionState()
+  notice([message, cleanupError?.message].filter(Boolean).join(' ') || null)
   resetSessionRequests()
   void queryClient.cancelQueries({ queryKey: sessionKey, exact: true })
   queryClient.setQueryData(sessionKey, user)
@@ -61,7 +77,8 @@ export function useSession() {
       const user = await api.me(signal)
       const previous = queryClient.getQueryData<User | null>(sessionKey)
       if (previous !== undefined && previous?.id !== user?.id) {
-        notice(user === null && previous ? '会话已到期，请重新登录后继续。' : null)
+        const cleanupError = clearPrivateSessionState()
+        notice([user === null && previous ? '会话已到期，请重新登录后继续。' : null, cleanupError?.message].filter(Boolean).join(' ') || null)
         resetSessionRequests()
         queryClient.setQueryData(sessionKey, user)
         void queryClient.cancelQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
@@ -76,6 +93,10 @@ export function useSession() {
   const resolved = session.data !== undefined
   useEffect(() => {
     if (!resolved) return
+    const cleanupError = clearPrivateSessionState({ keepOwner: owner })
+    if (cleanupError && !sessionNotice?.includes(cleanupError.message)) {
+      notice([sessionNotice, cleanupError.message].filter(Boolean).join(' '))
+    }
     // Reclaim queries an outgoing observer may have rebuilt before its route unmounted.
     queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' && query.queryKey[1] !== owner })
   }, [owner, resolved])

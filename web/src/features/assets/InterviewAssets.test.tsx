@@ -284,6 +284,10 @@ describe('owned interview originals', () => {
     const events = userEvent.setup()
     mount()
     const deleteButton = await screen.findByRole('button', { name: '删除素材' })
+    const savedPlanKey = `offerflow:private:${user.id}:plans:submissions:synthetic-original-operation`
+    const otherSavedPlanKey = 'offerflow:private:77777777-7777-4777-8777-777777777777:plans:submissions:synthetic-foreign-operation'
+    window.sessionStorage.setItem(savedPlanKey, 'synthetic original operation metadata')
+    window.sessionStorage.setItem(otherSavedPlanKey, 'synthetic foreign operation metadata')
     queryClient.setQueryData(foreignAnalysisKey, { text: 'synthetic cached private content' })
     queryClient.setQueryData(foreignPlanKey, { text: 'synthetic other-owner plan' })
     expect(queryClient.getQueryData(foreignAnalysisKey)).toEqual({ text: 'synthetic cached private content' })
@@ -297,6 +301,8 @@ describe('owned interview originals', () => {
     expect(queryClient.getQueryData(otherKey)).toEqual({ text: 'synthetic cached private content' })
     expect(queryClient.getQueryData(foreignAnalysisKey)).toEqual({ text: 'synthetic cached private content' })
     expect(queryClient.getQueryData(foreignPlanKey)).toEqual({ text: 'synthetic other-owner plan' })
+    expect(window.sessionStorage.getItem(savedPlanKey)).toBeNull()
+    expect(window.sessionStorage.getItem(otherSavedPlanKey)).toBe('synthetic foreign operation metadata')
     expect(analysisSignal?.aborted).toBe(true)
     expect(isCancelledError(await analysis)).toBe(true)
     expect(planSignal?.aborted).toBe(true)
@@ -308,6 +314,7 @@ describe('owned interview originals', () => {
     })
     expect(queryClient.getQueryData(analysisHistoryKey)).toBeUndefined()
     expect(queryClient.getQueryData(planStatusKey)).toBeUndefined()
+    expect(window.sessionStorage.getItem(savedPlanKey)).toBeNull()
   })
 
   it('rejects a successful deletion label without a complete durable progress record', async () => {

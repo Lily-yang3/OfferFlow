@@ -18,6 +18,11 @@ import {
 } from './fixtures'
 
 const scope = { owner: fixtureUser.id, application: fixtureApplication.id, interview: fixtureInterview.id, analysis: fixtureRunId }
+const recoveryKey = `offerflow:private:${scope.owner}:plans:submissions:${scope.application}:${scope.interview}:${scope.analysis}:${planId}`
+const savedOperation = () => {
+  const value = window.sessionStorage.getItem(recoveryKey)
+  return value === null ? null : JSON.parse(value)
+}
 let plan: Plan
 let confirmation: PlanConfirmation
 let submission: PlanSubmission
@@ -31,7 +36,7 @@ beforeEach(() => {
   plan = fixturePlan(); confirmation = fixtureConfirmation(plan); submission = fixtureSubmission()
   analysis = fixtureRun(); calendar = { ...calendarSettings }; capabilities = { ...fixtureCapabilities }; requests = []
 })
-afterEach(() => { cleanup(); setSession(null); queryClient.clear(); focusManager.setFocused(undefined) })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); setSession(null); queryClient.clear(); focusManager.setFocused(undefined) })
 const writes = () => requests.filter(item => item.init?.method && item.init.method !== 'GET')
 const body = (request: { init?: RequestInit }) => JSON.parse(String(request.init?.body))
 function base(path: string, init?: RequestInit): Response | null {
@@ -328,6 +333,7 @@ describe('plan review, confirmation and owned request boundaries', () => {
       await events.click(screen.getByRole('button', { name: '获取服务端确认（尚不执行）' }))
     } else { await review(events); await execute(events) }
     await waitFor(() => expect(release).toBeDefined())
+    if (operation === 'submissions') expect(savedOperation()).not.toBeNull()
     await act(async () => {
       await queryClient.cancelQueries({ queryKey: planKeys.all(scope.owner) })
       queryClient.removeQueries({ queryKey: planKeys.all(scope.owner) })
@@ -338,6 +344,7 @@ describe('plan review, confirmation and owned request boundaries', () => {
     expect(screen.queryByText(plan.items[0].title)).not.toBeInTheDocument()
     expect(queryClient.getQueryCache().getAll().some(query => query.queryKey[0] === 'plans')).toBe(false)
     expect(queryClient.getMutationCache().getAll().some(value => value.options.mutationKey?.[0] === 'plans')).toBe(false)
+    expect(savedOperation()).toBeNull()
   })
 
   it('does not retain an old owner or deliver its late submission into another account', async () => {
@@ -354,6 +361,7 @@ describe('plan review, confirmation and owned request boundaries', () => {
     mount()
     await review(events); await execute(events)
     await waitFor(() => expect(release).toBeDefined())
+    expect(savedOperation()).not.toBeNull()
     await act(async () => setSession({ ...fixtureUser, id: '11111111-1111-4111-8111-111111111112', display_name: '合成另一账号' }))
     await screen.findByText('合成另一账号')
     await act(async () => release(Response.json(completedSubmission())))
@@ -361,6 +369,7 @@ describe('plan review, confirmation and owned request boundaries', () => {
     expect(screen.queryByText(plan.items[0].title)).not.toBeInTheDocument()
     expect(screen.queryByText('正式资源已创建 · 原提交结果')).not.toBeInTheDocument()
     expect(queryClient.getQueryCache().getAll().some(query => query.queryKey[0] === 'plans' && query.queryKey[1] === scope.owner)).toBe(false)
+    expect(savedOperation()).toBeNull()
   })
 
   it('cannot navigate back to a plan after its draft creation completes on an abandoned route', async () => {
@@ -574,10 +583,350 @@ describe('plan review, confirmation and owned request boundaries', () => {
     mount(`${plansBase}/${planId}?confirmation=${confirmationId}`)
     await screen.findByText('状态：读取时有效')
     expect(attempts).toBe(1)
-    await execute(events)
+    expect(screen.getByRole('button', { name: '提交正式计划' })).toBeDisabled()
+    await events.click(await screen.findByRole('button', { name: '重发保存的原提交请求' }))
     await screen.findByText('正式资源已创建 · 原提交结果')
     const commands = writes().filter(item => item.path.endsWith('/submissions'))
     expect(commands[1].init?.body).toBe(commands[0].init?.body)
     expect(new Headers(commands[1].init?.headers).get('Idempotency-Key')).toBe(new Headers(commands[0].init?.headers).get('Idempotency-Key'))
+  })
+
+  it('recovers a lost first commit receipt after a cold reload using the original consumed confirmation and binding', async () => {
+    let attempts = 0
+    fetcher((path, init) => {
+      if (path.endsWith('/submissions') && init?.method === 'POST') {
+        attempts++
+        submission = completedSubmission()
+        if (attempts === 1) {
+          confirmation = { ...confirmation, state: 'CONSUMED' }
+          plan = { ...plan, state: 'SUBMITTED', can_confirm: false, revision: 1,
+            binding: { ...plan.binding, plan_revision: 1 } }
+          calendar = { ...calendar, revision: 23 }
+          throw new TypeError('Synthetic committed transaction with a lost first receipt')
+        }
+        return Response.json(submission)
+      }
+      return confirmations(path, init)
+    })
+    const events = userEvent.setup()
+    mount()
+    await review(events); await execute(events)
+    await screen.findByRole('button', { name: '重发同一正式提交请求' })
+    const original = writes().find(item => item.path.endsWith('/submissions'))!
+    expect(savedOperation()).toEqual({
+      version: 1, scope, plan_id: planId, idempotency_key: new Headers(original.init?.headers).get('Idempotency-Key'),
+      request: body(original), submission_id: null,
+    })
+    cleanup(); queryClient.clear()
+    queryClient.setQueryData(['session'], fixtureUser)
+    mount()
+    await screen.findByText('计划版本 1 · 模拟来源标记保留')
+    const recover = await screen.findByRole('button', { name: '重发保存的原提交请求' })
+    await waitFor(() => expect(recover).toBeEnabled())
+    expect(attempts).toBe(1)
+    expect(screen.queryByText('正式资源已创建 · 原提交结果')).not.toBeInTheDocument()
+    await events.click(recover)
+    await screen.findByText('正式资源已创建 · 原提交结果')
+    const commands = writes().filter(item => item.path.endsWith('/submissions'))
+    expect(commands).toHaveLength(2)
+    expect(commands[1].init?.body).toBe(original.init?.body)
+    expect(body(commands[1]).binding.plan_revision).toBe(0)
+    expect(new Headers(commands[1].init?.headers).get('Idempotency-Key')).toBe(new Headers(original.init?.headers).get('Idempotency-Key'))
+    expect(writes().filter(item => item.path.endsWith('/confirmations'))).toHaveLength(1)
+    expect(screen.getByText(/原事务提交日历版本 5/)).toBeVisible()
+    expect(screen.getByText(/当前读取版本 23/)).toBeVisible()
+    expect(screen.getByRole('link', { name: '查看已创建学习任务' })).toHaveAttribute('href', `/learning/tasks/${taskId}`)
+    expect(savedOperation().submission_id).toBe(submissionId)
+  })
+
+  it.each(['EXPIRED', 'INVALIDATED'] as const)('leaves a cold failed result and %s confirmation together before starting a new review', async state => {
+    confirmation = fixtureConfirmation(plan, { state })
+    submission = fixtureSubmission({ state: 'FAILED', problem: 'PLAN_NOT_SCHEDULABLE' })
+    fetcher()
+    const events = userEvent.setup()
+    mount(`${plansBase}/${planId}?confirmation=${confirmationId}&submission=${submissionId}`)
+    await screen.findByText('正式写入失败，未声明已创建资源')
+    await events.click(screen.getByRole('button', { name: '重新核对并开始新的版本审核' }))
+    await waitFor(() => expect(screen.queryByText('计划、上下文或状态编号无效，未读取私有内容。')).not.toBeInTheDocument())
+    expect(await screen.findByRole('button', { name: '获取服务端确认（尚不执行）' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: '持久提交结果' })).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /我已逐项审核内容/ })).not.toBeChecked()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('does not refetch an empty confirmation when an old review refresh finishes after clearing its status identifiers', async () => {
+    let holdSnapshot = false
+    let release!: (response: Response) => void
+    confirmation = fixtureConfirmation(plan, { state: 'EXPIRED' })
+    submission = fixtureSubmission({ state: 'FAILED', problem: 'CONFIRMATION_EXPIRED' })
+    fetcher(path => holdSnapshot && path === `/api/plans/${planId}`
+      ? new Promise<Response>(resolve => { release = resolve }) : null)
+    const events = userEvent.setup()
+    mount(`${plansBase}/${planId}?confirmation=${confirmationId}&submission=${submissionId}`)
+    await screen.findByText('正式写入失败，未声明已创建资源')
+    holdSnapshot = true
+    await events.click(screen.getByRole('button', { name: '重新核对并开始新的版本审核' }))
+    await waitFor(() => expect(release).toBeDefined())
+    await waitFor(() => expect(screen.queryByRole('region', { name: '持久提交结果' })).not.toBeInTheDocument())
+    await act(async () => release(Response.json(plan)))
+    await waitFor(() => expect(screen.getByRole('button', { name: '刷新审核快照' })).toBeEnabled())
+    expect(requests.filter(item => item.path.includes('/confirmations/')).map(item => item.path)).toEqual([
+      `/api/plans/${planId}/confirmations/${confirmationId}`,
+    ])
+    expect(writes()).toHaveLength(0)
+  })
+
+  it.each(['refresh', 'edit'] as const)('requires fresh rejection consent before replacing a 409 intent after a newer draft %s', async mode => {
+    let attempts = 0
+    fetcher((path, init) => {
+      if (path.endsWith('/reject') && init?.method === 'POST') {
+        attempts++
+        if (attempts === 1) {
+          plan = { ...plan, revision: 1, binding: { ...plan.binding, plan_revision: 1 } }
+          return apiError(409, 'PLAN_REVISION_CONFLICT', '合成拒绝版本冲突。')
+        }
+        plan = { ...plan, state: 'REJECTED', can_confirm: false, revision: plan.revision + 1,
+          binding: { ...plan.binding, plan_revision: plan.revision + 1 } }
+        return Response.json(plan)
+      }
+      if (path === `/api/plans/${planId}` && init?.method === 'PUT') {
+        plan = { ...plan, items: body({ init }).items, revision: 2, binding: { ...plan.binding, plan_revision: 2 } }
+        return Response.json(plan)
+      }
+      return null
+    })
+    const events = userEvent.setup()
+    mount()
+    await events.click(await screen.findByRole('checkbox', { name: '拒绝这份草稿，不创建正式资源' }))
+    await events.click(screen.getByRole('button', { name: '确认拒绝草稿' }))
+    await screen.findByText('合成拒绝版本冲突。')
+    await events.click(screen.getByRole('button', { name: '刷新审核快照' }))
+    await screen.findByText('计划版本 1 · 模拟来源标记保留')
+    if (mode === 'edit') {
+      await events.click(screen.getByRole('button', { name: '编辑任务与安排' }))
+      await events.type(screen.getByLabelText('任务名称'), ' 新审核内容')
+      await events.click(screen.getByRole('checkbox', { name: /明确采用当前日历版本/ }))
+      await events.click(screen.getByRole('button', { name: '保存草稿，不执行' }))
+      await screen.findByText('计划版本 2 · 模拟来源标记保留')
+    }
+    expect(screen.getByRole('button', { name: '确认拒绝草稿' })).toBeDisabled()
+    await events.click(await screen.findByRole('button', { name: '采用当前版本重新准备拒绝' }))
+    expect(screen.getByRole('checkbox', { name: '拒绝这份草稿，不创建正式资源' })).not.toBeChecked()
+    expect(screen.getByRole('button', { name: '确认拒绝草稿' })).toBeDisabled()
+    expect(attempts).toBe(1)
+    await events.click(screen.getByRole('checkbox', { name: '拒绝这份草稿，不创建正式资源' }))
+    await events.click(screen.getByRole('button', { name: '确认拒绝草稿' }))
+    await screen.findByRole('heading', { name: '已拒绝 · 未执行' })
+    expect(writes().filter(item => item.path.endsWith('/reject')).map(body)).toEqual([
+      { revision: 0 }, { revision: mode === 'edit' ? 2 : 1 },
+    ])
+  })
+
+  it('retains the original uncertain rejection after a newer draft read instead of offering a new intent', async () => {
+    fetcher((path, init) => {
+      if (path.endsWith('/reject') && init?.method === 'POST') {
+        plan = { ...plan, revision: 1, binding: { ...plan.binding, plan_revision: 1 } }
+        return apiError(503, 'DEPENDENCY_UNAVAILABLE', '合成拒绝回执不确定。')
+      }
+      return null
+    })
+    const events = userEvent.setup()
+    mount()
+    await events.click(await screen.findByRole('checkbox', { name: '拒绝这份草稿，不创建正式资源' }))
+    await events.click(screen.getByRole('button', { name: '确认拒绝草稿' }))
+    await screen.findByText('合成拒绝回执不确定。')
+    await events.click(screen.getByRole('button', { name: '刷新审核快照' }))
+    await screen.findByText('计划版本 1 · 模拟来源标记保留')
+    expect(screen.queryByRole('button', { name: '采用当前版本重新准备拒绝' })).not.toBeInTheDocument()
+    await events.click(screen.getByRole('button', { name: '重发同一拒绝请求' }))
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes().map(body)).toEqual([{ revision: 0 }, { revision: 0 }])
+    expect(screen.getByRole('button', { name: '确认拒绝草稿' })).toBeDisabled()
+  })
+
+  it.each(['PROCESSING', 'FAILED'] as const)('restores a known %s status from minimal metadata without another submission or confirmation', async state => {
+    fetcher((path, init) => {
+      if (path.endsWith('/submissions') && init?.method === 'POST') {
+        submission = fixtureSubmission({ state, problem: state === 'FAILED' ? 'PLAN_NOT_SCHEDULABLE' : null })
+        return Response.json(submission, { status: state === 'PROCESSING' ? 202 : 200 })
+      }
+      return confirmations(path, init)
+    })
+    const events = userEvent.setup()
+    mount()
+    await review(events); await execute(events)
+    const text = state === 'PROCESSING' ? '正式写入处理中，尚未完成' : '正式写入失败，未声明已创建资源'
+    await screen.findByText(text)
+    expect(savedOperation().submission_id).toBe(submissionId)
+    const before = requests.length
+    cleanup(); queryClient.clear(); queryClient.setQueryData(['session'], fixtureUser)
+    mount()
+    await screen.findByText(text)
+    expect(requests.slice(before).some(item => item.path === `/api/plan-submissions/${submissionId}`)).toBe(true)
+    expect(writes().filter(item => item.path.endsWith('/submissions'))).toHaveLength(1)
+    expect(writes().filter(item => item.path.endsWith('/confirmations'))).toHaveLength(1)
+    expect(screen.queryByText('正式资源已创建 · 原提交结果')).not.toBeInTheDocument()
+  })
+
+  it('can explicitly leave a verified failed saved submission without mislabelling a new review as a replay', async () => {
+    fetcher((path, init) => {
+      if (path.endsWith('/submissions') && init?.method === 'POST') {
+        submission = fixtureSubmission({ state: 'FAILED', problem: 'CONFIRMATION_INVALIDATED' })
+        confirmation = { ...confirmation, state: 'INVALIDATED' }
+        return Response.json(submission)
+      }
+      return confirmations(path, init)
+    })
+    const events = userEvent.setup()
+    mount()
+    await review(events); await execute(events)
+    await screen.findByText('正式写入失败，未声明已创建资源')
+    cleanup(); queryClient.clear(); queryClient.setQueryData(['session'], fixtureUser)
+    mount()
+    await screen.findByText('状态：已失效')
+    await screen.findByText('正式写入失败，未声明已创建资源')
+    expect(savedOperation()).not.toBeNull()
+    await events.click(await screen.findByRole('button', { name: '重新核对并开始新的版本审核' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: '原提交恢复' })).not.toBeInTheDocument())
+    expect(savedOperation()).toBeNull()
+    expect(screen.queryByRole('region', { name: '持久提交结果' })).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /我已逐项审核内容/ })).not.toBeChecked()
+    expect(writes()).toHaveLength(2)
+  })
+
+  it('preserves the original request but not a late receipt after leaving, then clears it when the session changes away from plans', async () => {
+    let release!: (response: Response) => void
+    let signal: AbortSignal | undefined
+    fetcher((path, init) => {
+      if (path.endsWith('/submissions') && init?.method === 'POST') {
+        signal = init.signal ?? undefined
+        return new Promise<Response>(resolve => { release = resolve })
+      }
+      return confirmations(path, init)
+    })
+    const events = userEvent.setup()
+    mount()
+    await review(events); await execute(events)
+    await waitFor(() => expect(release).toBeDefined())
+    const original = savedOperation()
+    expect(original).not.toBeNull()
+    await events.click(screen.getByRole('link', { name: '离开审核页' }))
+    await screen.findByText('页面不存在')
+    await act(async () => release(Response.json(completedSubmission())))
+    expect(signal?.aborted).toBe(true)
+    expect(savedOperation()).toEqual(original)
+    expect(savedOperation().submission_id).toBeNull()
+    await act(async () => setSession({ ...fixtureUser, id: '11111111-1111-4111-8111-111111111112' }))
+    expect(savedOperation()).toBeNull()
+    expect(writes()).toHaveLength(2)
+  })
+
+  it('clears saved metadata on an actual source tombstone before a delayed submission receipt can return', async () => {
+    let deleted = false
+    let release!: (response: Response) => void
+    fetcher((path, init) => {
+      if (path.endsWith('/submissions') && init?.method === 'POST') return new Promise<Response>(resolve => { release = resolve })
+      if (deleted && path === `/api/plans/${planId}`) return apiError(404, 'PLAN_SOURCE_UNAVAILABLE', '合成来源墓碑。')
+      return confirmations(path, init)
+    })
+    const events = userEvent.setup()
+    mount()
+    await review(events); await execute(events)
+    await waitFor(() => expect(release).toBeDefined())
+    expect(savedOperation()).not.toBeNull()
+    deleted = true
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: planKeys.plan(scope, planId), exact: true }) })
+    await screen.findByText('合成来源墓碑。')
+    expect(savedOperation()).toBeNull()
+    await act(async () => release(Response.json(completedSubmission())))
+    expect(savedOperation()).toBeNull()
+    expect(screen.queryByText(plan.items[0].title)).not.toBeInTheDocument()
+    expect(screen.queryByText('正式资源已创建 · 原提交结果')).not.toBeInTheDocument()
+    expect(queryClient.getQueryCache().getAll().some(query => query.queryKey[0] === 'plans')).toBe(false)
+  })
+
+  it.each(['wrong-context', 'unsafe-url', 'changed-binding'] as const)('refuses %s recovery metadata without reconstructing an intent or reading an unverified status', async kind => {
+    fetcher((path, init) => path.endsWith('/submissions') && init?.method === 'POST'
+      ? Promise.reject(new TypeError('Synthetic missing receipt')) : confirmations(path, init))
+    const events = userEvent.setup()
+    mount()
+    await review(events); await execute(events)
+    await screen.findByRole('button', { name: '重发同一正式提交请求' })
+    const record = savedOperation()
+    if (kind === 'wrong-context') record.scope.interview = '88888888-8888-4888-8888-888888888887'
+    if (kind === 'unsafe-url') record.result_url = 'https://invalid.example/private-status'
+    if (kind === 'changed-binding') record.request.binding.actions_sha256 = 'a'.repeat(64)
+    window.sessionStorage.setItem(recoveryKey, JSON.stringify(record))
+    cleanup(); queryClient.clear(); queryClient.setQueryData(['session'], fixtureUser)
+    const before = requests.length
+    mount()
+    await screen.findByText(kind === 'wrong-context' ? '保存的原提交操作与当前账号或计划上下文不匹配，未恢复或重发。'
+      : kind === 'unsafe-url' ? '保存的原提交操作无法校验，未恢复或重发，也不会替换它另建提交。请保留原结果地址核对。'
+        : '确认与保存的原提交绑定不一致，不能重发。')
+    expect(screen.getByRole('button', { name: '提交正式计划' })).toBeDisabled()
+    expect(requests.slice(before).some(item => item.path.startsWith('/api/plan-submissions/') || item.path.startsWith('http'))).toBe(false)
+    expect(writes()).toHaveLength(2)
+    if (kind !== 'changed-binding') {
+      expect(requests.slice(before).some(item => item.path.includes('/confirmations/'))).toBe(false)
+    } else expect(screen.getByRole('button', { name: '重发保存的原提交请求' })).toBeDisabled()
+  })
+
+  it('fails closed before sending when recovery metadata cannot be saved, then explicitly retries the frozen request', async () => {
+    fetcher((path, init) => {
+      if (path.endsWith('/submissions') && init?.method === 'POST') {
+        submission = completedSubmission()
+        return Response.json(submission)
+      }
+      return confirmations(path, init)
+    })
+    const events = userEvent.setup()
+    mount()
+    await review(events)
+    const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Synthetic full storage', 'QuotaExceededError') })
+    await execute(events)
+    await screen.findByText(/无法保存原提交操作/)
+    expect(writes().filter(item => item.path.endsWith('/submissions'))).toHaveLength(0)
+    storage.mockRestore()
+    await events.click(screen.getByRole('button', { name: '重发同一正式提交请求' }))
+    await screen.findByText('正式资源已创建 · 原提交结果')
+    expect(writes().filter(item => item.path.endsWith('/submissions'))).toHaveLength(1)
+    expect(savedOperation().idempotency_key).toBe(confirmationId)
+  })
+
+  it('keeps the original saved binding and key when explicit recovery receives a 409 against a newer draft', async () => {
+    let attempts = 0
+    fetcher((path, init) => {
+      if (path.endsWith('/submissions') && init?.method === 'POST') {
+        attempts++
+        if (attempts === 1) {
+          plan = { ...plan, revision: 1, binding: { ...plan.binding, plan_revision: 1, actions_sha256: '9'.repeat(64) } }
+          confirmation = { ...confirmation, state: 'INVALIDATED' }
+          throw new TypeError('Synthetic missing receipt')
+        }
+        return apiError(409, 'PLAN_REVISION_CONFLICT', '合成原提交绑定已过期。')
+      }
+      return confirmations(path, init)
+    })
+    const events = userEvent.setup()
+    mount()
+    await review(events); await execute(events)
+    await screen.findByRole('button', { name: '重发同一正式提交请求' })
+    const original = savedOperation()
+    cleanup(); queryClient.clear(); queryClient.setQueryData(['session'], fixtureUser)
+    mount()
+    await screen.findByText('状态：已失效')
+    const recover = await screen.findByRole('button', { name: '重发保存的原提交请求' })
+    await waitFor(() => expect(recover).toBeEnabled())
+    await events.click(recover)
+    await screen.findByText('合成原提交绑定已过期。')
+    expect(savedOperation()).toEqual(original)
+    expect(screen.getByText('计划版本 1 · 模拟来源标记保留')).toBeVisible()
+    expect(screen.queryByRole('button', { name: '重新核对并开始新的版本审核' })).not.toBeInTheDocument()
+    await events.click(screen.getByRole('button', { name: '重发同一正式提交请求' }))
+    await waitFor(() => expect(attempts).toBe(3))
+    const commands = writes().filter(item => item.path.endsWith('/submissions'))
+    expect(commands.every(item => item.init?.body === commands[0].init?.body)).toBe(true)
+    expect(commands.every(item => new Headers(item.init?.headers).get('Idempotency-Key') === original.idempotency_key)).toBe(true)
+    expect(writes().filter(item => item.path.endsWith('/confirmations'))).toHaveLength(1)
   })
 })

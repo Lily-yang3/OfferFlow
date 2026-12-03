@@ -116,4 +116,24 @@ describe('route loading boundaries (not browser request measurements)', () => {
     await act(async () => setSession(otherUser))
     await waitFor(() => expect(screen.getByLabelText('公司名称')).toHaveValue(''))
   })
+
+  it('retains the current owner recovery metadata at bootstrap but clears other accounts and a later session switch outside plans', async () => {
+    const own = `offerflow:private:${user.id}:plans:submissions:synthetic-operation`
+    const foreign = `offerflow:private:${otherUser.id}:plans:submissions:synthetic-operation`
+    window.sessionStorage.setItem(own, 'synthetic original operation metadata')
+    window.sessionStorage.setItem(foreign, 'synthetic foreign operation metadata')
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === '/api/health') return Response.json({ status: 'UP' })
+      if (path === '/api/notifications/unread-count') return Response.json({ unread_count: 0, checked_at: '2026-01-01T12:00:00Z' })
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    mount('/applications/new')
+    await screen.findByLabelText('公司名称')
+    expect(window.sessionStorage.getItem(own)).toBe('synthetic original operation metadata')
+    expect(window.sessionStorage.getItem(foreign)).toBeNull()
+    await act(async () => setSession(otherUser))
+    await screen.findByText(otherUser.display_name)
+    expect(window.sessionStorage.getItem(own)).toBeNull()
+    expect(window.sessionStorage.getItem(foreign)).toBeNull()
+  })
 })

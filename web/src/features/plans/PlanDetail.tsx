@@ -12,6 +12,9 @@ import { PlanEditor } from './PlanEditor'
 import type { PlanContext } from './PlanPages'
 import { BindingDetails, PlanContents, PlanError, planProblem, planStates, planTime } from './presentation'
 import { planKeys, unreadablePlan, uncertainPlan, usePlanCalendar, usePlanCommand } from './state'
+import { useSubmissionRecovery } from './submissionRecovery'
+
+const confirmationStates = { ACTIVE: '读取时有效', EXPIRED: '已过期', CONSUMED: '已消耗', INVALIDATED: '已失效' }
 
 export function PlanDetail({ context, id }: { context: PlanContext; id: string }) {
   const { scope, guard } = context
@@ -34,12 +37,19 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
   const cache = useQueryClient()
   const key = planKeys.plan(scope, id)
   const [search, setSearch] = useSearchParams()
-  const confirmationId = search.get('confirmation')?.toLowerCase() ?? ''
-  const submissionId = search.get('submission')?.toLowerCase() ?? ''
+  const recovery = useSubmissionRecovery(scope, id, guard)
+  const requestedConfirmation = search.get('confirmation')?.toLowerCase() ?? ''
+  const requestedSubmission = search.get('submission')?.toLowerCase() ?? ''
+  const recoveryProblem = recovery.error ?? (recovery.record && (
+    (requestedConfirmation && requestedConfirmation !== recovery.record.request.confirmation_id)
+    || (requestedSubmission && recovery.record.submission_id && requestedSubmission !== recovery.record.submission_id))
+    ? new Error('状态地址与保存的原提交操作不一致，未读取或重发这次操作。请使用原提交地址核对。') : null)
+  const confirmationId = recoveryProblem ? '' : requestedConfirmation || recovery.record?.request.confirmation_id || ''
+  const submissionId = recoveryProblem ? '' : requestedSubmission || recovery.record?.submission_id || ''
   const [editing, setEditing] = useState(false)
   const [reviewed, setReviewed] = useState<PlanBinding | null>(null)
   const [executionConsent, setExecutionConsent] = useState(false)
-  const [rejectConsent, setRejectConsent] = useState(false)
+  const [rejectRevision, setRejectRevision] = useState<number | null>(null)
   const [pollUntil, setPollUntil] = useState(0)
   const [clock, setClock] = useState(Date.now())
   const refreshedResult = useRef<string | null>(null)
@@ -66,6 +76,9 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
     queryKey: confirmationKey, enabled: () => guard.active() && !snapshotError && Boolean(confirmationId), staleTime: 0, refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
       const value = await plansApi.confirmation(scope.owner, id, confirmationId, signal)
+      if (recovery.record && !sameBinding(value.binding, recovery.record.request.binding)) {
+        throw new ApiError(200, 'INVALID_RESPONSE', '确认与保存的原提交绑定不一致，不能重发。')
+      }
       const previous = cache.getQueryData<PlanConfirmation>(confirmationKey)
       if (previous && (previous.expires_at !== value.expires_at || !sameBinding(previous.binding, value.binding)
         || (previous.state !== 'ACTIVE' && value.state === 'ACTIVE'))) {
@@ -125,7 +138,8 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
     void cache.invalidateQueries({ queryKey: planKeys.scope(scope) })
     void calendar.refetch()
     const result = await snapshot.refetch()
-    if (confirmationId && guard.active()) void confirmation.refetch()
+    // The observer may have switched to another status key while this read was pending.
+    if (confirmationId && guard.active()) void cache.invalidateQueries({ queryKey: confirmationKey, exact: true })
     return result.isSuccess && guard.active() ? result.data : undefined
   }
   const confirm = usePlanCommand<{ binding: PlanBinding }, PlanConfirmation>(scope, guard, 'confirm',
@@ -137,20 +151,21 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
     })
   const submit = usePlanCommand<SubmitPlan, PlanSubmission>(scope, guard, 'submit',
     async (input, token, signal) => {
+      recovery.remember(input, token)
       await cache.cancelQueries({ queryKey: [...key, 'submission'] })
       signal.throwIfAborted()
       return plansApi.submit(scope.owner, id, input, token, signal)
     },
     value => {
+      recovery.received(value)
       setPollUntil(Date.now() + 60_000)
       setSearch(previous => { const next = new URLSearchParams(previous); next.set('confirmation', value.confirmation_id); next.set('submission', value.id); return next }, { replace: true })
       void cache.invalidateQueries({ queryKey: [...key, 'submission', value.id, value.confirmation_id] })
     },
-    // A confirmation is immutable and single-use; an explicit retry after reload keeps its original submission key.
-    input => input.confirmation_id)
+    input => recovery.record?.idempotency_key ?? input.confirmation_id)
   const reject = usePlanCommand<{ revision: number }, Plan>(scope, guard, 'reject',
     (input, _token, signal) => plansApi.reject(scope.owner, scope.analysis, id, input.revision, signal),
-    value => { guard.observe(value); setRejectConsent(false); setReviewed(null); void refresh() })
+    value => { guard.observe(value); setRejectRevision(null); setReviewed(null); void refresh() })
   if (snapshotError) return <PlanError error={snapshotError} retry={context.readError ? context.reload : () => { void snapshot.refetch() }} />
   if (sources.isError) return <PlanError error={sources.error} retry={() => { void sources.refetch() }} />
   const sourceCurrent = context.analysis.input.id === plan.binding.input_id
@@ -165,8 +180,19 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
   const hasReviewed = reviewed !== null && sameBinding(reviewed, plan.binding)
   const active = confirmation.isSuccess && confirmation.data.state === 'ACTIVE' && !confirmation.isFetching
     && sameBinding(confirmation.data.binding, plan.binding) && clock < Date.parse(confirmation.data.expires_at)
+  const hasSubmissionIntent = submit.hasIntent() || recovery.record !== null || recoveryProblem !== null
+  const originalRequest = recovery.record?.request ?? submit.variables
+  const canReplay = originalRequest && !recoveryProblem && guard.active() && context.commandsAllowed && idle
+    && sources.isSuccess && confirmation.isSuccess && !confirmation.isFetching
+    && confirmation.data.id === originalRequest.confirmation_id && sameBinding(confirmation.data.binding, originalRequest.binding)
+    && !status.isFetching && status.data?.state !== 'COMPLETED'
+  const knownFailed = status.isSuccess && status.data.state === 'FAILED'
+    && (!recovery.record || recovery.record.submission_id === status.data.id)
+  const rejectionConflict = reject.error instanceof ApiError && reject.error.status === 409
+  const canRenewRejection = rejectionConflict && reject.variables && plan.revision > reject.variables.revision && idle && !editing
   const reminders = plan.items.reduce((count, item) => count + item.reminder_minutes.length, 0)
   return <>
+    <PlanError error={recoveryProblem} />
     <section className="panel plan-section">
       <div className="section-heading"><div><h2>{planStates[plan.state]}</h2><p>计划版本 {plan.revision} · 模拟来源标记保留</p></div>
         <button className="button button--plain" disabled={!idle} onClick={() => { void refresh() }}>刷新审核快照</button></div>
@@ -180,7 +206,7 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
         {!calendar.data.time_zone_confirmed ? '（尚未确认时区）' : ''}</p>}
       <div className="form-actions"><Link className="back-link" to="/calendar">核对可用时间与固定日程</Link>
         <Link className="back-link" to={`/applications/${scope.application}/interviews/${scope.interview}/analyses/new`}>重新选择输入并分析</Link>
-        {plan.state === 'DRAFT' && <button className="button button--plain" disabled={!current || !idle || editing || submit.hasIntent()}
+        {plan.state === 'DRAFT' && <button className="button button--plain" disabled={!current || !idle || editing || hasSubmissionIntent}
           onClick={() => { setEditing(true); setReviewed(null); setExecutionConsent(false) }}>编辑任务与安排</button>}</div>
     </section>
     {sources.isPending && <Loading text="正在核对绑定输入与准确证据版本…" />}
@@ -195,9 +221,9 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
       <h2>先确认版本，再明确提交</h2>
       <p>成功执行将新增 {plan.items.length} 个待办学习任务、{plan.items.length} 个准备日程、{reminders} 条所选站内提醒记录。不是完成记录或掌握证明。</p>
       {!plan.can_confirm && <p className="plan-warning">服务端当前不允许确认，请先处理逐项问题、来源或日历变化。</p>}
-      <label className="plan-check"><input type="checkbox" checked={hasReviewed} disabled={!canConfirm || confirm.hasIntent() || submit.hasIntent()}
+      <label className="plan-check"><input type="checkbox" checked={hasReviewed} disabled={!canConfirm || confirm.hasIntent() || hasSubmissionIntent}
         onChange={event => setReviewed(event.target.checked ? structuredClone(plan.binding) : null)} />我已逐项审核内容、证据版本与提醒，确认上述精确绑定</label>
-      <button className="button" disabled={!canConfirm || !hasReviewed || confirm.hasIntent() || submit.hasIntent()}
+      <button className="button" disabled={!canConfirm || !hasReviewed || confirm.hasIntent() || hasSubmissionIntent}
         onClick={() => { if (canConfirm && hasReviewed) confirm.mutate({ binding: structuredClone(plan.binding) }) }}>获取服务端确认（尚不执行）</button>
       <PlanError error={confirm.error} />
       {confirm.isError && <button className="button button--plain" disabled={confirm.isPending} onClick={confirm.replay}>重发同一确认请求</button>}
@@ -206,7 +232,7 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
         <PlanError error={confirmation.error} retry={() => { void confirmation.refetch() }} />
         {confirmation.isPending && <Loading text="正在核对确认记录…" />}
         {confirmation.isSuccess && <>
-          <p>状态：{({ ACTIVE: '读取时有效', EXPIRED: '已过期', CONSUMED: '已消耗', INVALIDATED: '已失效' })[confirmation.data.state]}</p>
+          <p>状态：{confirmationStates[confirmation.data.state]}</p>
           <p>确认到期：{planTime(confirmation.data.expires_at, context.user.time_zone)}。服务端十分钟有效期；同编号重放不会续期。</p>
           {clock >= Date.parse(confirmation.data.expires_at) && <p className="plan-warning">本地时钟已到显示的期限，请核对服务端状态；不能直接执行旧确认。</p>}
           {!sameBinding(confirmation.data.binding, plan.binding) && <p className="plan-warning">确认绑定与当前计划不同，不能执行。</p>}
@@ -214,36 +240,65 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
         </>}
         <button className="text-button" disabled={confirmation.isFetching} onClick={() => { void confirmation.refetch() }}>核对确认状态</button>
       </div>}
-      <label className="plan-check"><input type="checkbox" checked={executionConsent} disabled={!active || !canConfirm || submit.hasIntent()}
+      <label className="plan-check"><input type="checkbox" checked={executionConsent} disabled={!active || !canConfirm || hasSubmissionIntent}
         onChange={event => setExecutionConsent(event.target.checked)} />我明确同意现在新增上述任务、日程和所选站内提醒，不标记已完成</label>
-      <button className="button" disabled={!active || !canConfirm || !executionConsent || submit.hasIntent()}
+      <button className="button" disabled={!active || !canConfirm || !executionConsent || hasSubmissionIntent}
         onClick={() => {
           if (active && canConfirm && executionConsent && confirmation.data) submit.mutate({
             confirmation_id: confirmation.data.id, binding: structuredClone(confirmation.data.binding),
           })
         }}>提交正式计划</button>
       <p className="field-hint">30 秒执行租约与十分钟确认到期是不同概念。处理中不代表执行成功，不会按倒计时自动重提。</p>
-      {(confirm.isError || (confirmation.isSuccess && !active)) && !submit.hasIntent() && !uncertainPlan(confirm.error) &&
-        <button className="text-button" disabled={!idle || confirmation.isFetching} onClick={() => {
+      {(confirm.isError || (confirmation.isSuccess && !active) || knownFailed)
+        && (!hasSubmissionIntent || knownFailed) && !recoveryProblem && !uncertainPlan(confirm.error) &&
+        <button className="text-button" disabled={!idle || confirmation.isFetching || status.isFetching} onClick={() => {
+          if (recovery.record && (!knownFailed || !status.data || !recovery.discardFailed(status.data))) return
           confirm.clear(); setReviewed(null); setExecutionConsent(false)
-          setSearch(previous => { const next = new URLSearchParams(previous); next.delete('confirmation'); return next }, { replace: true })
+          if (knownFailed) submit.clear()
+          setPollUntil(0)
+          setSearch(previous => {
+            const next = new URLSearchParams(previous); next.delete('confirmation'); next.delete('submission'); return next
+          }, { replace: true })
           void refresh()
         }}>重新核对并开始新的版本审核</button>}
-      <div className="plan-section"><label className="plan-check"><input type="checkbox" checked={rejectConsent}
-        disabled={!idle || submit.hasIntent()} onChange={event => setRejectConsent(event.target.checked)} />拒绝这份草稿，不创建正式资源</label>
-        <button className="text-button" disabled={!idle || !rejectConsent || submit.hasIntent() || reject.hasIntent()}
+      <div className="plan-section"><label className="plan-check"><input type="checkbox" checked={rejectRevision === plan.revision}
+        disabled={!idle || hasSubmissionIntent || reject.hasIntent()}
+        onChange={event => setRejectRevision(event.target.checked ? plan.revision : null)} />拒绝这份草稿，不创建正式资源</label>
+        <button className="text-button" disabled={!idle || rejectRevision !== plan.revision || hasSubmissionIntent || reject.hasIntent()}
           onClick={() => reject.mutate({ revision: plan.revision })}>确认拒绝草稿</button></div>
       <PlanError error={reject.error} />
       {reject.isError && <button className="text-button" onClick={reject.replay}>重发同一拒绝请求</button>}
+      {rejectionConflict && <div className="plan-warning">
+        <p>原拒绝请求发生版本冲突。先读取较新的草稿，再明确采用该版本并重新勾选拒绝同意；不会自动改绑。</p>
+        <button className="text-button" disabled={!canRenewRejection || hasSubmissionIntent}
+          onClick={() => { reject.clear(); setRejectRevision(null) }}>采用当前版本重新准备拒绝</button>
+      </div>}
     </section>}
     <PlanError error={submit.error} />
     {submit.isError && <p className="plan-warning">正式提交结果尚待核对。原确认、绑定和幂等编号已保留；不会自动重新确认或换编号。</p>}
     {(submit.isError || (status.isSuccess && status.data.state !== 'COMPLETED')) && submit.hasIntent() &&
-      <button className="button button--plain" disabled={submit.isPending || status.isFetching} onClick={submit.replay}>重发同一正式提交请求</button>}
+      <button className="button button--plain" disabled={!canReplay} onClick={submit.replay}>重发同一正式提交请求</button>}
+    {recovery.record && !recoveryProblem && <section className="panel plan-section" aria-label="原提交恢复">
+      <h2>原提交操作已保留在当前标签页</h2>
+      <p>只保存当前账号和计划上下文、原请求编号、确认、版本绑定及已收到的结果编号；不保存草稿正文或报告。刷新不自动重新确认或提交。</p>
+      <p>确认已消耗、过期或计划版本已变化时，也只会重发保存的原请求，由服务器返回原结果或明确拒绝；不会改用当前绑定。</p>
+      <BindingDetails value={recovery.record.request.binding} />
+      {plan.state !== 'DRAFT' && <>
+        <PlanError error={confirmation.error} retry={() => { void confirmation.refetch() }} />
+        {confirmation.isPending && <Loading text="正在核对原提交确认，不会自动重发…" />}
+        {confirmation.isSuccess && <p>原确认状态：{confirmationStates[confirmation.data.state]}</p>}
+      </>}
+      {!submit.hasIntent() && status.data?.state !== 'COMPLETED' &&
+        <button className="button button--plain" disabled={!canReplay}
+          onClick={() => { if (canReplay && recovery.record) submit.mutate(recovery.record.request) }}>重发保存的原提交请求</button>}
+    </section>}
     {submissionId && <section className="panel plan-section" aria-label="持久提交结果">
       <div className="section-heading"><h2>持久提交结果</h2><button className="button button--plain" disabled={status.isFetching || submit.isPending}
         onClick={() => { void status.refetch() }}>刷新提交结果</button></div>
       <p className="field-hint">仅查询已校验编号对应的本地状态路径；不会跟随任意返回 URL。</p>
+      {status.isSuccess && <Link className="back-link" to={`${context.base}/${id}?${new URLSearchParams({
+        confirmation: confirmationId, submission: submissionId,
+      })}`}>本次结果地址（关闭标签页前请保留）</Link>}
       <PlanError error={status.error} retry={() => { void status.refetch() }} />
       {status.isPending && <Loading text="正在读取原提交结果，尚不能视为成功…" />}
       {status.isSuccess && status.data.state === 'PROCESSING' && <div className="plan-warning" role="status">
@@ -253,7 +308,7 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
       </div>}
       {status.isSuccess && status.data.state === 'FAILED' && <div className="plan-warning"><strong>正式写入失败，未声明已创建资源</strong>
         <p>{planProblem(status.data.problem ?? 'SUBMISSION_FAILED')}</p>
-        {!submit.hasIntent() && <p>本页没有原始幂等请求，不能凭空生成新编号重试；这里只读核对结果。</p>}</div>}
+        {!hasSubmissionIntent && <p>本页没有原始幂等请求，不能凭空生成新编号重试；这里只读核对结果。</p>}</div>}
       {status.isSuccess && status.data.state === 'COMPLETED' && status.data.result && <div className="plan-status">
         <h3>正式资源已创建 · 原提交结果</h3><p>原事务提交日历版本 {status.data.result.calendar_revision}。这是原结果，不会换成当前日历版本。</p>
         <ul className="plan-result-list">{status.data.result.resources.map((resource, index) => <li key={resource.item_id}>
@@ -264,7 +319,7 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
         </li>)}</ul><Link to="/notifications">查看站内通知</Link>
       </div>}
     </section>}
-    {plan.state === 'SUBMITTED' && !submissionId && <p className="plan-warning">计划已提交，但本页没有原提交编号。此状态不提供可推测的资源链接，请从原提交结果地址核对。</p>}
-    <p className="field-hint">离页会中止本页读取与接收回执，不会撤销服务器已经接收的事务。未知请求请保留当前页面并重发同一意图；本页不会自动重建确认。</p>
+    {plan.state === 'SUBMITTED' && !submissionId && <p className="plan-warning">计划已提交，但本页没有原提交编号。此状态不提供可推测的资源链接；有保存的原提交时可明确重放，否则请从原结果地址核对。</p>}
+    <p className="field-hint">离页会中止本页读取与接收回执，不会撤销服务器已经接收的事务。正式提交的最小恢复信息只在当前标签页保留；退出、换号或来源被清除后不再恢复。关闭标签页前请保留原结果地址。未知草稿创建或确认请求仍需留页重试。</p>
   </>
 }

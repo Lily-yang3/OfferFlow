@@ -8,7 +8,7 @@ import type { User } from '../../api/client'
 import { assetsApi } from '../../api/assets'
 import type { Asset, AssetKind, AssetPage } from '../../api/assets'
 import { ErrorNotice, Loading } from '../../components/Feedback'
-import { isCurrentUser } from '../../session'
+import { clearPrivateSessionState, isCurrentUser, privateSessionPrefix } from '../../session'
 import { MaterialParsing } from '../parsing/MaterialParsing'
 
 const kinds: { value: AssetKind; label: string; accept: string; limit: number; hint: string }[] = [
@@ -179,6 +179,7 @@ function AssetCard({ asset, owner, timeZone, changed }: {
   const cache = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [parsingOpen, setParsingOpen] = useState(false)
+  const [recoveryCleanupError, setRecoveryCleanupError] = useState<Error | null>(null)
   const attempt = useRef<{ action: 'complete' | 'retry' | 'delete'; version: number; key: string } | null>(null)
   const action = useMutation({
     mutationKey: ['asset-action', owner, asset.id],
@@ -194,6 +195,7 @@ function AssetCard({ asset, owner, timeZone, changed }: {
       setConfirmDelete(false)
       if (updated.delete_requested_at) {
         setParsingOpen(false)
+        setRecoveryCleanupError(clearPrivateSessionState({ prefix: `${privateSessionPrefix}${owner}:plans:` }))
         const filter = { predicate: (query: { queryKey: readonly unknown[] }) => query.queryKey[1] === owner
           && ((query.queryKey[0] === 'material-parses' && query.queryKey[2] === asset.id)
             || query.queryKey[0] === 'analyses' || query.queryKey[0] === 'plans'
@@ -259,6 +261,7 @@ function AssetCard({ asset, owner, timeZone, changed }: {
         <button className="text-button" disabled={action.isPending} onClick={() => setConfirmDelete(false)}>保留素材</button></div>
     </div>}
     <ErrorNotice error={action.error || download.error} />
+    <ErrorNotice error={recoveryCleanupError} />
     {asset.can_download && parsingOpen && <MaterialParsing asset={asset} owner={owner} timeZone={timeZone} />}
   </article>
 }
