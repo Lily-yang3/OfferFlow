@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.*;
+import dev.offerflow.applications.ApplicationModels;
 import dev.offerflow.assets.AssetModels;
 import dev.offerflow.common.AppException;
 import dev.offerflow.evidence.EvidenceModels;
@@ -533,6 +534,62 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		assertThat(exhausted.problem()).isEqualTo(Problem.MODEL_LIMIT);
 		assertThat(exhausted.canRetry()).isFalse();
 		record("unknown-usage-retry", exhausted);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"evidence", "context"})
+	void staleRetryReturnsSourceConflictAndRollsBackEveryReservation(String changed) throws Exception {
+		var sample = sample(alice);
+		var queued = submit(sample, Scenario.TIMEOUT_UNKNOWN);
+		for (var attempt = 0; attempt < 3; attempt++) { due(queued.job().id()); worker(handler).process(event(queued)); }
+		var failed = parsed(alice.get("/api/analyses/" + queued.id()), 200);
+		assertThat(failed.state()).isEqualTo(State.FAILED);
+		assertThat(failed.canRetry()).isTrue();
+		if (changed.equals("evidence")) {
+			evidence.edit(alice.id, sample.document().items().getFirst().id(), UUID.randomUUID(),
+				new EvidenceModels.Edit(1L, "Changed synthetic evidence after reading a retryable failure.", false, "Retry race fixture"));
+		} else {
+			var application = applications.detail(alice.id, alice.application);
+			applications.edit(alice.id, alice.application, new ApplicationModels.EditApplication(application.companyName(),
+				application.jobTitle(), application.source(), "Changed context after reading a retryable failure.",
+				application.stage(), application.version(), application.followUpDate()));
+		}
+		var stale = parsed(alice.get("/api/analyses/" + queued.id()), 200);
+		assertThat(stale.version()).isEqualTo(failed.version());
+		assertThat(stale.outdated()).isTrue();
+		assertThat(stale.canRetry()).isFalse();
+		var sourceStatus = sources.status(mapper.row(alice.id, queued.id()), stale.input());
+		assertThatExceptionOfType(AgentFailure.class).isThrownBy(() -> AgentSources.current(sourceStatus))
+			.satisfies(failure -> assertThat(failure.problem()).isEqualTo(Problem.SOURCE_OUTDATED));
+		var before = retrySnapshot(queued.id());
+		var key = UUID.randomUUID();
+		var responses = new ArrayList<Map<String, Object>>();
+		for (var attempt = 0; attempt < 2; attempt++) {
+			var response = alice.write("/api/analyses/" + queued.id() + "/retry", new VersionInput(failed.version()), key);
+			responses.add(Map.of("status", response.statusCode(), "body", json.readTree(response.body())));
+		}
+		var after = retrySnapshot(queued.id());
+		record("stale-retry-" + changed, Map.of("run_version", failed.version(), "source_changed", changed,
+			"previously_retryable", failed.canRetry(), "responses", responses, "before", before, "after", after));
+		assertThat(after).isEqualTo(before);
+		assertThat(count("agent_executions", alice.id)).isEqualTo(1);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM idempotency_records WHERE owner_id=? AND operation='RETRY_AGENT_REVIEW'",
+			Integer.class, alice.id.toString())).isZero();
+		assertThat(responses).allSatisfy(response -> {
+			assertThat(response.get("status")).isEqualTo(409);
+			var error = (tools.jackson.databind.JsonNode) response.get("body");
+			assertThat(error.get("code").asString()).isEqualTo("AGENT_SOURCE_OUTDATED");
+			assertThat(error.get("retryable").asBoolean()).isFalse();
+		});
+		noFormalWrites();
+	}
+
+	private Map<String, Object> retrySnapshot(UUID run) {
+		var rows = new TreeMap<String, Long>();
+		for (var table : List.of("agent_runs", "agent_inputs", "agent_executions", "job_input_snapshots", "processing_jobs",
+				"job_steps", "outbox_events", "usage_reservations", "usage_execution_slots", "idempotency_records")) rows.put(table, count(table, alice.id));
+		return Map.of("run", mapper.row(alice.id, run), "usage", usage.agentSummary(alice.id, run), "rows", rows,
+			"budgets", db.queryForList("SELECT * FROM usage_budgets WHERE owner_id=? OR owner_id IS NULL ORDER BY budget_key", alice.id.toString()));
 	}
 
 	@Test void activeTimeReservationAndRestartDoNotResetTheOneHundredEightySecondLimit() throws Exception {
