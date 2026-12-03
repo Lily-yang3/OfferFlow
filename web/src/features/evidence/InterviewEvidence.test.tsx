@@ -1,6 +1,4 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { Blob as NativeBlob } from 'node:buffer'
-import { createHash, webcrypto } from 'node:crypto'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router'
@@ -433,9 +431,9 @@ describe('versioned simulated evidence', () => {
 })
 
 const originalBytes = new Uint8Array([79, 70, 32, 115, 121, 110, 116, 104, 101, 116, 105, 99])
-function previewFixture(kind: Asset['kind'] = 'IMAGE') {
+async function previewFixture(kind: Asset['kind'] = 'IMAGE') {
   const format = kind === 'AUDIO' ? 'WAV' : kind === 'IMAGE' ? 'PNG' : 'PDF'
-  const hash = createHash('sha256').update(originalBytes).digest('hex')
+  const hash = '12'.repeat(32)
   selectedAsset = { ...asset, kind, file_name: `synthetic-original.${format.toLowerCase()}`, bytes: originalBytes.length,
     media: { ...asset.media!, format, bytes: originalBytes.length, sha256: hash,
       duration_millis: kind === 'AUDIO' ? 1000 : null, pages: kind === 'PDF' ? 1 : null,
@@ -443,8 +441,15 @@ function previewFixture(kind: Asset['kind'] = 'IMAGE') {
   current = { ...initial, file_name: selectedAsset.file_name, modality: kind,
     revision: { ...initial.revision, source_sha256: hash } }
   history = [structuredClone(current)]
-  vi.stubGlobal('Blob', NativeBlob)
-  vi.stubGlobal('crypto', webcrypto)
+  const responseBlob = await new Response(originalBytes).blob()
+  vi.stubGlobal('Blob', responseBlob.constructor)
+  const nativeCrypto = crypto
+  const digest = vi.fn(async (_algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    const bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data)
+    const matches = bytes.length === originalBytes.length && bytes.every((value, index) => value === originalBytes[index])
+    return new Uint8Array(32).fill(matches ? 0x12 : 0x34).buffer
+  })
+  vi.stubGlobal('crypto', { randomUUID: () => nativeCrypto.randomUUID(), subtle: { digest } })
   const create = vi.fn((_object: Blob | MediaSource) => 'blob:synthetic-original-preview')
   const revoke = vi.fn((_url: string) => {})
   vi.stubGlobal('URL', class extends URL {
@@ -453,7 +458,7 @@ function previewFixture(kind: Asset['kind'] = 'IMAGE') {
   })
   const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
   const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
-  return { create, revoke, pause, load }
+  return { create, revoke, pause, load, digest }
 }
 const originalPath = `/api/assets/${asset.id}/original`
 const originalRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === originalPath)
@@ -465,7 +470,7 @@ const openPreview = async () => {
 
 describe('original media beside exact evidence', () => {
   it.each(['AUDIO', 'IMAGE', 'PDF'] as const)('loads %s only on request, preserves the exact simulated citation, and releases the preview', async kind => {
-    const proof = previewFixture(kind)
+    const proof = await previewFixture(kind)
     fetcher(url => url === originalPath ? new Response(originalBytes) : null)
     mount(`asset=${asset.id}&revision=${initial.revision.id}&evidence=${initial.items[0].id}`)
     const fragment = await screen.findByRole('article', { name: '证据片段 1' })
@@ -491,6 +496,7 @@ describe('original media beside exact evidence', () => {
     expect(request?.credentials).toBe('same-origin')
     expect(request?.cache).toBe('no-store')
     expect(originalRequests()).toHaveLength(1)
+    expect(proof.digest).toHaveBeenCalledWith('SHA-256', expect.anything())
     expect(proof.create).toHaveBeenCalledWith(expect.objectContaining({
       type: kind === 'AUDIO' ? 'audio/wav' : kind === 'IMAGE' ? 'image/png' : 'application/pdf',
     }))
@@ -505,7 +511,7 @@ describe('original media beside exact evidence', () => {
   })
 
   it.each(['length', 'digest'])('refuses original bytes with a different %s instead of displaying the wrong source', async mismatch => {
-    const proof = previewFixture()
+    const proof = await previewFixture()
     fetcher(url => url === originalPath ? new Response(mismatch === 'length'
       ? new Uint8Array([1]) : new Uint8Array(originalBytes.length).fill(1)) : null)
     mount()
@@ -516,7 +522,7 @@ describe('original media beside exact evidence', () => {
   })
 
   it('does not replace a citation whose original digest no longer matches the verified asset', async () => {
-    const proof = previewFixture()
+    const proof = await previewFixture()
     current = { ...current!, revision: { ...current!.revision, source_sha256: 'f'.repeat(64) } }
     history = [structuredClone(current)]
     fetcher()
@@ -528,7 +534,7 @@ describe('original media beside exact evidence', () => {
   })
 
   it.each(['close', 'logout'])('rejects a late original response after %s even when transport ignores abort', async reason => {
-    const proof = previewFixture()
+    const proof = await previewFixture()
     let release!: (response: Response) => void
     fetcher(url => url === originalPath ? new Promise<Response>(resolve => { release = resolve }) : null)
     mount()
@@ -547,32 +553,32 @@ describe('original media beside exact evidence', () => {
   })
 
   it('retires a preview while its already received bytes are still being verified', async () => {
-    const proof = previewFixture()
-    const verified = await webcrypto.subtle.digest('SHA-256', originalBytes)
+    const proof = await previewFixture()
+    const verified = new Uint8Array(32).fill(0x12).buffer
     let release!: (value: ArrayBuffer) => void
-    const digest = vi.spyOn(webcrypto.subtle, 'digest').mockImplementation(() => new Promise(resolve => { release = resolve }))
+    proof.digest.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
     fetcher(url => url === originalPath ? new Response(originalBytes) : null)
     mount()
     await openPreview()
     try {
-      await waitFor(() => expect(digest).toHaveBeenCalledOnce())
+      await waitFor(() => expect(proof.digest).toHaveBeenCalledOnce())
       await act(async () => { await discardDerivedData(queryClient, user.id) })
       await act(async () => { release(verified) })
       expect(proof.create).not.toHaveBeenCalled()
       expect(screen.queryByRole('img')).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: '载入原件预览' })).toHaveAttribute('aria-expanded', 'false')
+      expect(await screen.findByRole('button', { name: '载入原件预览' })).toHaveAttribute('aria-expanded', 'false')
       expect(originalRequests()).toHaveLength(1)
     } finally { release?.(verified) }
   })
 
   it('closes and revokes an already rendered original when the shared deletion scope retires', async () => {
-    const proof = previewFixture()
+    const proof = await previewFixture()
     fetcher(url => url === originalPath ? new Response(originalBytes) : null)
     mount()
     await openPreview()
     await screen.findByRole('img')
     await act(async () => { await discardDerivedData(queryClient, user.id) })
-    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('img')).not.toBeInTheDocument())
     expect(proof.revoke).toHaveBeenCalledWith('blob:synthetic-original-preview')
     expect(screen.getByRole('button', { name: '载入原件预览' })).toHaveAttribute('aria-expanded', 'false')
     expect(originalRequests()).toHaveLength(1)
@@ -580,7 +586,7 @@ describe('original media beside exact evidence', () => {
   })
 
   it('surfaces a browser decoder error instead of leaving a broken image marked as ready', async () => {
-    const proof = previewFixture()
+    const proof = await previewFixture()
     fetcher(url => url === originalPath ? new Response(originalBytes) : null)
     mount()
     await openPreview()
