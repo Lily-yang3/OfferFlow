@@ -1,0 +1,107 @@
+{
+  "record_version": 1,
+  "kind": "bounded-real-browser-execution",
+  "admission": "candidate-awaiting-coordinator-review-and-final-mainline-binding",
+  "source": "0bc78fa2b96ee650fa1147151ffabccd6431e032",
+  "source_digest": "a10b068e0ca0558d2d31f08c8f0a50fa2d181f4b6e545cf0c5e716a3398399e1",
+  "regression_source": "27ef01d42fb5d9e5aad554372b4490f409c5d44c",
+  "registry_sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48",
+  "registry_mutated": false,
+  "source_root": ".cache/verification/browser-eval-2026-12-03",
+  "selected": {
+    "build": "build-v4",
+    "run": "run-v5",
+    "result_sha256": "185591d9e036e5016a631935434c98b6227d6612a441bfd4a3ad32d5dc12ca6f",
+    "browser_assertions": 33,
+    "browser_assertions_passed": 33,
+    "screenshots": 10,
+    "javascript_responses": 39,
+    "javascript_paths": 18,
+    "unit_total": 90,
+    "unit_passed": 90,
+    "unit_skipped": 0,
+    "java_unit_execution": false,
+    "jar_sha256": "1d1ec8a34aa80c3f7eda6dc697d4b62117bc012bfb090b4d942b299f0cc48194",
+    "jar_resources": 439,
+    "jar_libraries": 119,
+    "class_major": 69,
+    "frontend_files": 33
+  },
+  "cases": [
+    {
+      "id": "CONF-009",
+      "tasks": ["T-04", "T-05"],
+      "oracle": "409保留用户输入；刷新权威记录后显式重开使用新版本，迟到读不能覆盖更新结果。",
+      "level": "browser",
+      "status": "passed-in-frozen-run",
+      "assertion_prefix": "CONF009 ",
+      "assertions": 13,
+      "production_fix": "Calendar links revalidate before adopting an editor basis; fetching, paused and failed cached reads cannot open the old version."
+    },
+    {
+      "id": "JOB-011",
+      "tasks": ["T-21"],
+      "oracle": "恢复原运行快照，缺失历史时明确回到权威快照，不创建新任务或伪造进度。",
+      "level": "browser",
+      "status": "passed-in-frozen-run",
+      "assertion_prefix": "JOB011 ",
+      "assertions": 7,
+      "analysis": "98fef572-b330-4fb0-88ba-cb3944815b96",
+      "job": "d6d69304-b1e6-484f-8de5-fd2815d5d14b",
+      "history_fixture": "Only this run's 38 persisted event timestamps moved outside retention; cursor remains 38. Actual browser offline/online and server EVENT_HISTORY_GAP."
+    },
+    {
+      "id": "DEL-004",
+      "tasks": ["T-14", "T-19"],
+      "oracle": "删除后的新读取及相关界面失效，不能用缓存继续触发新分析或把已删除引用当有效来源。",
+      "level": "browser",
+      "status": "passed-in-frozen-run",
+      "assertion_prefix": "DEL004 ",
+      "assertions": 7,
+      "scope": "Actual cited report warmed before same-document SPA navigation; retained selected form makes one rejected POST with zero new durable records; browser-history return gets real GET404 and retires report, references and source-dependent actions."
+    },
+    {
+      "id": "JOB-009",
+      "tasks": ["T-09", "T-16"],
+      "oracle": "输入版本有效的已完成阶段不重做；失败阶段按允许动作恢复且前端显示真实状态。",
+      "level": "actual-production-job-and-browser",
+      "status": "passed-generic-job-and-deletion-ui-in-frozen-run",
+      "assertion_prefix": "JOB009 ",
+      "assertions": 4,
+      "job": "41de3676-4440-4903-95f3-89cc1db0a6dd",
+      "retained_checkpoint": "2ccf70c1-28e5-4956-a54a-566af116783c",
+      "final_attempts": [1, 2],
+      "input_available_at_all_four_observed_states": true,
+      "scope": "Actual asset.cleanup/asset.purge handlers, deliberate owned-asset SQL failure, worker retirement and explicit restart/lease recovery, paired with the same job's HTTP and DOM. Not a multi-job-step Agent.",
+      "separate_historical_backend_reference": {
+        "run_id": "dd5259d6-f310-4834-9234-ace657b69e2a",
+        "result_sha256": "ed10782364494364833cf379ae9ce97a2da3748e60dc65a6defa845d461ccb49",
+        "source_sha256": "44863116a9cb1f2cab7cef3ff2ffa96812aee47aa6b6f4080853526eaa7e1806",
+        "review": "CR-EVAL-NONAUTH-R6",
+        "recipe": "jobs-rabbit-integration",
+        "relation": "Separate accepted backend checkpoint/real broker evidence, not rerun or relabeled as this browser run. Prior standalone full-item admission was withdrawn pending the DOM half."
+      }
+    }
+  ],
+  "retained_boundaries": [
+    "run-v3 is a real 12/13 browser counterexample. build-v3 is 86/90 with exactly the four new regression failures; the same tests pass at build-v4.",
+    "build-v1, run-v1 and run-v2 failed in helper prerequisites, not product assertions.",
+    "run-v4 passed its 29 assertions but lacked the same-document warmed-detail part of DEL004; do not adopt it as complete DEL004 evidence.",
+    "The first archive audit failed on different container-observation shapes; original helper and failure note are preserved, with no rewritten runtime report.",
+    "33 assertions include two global browser/build guards and are not 33 independent system designs.",
+    "No new auth-specialist evidence, all-80 admission, real-provider/model-quality result or shared-publication switch."
+  ],
+  "artifact": {
+    "session_id": "320aca31-6ec6-4c29-81cd-9a294e56d20f",
+    "path": "files/offerflow-browser-evaluation-2026-12-04/evidence.tar.gz",
+    "bytes": 23684121,
+    "sha256": "d7d0185bb472cabc8d51ec759cab184df4b059fa89dc63be30654a61438febc2",
+    "manifest_path": "files/offerflow-browser-evaluation-2026-12-04/manifest.json",
+    "manifest_sha256": "06753674713cf3f65391881a4c6d19fae3cd5a98ffe079961ec7c188fa5e1e0b",
+    "payload_files": 4855,
+    "raw_git_snapshots": 4,
+    "raw_git_files_per_snapshot": 381,
+    "omitted_local_jar_copies": 363
+  },
+  "publication": "Unchanged prior b20 JAR and 50-file dist; temporary runtime ports and owned resources stopped/removed."
+}
