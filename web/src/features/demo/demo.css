@@ -1,0 +1,110 @@
+.public-page, .demo-page { color: #233e32; }
+.public-page p, .demo-page p { color: #496052; line-height: 1.8; }
+.public-page .section-label, .demo-page .section-label { color: #496052; }
+.public-hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 64px; align-items: center; padding: 34px 0 56px; }
+.public-hero h1 { font-size: clamp(32px, 4vw, 52px); }
+.public-actions { margin-top: 28px; }
+.public-page .public-caption, .demo-page .public-caption { color: #496052; font-size: 12px; margin-top: 14px; max-width: 520px; }
+.public-tour { padding: 28px; background: linear-gradient(145deg, #fff, #edf5ed); }
+.public-tour-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
+.public-tour ol { list-style: none; display: grid; gap: 24px; padding: 0; margin: 28px 0; }
+.public-tour li { display: flex; gap: 18px; align-items: flex-start; }
+.public-tour li > span { display: grid; place-items: center; flex: 0 0 40px; height: 40px; background: #dcebdd; border-radius: 12px; color: #28523b; font-weight: 700; }
+.public-tour h3 { font-size: 16px; }
+.public-tour li p { font-size: 13px; margin-top: 4px; }
+.public-tour-note { border-top: 1px solid #cddfce; padding-top: 18px; font-size: 13px; }
+.demo-badge { display: inline-block; font-size: 11px; color: #315b42; background: #e5efe5; border-radius: 6px; padding: 5px 9px; }
+.public-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.public-features h2 { font-size: 19px; margin: 10px 0; }
+.public-features p { font-size: 13px; }
+.public-engineering { margin-top: 24px; display: grid; grid-template-columns: 2fr 1fr; gap: 32px; align-items: center; }
+.public-engineering p { margin-top: 10px; font-size: 13px; }
+.public-engineering .project-facts { margin-top: 16px; }
+.public-page .project-facts span { color: #425c4b; }
+.demo-scope-note { padding: 18px 22px; background: #eaf3e9; border: 1px solid #c7ddc6; border-radius: 12px; font-size: 13px; }
+.demo-scope-note p { margin-top: 6px; }
+.demo-jump-links { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 20px 0 12px; font-size: 13px; color: #285b42; }
+.demo-jump-links a { text-decoration: underline; text-underline-offset: 4px; }
+.demo-notice { min-height: 48px; margin: 12px 0 20px; padding: 12px 16px; border-left: 3px solid #527d5b; background: #f0f5ed; font-size: 13px; }
+.demo-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 30px; }
+.demo-summary > div { background: white; border: 1px solid #dfe7df; border-radius: 12px; padding: 18px 22px; }
+.demo-summary dt { font-size: 12px; color: #496052; }
+.demo-summary dd { margin: 6px 0 0; font-size: 28px; font-weight: 700; color: #28553d; }
+.demo-summary small { font-size: 12px; font-weight: 400; margin-left: 7px; }
+.demo-summary .demo-summary-label { font-size: 17px; margin-top: 14px; }
+.demo-section { min-width: 0; scroll-margin-top: 20px; }
+.demo-section .section-heading { align-items: center; flex-wrap: wrap; }
+.demo-section h2 { font-size: 22px; }
+.demo-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 20px; }
+.demo-column { padding: 14px; border: 1px solid #dbe5d8; background: #eaf0e7; border-radius: 12px; min-width: 0; }
+.demo-column > h3 { display: flex; justify-content: space-between; font-size: 14px; color: #344f3c; }
+.demo-column > h3 span { font-size: 12px; font-weight: 400; }
+.demo-column > ul { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 12px; }
+.demo-application { padding: 16px; background: white; border: 1px solid #d6e0d1; border-radius: 9px; }
+.demo-application h4 { margin: 0; font-size: 16px; }
+.demo-application p { font-size: 12px; margin-top: 4px; }
+.demo-application .demo-application-note { margin: 14px 0; }
+.demo-application label { display: block; font-size: 11px; color: #496052; margin-bottom: 5px; }
+.demo-application select { font-size: 12px; padding: 8px; }
+.demo-empty { font-size: 12px; padding: 28px 4px; }
+.demo-agenda { margin-top: 24px; }
+.demo-agenda > p { font-size: 13px; margin-top: 12px; }
+.demo-agenda ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; list-style: none; padding: 0; margin: 20px 0; }
+.demo-agenda li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 20px; padding: 16px; border-left: 3px solid #527d5b; background: #f0f5ed; border-radius: 0 8px 8px 0; }
+.demo-agenda-time { display: flex; gap: 6px; font-size: 13px; font-weight: 700; color: #28553d; }
+.demo-agenda h3 { font-size: 14px; }
+.demo-agenda li p { font-size: 12px; margin-top: 5px; }
+.demo-workflow-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px; align-items: start; margin-top: 32px; }
+.demo-workflow-grid h2 { margin: 12px 0; }
+.demo-workflow-grid p { font-size: 13px; }
+.demo-evidence { margin: 20px 0; padding: 14px 16px; border: 1px solid #d5e0d1; border-radius: 9px; background: #f5f8f2; font-size: 13px; }
+.demo-evidence summary { cursor: pointer; color: #30563b; }
+.demo-evidence summary:focus-visible { outline: 3px solid #197267; outline-offset: 4px; }
+.demo-evidence blockquote { margin: 14px 0; padding-left: 14px; border-left: 3px solid #739b74; }
+.demo-evidence p { font-size: 12px; }
+.demo-review-heading { margin: 22px 0 14px; font-size: 16px; }
+.demo-review-heading:focus { outline: 3px solid #197267; outline-offset: 5px; border-radius: 3px; }
+.demo-options { display: grid; gap: 12px; }
+.demo-option { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: #304e38; }
+.demo-option input { width: 18px; height: 18px; padding: 0; margin: 3px 0 0; flex: 0 0 18px; accent-color: #205e50; }
+.demo-option small { display: block; color: #496052; font-size: 12px; margin-top: 3px; }
+.demo-acknowledgement { border-top: 1px solid #dce6d6; margin-top: 20px; padding-top: 18px; }
+.demo-review-heading ~ .button { margin-top: 16px; }
+.demo-confirm { padding: 16px; background: #f0f6ec; border: 1px solid #cbdcc3; border-radius: 9px; font-size: 13px; }
+.demo-confirm ul { padding-left: 20px; line-height: 2; }
+.demo-page .button { white-space: normal; }
+.demo-page .button:disabled { opacity: 1; background: #e2e8de; color: #53624a; border-color: #c6d0be; cursor: not-allowed; }
+.demo-applied { padding: 16px; background: #eaf4e5; border-radius: 9px; }
+.demo-task-list { display: grid; gap: 12px; list-style: none; padding: 0; margin: 20px 0; }
+.demo-task { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 16px; border: 1px solid #d8e3d1; border-radius: 10px; }
+.demo-task > div { flex: 1 1 190px; min-width: 0; }
+.demo-task h3 { font-size: 14px; overflow-wrap: anywhere; }
+.demo-task p { font-size: 12px; margin-top: 5px; }
+.demo-task--completed { background: #edf4e9; }
+.demo-task--completed h3 { text-decoration: line-through; text-decoration-thickness: 1px; }
+.demo-next-step { margin-top: 28px; border-top: 1px solid #dce6d6; padding-top: 20px; }
+.demo-next-step h3 { font-size: 15px; }
+.demo-next-step p { margin: 8px 0 14px; }
+@media (max-width: 1000px) {
+  .public-hero { gap: 28px; }
+  .demo-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .public-hero, .public-engineering, .demo-workflow-grid, .demo-agenda ol { grid-template-columns: minmax(0, 1fr); }
+  .public-hero { padding: 16px 0 28px; }
+  .public-features { grid-template-columns: minmax(0, 1fr); }
+  .demo-summary { gap: 8px; }
+  .demo-summary > div { padding: 14px; }
+  .demo-page .page-heading { flex-wrap: wrap; }
+}
+@media (max-width: 480px) {
+  .public-tour, .public-features .panel, .public-engineering, .demo-workflow-grid .panel, .demo-agenda { padding: 20px 16px; }
+  .public-hero h1 { font-size: 32px; }
+  .demo-board { grid-template-columns: minmax(0, 1fr); }
+  .demo-summary { grid-template-columns: minmax(0, 1fr); }
+  .demo-summary > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .demo-summary dd, .demo-summary .demo-summary-label { margin: 0; }
+  .demo-column { padding: 12px; }
+  .demo-scope-note { padding: 16px; }
+  .demo-confirm { padding: 13px; }
+}

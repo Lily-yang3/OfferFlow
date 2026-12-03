@@ -22,6 +22,11 @@ h1, h2, h3, p { margin: 0; }
 .brand-mark { width: 40px; height: 40px; display: grid; place-items: center; background: #174e46; border-radius: 12px; color: white; font-size: 15px; letter-spacing: -1px; }
 .header-link { font-size: 14px; color: #4b6260; }
 .header-link span { padding-left: 8px; }
+.public-header { gap: 18px; flex-wrap: wrap; }
+.public-nav { display: flex; gap: 24px; flex-wrap: wrap; color: #355b48; font-size: 14px; }
+.public-nav a { padding: 8px 0; }
+.public-nav a:hover, .public-nav a.active { text-decoration: underline; text-underline-offset: 5px; }
+.public-header ~ .site-footer { color: #496052; }
 .hero { display: grid; grid-template-columns: 1.12fr 1fr; gap: 64px; align-items: center; padding: 62px 0 70px; }
 .phase-label { display: inline-block; font-size: 12px; font-weight: 650; letter-spacing: 1px; background: #e2eee8; color: #275b4e; border-radius: 6px; padding: 6px 11px; }
 h1 { margin-top: 24px; font-size: clamp(30px, 3.4vw, 43px); letter-spacing: -1.6px; line-height: 1.42; font-weight: 750; }

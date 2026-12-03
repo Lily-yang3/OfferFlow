@@ -30,9 +30,21 @@ const AnalysisPlansPage = lazyPage(() => import('./features/plans/PlanPages').th
 const PlanDetailPage = lazyPage(() => import('./features/plans/PlanPages').then((module) => module.PlanDetailPage))
 const NotificationCenter = lazyPage(() => import('./features/notifications/NotificationCenter').then((module) => module.NotificationCenter))
 const InterviewRemindersPage = lazyPage(() => import('./features/notifications/InterviewReminders').then((module) => module.InterviewRemindersPage))
+const WelcomePage = lazyPage(() => import('./features/demo/DemoPages').then((module) => module.WelcomePage))
+const DemoPage = lazyPage(() => import('./features/demo/DemoPages').then((module) => module.DemoPage))
 
-function Brand() {
-  return <Link className="brand" to="/applications" aria-label="OfferFlow 投递看板"><span className="brand-mark" aria-hidden="true">OF</span><span>OfferFlow</span></Link>
+function Brand({ publicPage = false }: { publicPage?: boolean }) {
+  return <Link className="brand" to={publicPage ? '/' : '/applications'} aria-label={publicPage ? 'OfferFlow 产品介绍' : 'OfferFlow 投递看板'}><span className="brand-mark" aria-hidden="true">OF</span><span>OfferFlow</span></Link>
+}
+
+function PublicLayout() {
+  const { pathname } = useLocation()
+  return <>
+    <header className="site-header public-header"><Brand publicPage />
+      <nav className="public-nav" aria-label="产品入口"><NavLink to="/demo">样例体验</NavLink><NavLink to="/login">账号登录</NavLink></nav>
+    </header>
+    <RouteLoading key={pathname}><Outlet /></RouteLoading>
+  </>
 }
 
 function PrivateRoute({ domains, children }: { domains: readonly PrivateDataDomain[]; children: ReactNode }) {
@@ -79,7 +91,11 @@ export function AppRoutes() {
   return (
     <div className="app-shell">
       <Routes>
-        <Route path="/login" element={<><header className="site-header"><Brand /><span className="local-label">全栈求职工作台 · 本地预览</span></header><LoginPage /></>} />
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<WelcomePage />} />
+          <Route path="/demo" element={<DemoPage />} />
+          <Route path="/login" element={<LoginPage />} />
+        </Route>
         <Route element={<AuthenticatedLayout />}>
           <Route path="/applications" element={<ApplicationBoard />} />
           <Route path="/applications/new" element={<CreateApplicationPage />} />
@@ -100,7 +116,6 @@ export function AppRoutes() {
           <Route path="/learning/questions/:id" element={<QuestionDetailPage />} />
           <Route path="/learning/tasks/new" element={<PrivateRoute domains={['learning_tasks']}><CreateTaskPage /></PrivateRoute>} />
           <Route path="/learning/tasks/:id" element={<PrivateRoute domains={['learning_tasks']}><TaskDetailPage /></PrivateRoute>} />
-          <Route path="/" element={<Navigate to="/applications" replace />} />
         </Route>
         <Route path="*" element={<main className="page"><h1>页面不存在</h1><Link className="back-link" to="/applications">返回投递看板</Link></main>} />
       </Routes>
