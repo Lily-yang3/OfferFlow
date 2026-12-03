@@ -19,6 +19,9 @@ const TaskDetailPage = lazyPage(() => import('./features/learning/TaskPages').th
 const OverviewPage = lazyPage(() => import('./features/OverviewPage').then((module) => module.OverviewPage))
 const InterviewAssetsPage = lazyPage(() => import('./features/assets/InterviewAssets').then((module) => module.InterviewAssetsPage))
 const InterviewEvidencePage = lazyPage(() => import('./features/evidence/InterviewEvidence').then((module) => module.InterviewEvidencePage))
+const InterviewAnalysesPage = lazyPage(() => import('./features/analyses/AnalysisPages').then((module) => module.InterviewAnalysesPage))
+const CreateAnalysisPage = lazyPage(() => import('./features/analyses/AnalysisPages').then((module) => module.CreateAnalysisPage))
+const AnalysisDetailPage = lazyPage(() => import('./features/analyses/AnalysisPages').then((module) => module.AnalysisDetailPage))
 const NotificationCenter = lazyPage(() => import('./features/notifications/NotificationCenter').then((module) => module.NotificationCenter))
 const InterviewRemindersPage = lazyPage(() => import('./features/notifications/InterviewReminders').then((module) => module.InterviewRemindersPage))
 
@@ -72,6 +75,9 @@ export function AppRoutes() {
           <Route path="/applications/:id" element={<ApplicationDetailPage />} />
           <Route path="/applications/:id/interviews/:interview/materials" element={<InterviewAssetsPage />} />
           <Route path="/applications/:id/interviews/:interview/evidence" element={<InterviewEvidencePage />} />
+          <Route path="/applications/:id/interviews/:interview/analyses" element={<InterviewAnalysesPage />} />
+          <Route path="/applications/:id/interviews/:interview/analyses/new" element={<CreateAnalysisPage />} />
+          <Route path="/applications/:id/interviews/:interview/analyses/:analysis" element={<AnalysisDetailPage />} />
           <Route path="/applications/:id/interviews/:interview/reminders" element={<InterviewRemindersPage />} />
           <Route path="/notifications" element={<NotificationCenter />} />
           <Route path="/calendar" element={<CalendarPage />} />
