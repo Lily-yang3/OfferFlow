@@ -4,9 +4,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 import dev.offerflow.jobs.JobMapper;
+import dev.offerflow.jobs.JobChangeListener;
 import dev.offerflow.jobs.JobModels.Lease;
 import dev.offerflow.parsing.ParsingModels.Problem;
 import dev.offerflow.parsing.UsageModels.*;
@@ -25,9 +28,12 @@ public class UsageBudgetService {
 	private final UsageMapper mapper;
 	private final JobMapper jobs;
 	private final LocalUsageProcess process;
+	private ObjectProvider<JobChangeListener> changeListeners;
 	public UsageBudgetService(UsageMapper mapper, JobMapper jobs, LocalUsageProcess process) {
 		this.mapper = mapper; this.jobs = jobs; this.process = process;
 	}
+	@Autowired
+	void changeListeners(ObjectProvider<JobChangeListener> listeners) { this.changeListeners = listeners; }
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Reservation reserve(ParsingModels.Row parse, Quote quote, Lease lease) {
@@ -98,6 +104,7 @@ public class UsageBudgetService {
 		}
 		for (var key : keys(row)) changed(mapper.settleBudget(key, row.reservedMicros(), amount));
 		changed(mapper.settle(row, actualUnits, amount, problem, jobs.now()));
+		observe(row);
 	}
 
 	public void unknown(Reservation receipt, Problem problem) {
@@ -105,6 +112,7 @@ public class UsageBudgetService {
 		if (row.state() == State.UNKNOWN && row.problem() == problem) return;
 		if (row.state() != State.RESERVED) throw new IllegalStateException("Conflicting unknown usage receipt");
 		changed(mapper.unknown(row, problem));
+		observe(row);
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -154,4 +162,8 @@ public class UsageBudgetService {
 	}
 	private static List<String> keys(Reservation row) { return List.of(row.globalKey(), row.ownerKey(), row.requestKey()); }
 	private static void changed(int count) { if (count != 1) throw new IllegalStateException("Usage write did not affect its reserved row"); }
+	private void observe(Reservation row) {
+		if (row.agentRunId() != null && changeListeners != null) changeListeners.orderedStream()
+			.forEach(listener -> listener.changed(row.ownerId(), row.jobId(), JobChangeListener.Change.USAGE));
+	}
 }

@@ -1200,6 +1200,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analyses/{id}/events": {
+        parameters: {
+            query: {
+                /** @description Exclusive canonical decimal cursor; use strings to preserve 64-bit precision. */
+                after: components["parameters"]["EventAfter"];
+            };
+            header: {
+                /** @description Required stale-tab precondition for event reads; authorization still comes exclusively from the session cookie. */
+                "X-Expected-User": components["parameters"]["EventExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description Read at most 16 committed phase events after an exclusive decimal cursor. Only the newest 128 events
+         *     within 24 hours are readable; pruning is performed on append. Every read checks owner and source tombstones.
+         *     No history is reconstructed for pre-V15 changes. Missing/expired/interior history returns 409 EVENT_HISTORY_GAP;
+         *     an ahead cursor returns 409 EVENT_CURSOR_AHEAD; malformed/overflowing cursors return 400 INVALID_EVENT_CURSOR.
+         *     Recover by reading the current analysis snapshot, then explicitly using its event_cursor.
+         */
+        get: operations["analysisEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{id}/events/stream": {
+        parameters: {
+            query: {
+                /** @description Exclusive canonical decimal cursor; use strings to preserve 64-bit precision. */
+                after: components["parameters"]["EventAfter"];
+            };
+            header: {
+                /** @description Required stale-tab precondition for event reads; authorization still comes exclusively from the session cookie. */
+                "X-Expected-User": components["parameters"]["EventExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description Protected fetch SSE, not native EventSource. Cookie authentication AND X-Expected-User are required.
+         *     First read GET /analyses/{id}; its REPEATABLE_READ snapshot includes a consistent committed event_cursor.
+         *     Subscribe after that cursor to close the snapshot/subscription race. On reconnect read a new snapshot first,
+         *     then replay from the last received cursor if available; events only invalidate snapshots, never apply business state.
+         *     phase events carry an id equal to AnalysisEvent.sequence. ready/heartbeat carry {cursor}; end carries
+         *     {cursor, reason: TERMINAL|RENEW}. reset carries {code: EVENT_HISTORY_GAP|EVENT_CURSOR_AHEAD, request_id};
+         *     revoked carries {code: NOT_FOUND|UNAUTHENTICATED|SESSION_CHANGED, request_id}; error carries
+         *     {code: STREAM_UNAVAILABLE, request_id}. All control frames have no event id and close except ready/heartbeat.
+         *     Pre-stream errors use ordinary ApiError JSON. Last-Event-ID is not used; after is always explicit.
+         *     The API rechecks the live session and source readability before each bounded send, uses nonblocking servlet I/O,
+         *     and holds no database connection while idle/sending. Limits: 24 connections/API process, 4/owner, 2 readers,
+         *     one pending read/connection, 16 KiB writes, 10s heartbeats, 5s stalled-output deadline, 60s renewal.
+         *     The browser requires a valid ready/phase/heartbeat within 25s, not merely proxy comments. Consecutive
+         *     failures allow at most five reconnects with 1/2/4/8/16s delays; navigation or identity changes abort them.
+         *     Worker-only processes create no stream resources. Disconnect, navigation or terminal close never cancel/retry a job.
+         *     Terminal snapshots may still have held/UNKNOWN usage; explicit refresh can reveal late settlement.
+         */
+        get: operations["streamAnalysisEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analyses/{id}/actions/{action}": {
         parameters: {
             query?: never;
@@ -1943,6 +2016,12 @@ export interface components {
             interview_id: string;
             /** Format: int64 */
             version: number;
+            /**
+             * @description GET reads state and this committed watermark in the same REPEATABLE_READ transaction.
+             *     Mutation replies may carry a conservative earlier watermark because their events are appended in beforeCommit;
+             *     clients must GET after commands, not replace displayed state from a command receipt.
+             */
+            event_cursor: components["schemas"]["AnalysisEventCursor"];
             /** @enum {string} */
             state: "QUEUED" | "RUNNING" | "RETRY_WAIT" | "WAITING_INPUT" | "COMPLETED" | "FAILED" | "CANCELLED" | "EXPIRED";
             /** @constant */
@@ -1987,6 +2066,30 @@ export interface components {
             kind: "WAIT" | "REPORT";
             report: components["schemas"]["StructuredReview"] | null;
             missing_information: string[];
+        };
+        /** @description Canonical nonnegative integer at most 9223372036854775807. */
+        AnalysisEventCursor: string;
+        AnalysisEvent: {
+            /** Format: uuid */
+            run_id: string;
+            sequence: components["schemas"]["AnalysisEventCursor"];
+            /** @enum {string} */
+            phase: "EXECUTION_QUEUED" | "RUN_CHANGED" | "RUN_CANCELLED" | "MODEL_STARTED" | "TOOL_STARTED" | "MODEL_COMPLETED" | "TOOL_COMPLETED" | "MODEL_REJECTED" | "TOOL_REJECTED" | "ACTION_UNKNOWN" | "PROBLEM_RECORDED" | "JOB_QUEUED" | "JOB_RUNNING" | "JOB_RETRY_WAIT" | "JOB_COMPLETED" | "JOB_FAILED" | "JOB_CANCELLED" | "JOB_EXPIRED" | "DISPATCH_CHANGED" | "USAGE_CHANGED";
+            /** Format: int64 */
+            run_version: number;
+            /** Format: int64 */
+            job_version: number;
+            execution_sequence: number;
+            input_revision: number;
+            action_sequence: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AnalysisEventBatch: {
+            cursor: components["schemas"]["AnalysisEventCursor"];
+            events: components["schemas"]["AnalysisEvent"][];
+            more: boolean;
+            terminal: boolean;
         };
         AnalysisHistoryItem: {
             /** Format: uuid */
@@ -2882,6 +2985,10 @@ export interface components {
         IdempotencyKey: string;
         /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
         ExpectedUser: string;
+        /** @description Required stale-tab precondition for event reads; authorization still comes exclusively from the session cookie. */
+        EventExpectedUser: string;
+        /** @description Exclusive canonical decimal cursor; use strings to preserve 64-bit precision. */
+        EventAfter: components["schemas"]["AnalysisEventCursor"];
         Cursor: string;
         Limit: number;
         RevisionBefore: number;
@@ -4963,6 +5070,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalysisHistoryItem"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    analysisEvents: {
+        parameters: {
+            query: {
+                /** @description Exclusive canonical decimal cursor; use strings to preserve 64-bit precision. */
+                after: components["parameters"]["EventAfter"];
+            };
+            header: {
+                /** @description Required stale-tab precondition for event reads; authorization still comes exclusively from the session cookie. */
+                "X-Expected-User": components["parameters"]["EventExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A consistent history window; cursor is the committed high-water mark, not necessarily the last item in this page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisEventBatch"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    streamAnalysisEvents: {
+        parameters: {
+            query: {
+                /** @description Exclusive canonical decimal cursor; use strings to preserve 64-bit precision. */
+                after: components["parameters"]["EventAfter"];
+            };
+            header: {
+                /** @description Required stale-tab precondition for event reads; authorization still comes exclusively from the session cookie. */
+                "X-Expected-User": components["parameters"]["EventExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded stream of allowlisted metadata; no input, report, tool arguments, user text, credentials or exception detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
             default: components["responses"]["Error"];

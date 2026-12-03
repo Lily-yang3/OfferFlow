@@ -33,10 +33,12 @@ public class AgentService {
 	private final IdempotencyMapper idempotency;
 	private final AgentSettings settings;
 	private final JsonMapper json;
+	private final AnalysisEvents events;
 	public AgentService(AgentMapper mapper, AgentSources sources, JobMapper jobMapper, JobService jobs,
-			UsageBudgetService usage, UsageMapper usageMapper, IdempotencyMapper idempotency, AgentSettings settings, JsonMapper json) {
+			UsageBudgetService usage, UsageMapper usageMapper, IdempotencyMapper idempotency, AgentSettings settings, JsonMapper json,
+			AnalysisEvents events) {
 		this.mapper = mapper; this.sources = sources; this.jobMapper = jobMapper; this.jobs = jobs; this.usage = usage;
-		this.usageMapper = usageMapper; this.idempotency = idempotency; this.settings = settings; this.json = json;
+		this.usageMapper = usageMapper; this.idempotency = idempotency; this.settings = settings; this.json = json; this.events = events;
 	}
 	private record Command(UUID runId, Object input) {}
 	private record Working(Row run, Execution execution, InputRow input, AgentSources.Status sources) {}
@@ -60,6 +62,7 @@ public class AgentService {
 		var input = input(run, request.input());
 		var selected = sources.capture(run, input.id(), request.input());
 		mapper.insert(owner, id, request, now);
+		events.initialize(owner, id);
 		mapper.insertInput(input);
 		selected.forEach(mapper::insertSource);
 		newExecution(run, input);
@@ -111,6 +114,7 @@ public class AgentService {
 		if (job.failedDispatch() != null) {
 			jobs.retryDispatch(owner, job.id(), job.failedDispatch().id(), job.version());
 			changed(mapper.problem(owner, id, null, jobMapper.now()));
+			events.record(owner, id, AnalysisEvents.Phase.RUN_CHANGED);
 		} else {
 			if (job.state() != JobModels.JobState.FAILED && job.state() != JobModels.JobState.CANCELLED) throw conflict("AGENT_NOT_RETRYABLE");
 			if (job.state() == JobModels.JobState.FAILED && run.problem() != null && !retryableProblem(run.problem())) throw conflict("AGENT_NOT_RETRYABLE");
@@ -134,6 +138,7 @@ public class AgentService {
 		}
 		if (!JobRules.terminal(job.state())) jobs.cancel(owner, job.id(), job.version());
 		changed(mapper.cancel(owner, id, jobMapper.now()));
+		events.record(owner, id, AnalysisEvents.Phase.RUN_CANCELLED);
 		return get(owner, id);
 	}
 
@@ -161,7 +166,7 @@ public class AgentService {
 		var actionViews = actions.stream().map(this::actionView).toList();
 		var lostTime = actions.stream().filter(action -> action.state() == ActionState.STARTED && effectiveState(action) == ActionState.UNKNOWN)
 			.mapToLong(Action::allowanceMillis).sum();
-		return new View(id, run.applicationId(), run.interviewId(), run.version(), state, run.modelVersion(), true, run.scenario(),
+		return new View(id, run.applicationId(), run.interviewId(), run.version(), events.cursor(owner, id), state, run.modelVersion(), true, run.scenario(),
 			input, job, problem, outcome == null ? null : outcome.report(),
 			outcome == null ? status.missing() : outcome.missingInformation(), !status.outdated().isEmpty(), status.outdated(),
 			summary, new Activity(run.toolCalls(), run.activeMillis() - run.unknownMillis(), run.heldMillis() - lostTime, run.unknownMillis() + lostTime),
@@ -213,6 +218,7 @@ public class AgentService {
 			changed(mapper.finishAction(action, ActionState.UNKNOWN, null, "Interrupted action; its allowance remains charged.",
 				Problem.EXECUTION_FAILED, action.allowanceMillis(), now));
 			changed(mapper.account(action.ownerId(), action.runId(), action.allowanceMillis(), action.allowanceMillis(), action.allowanceMillis(), now));
+			events.record(action.ownerId(), action.runId(), AnalysisEvents.Phase.ACTION_UNKNOWN);
 		}
 	}
 
@@ -285,6 +291,7 @@ public class AgentService {
 			reservation == null ? null : reservation.id(), ActionState.STARTED, arguments, null, null, null, allowance, null, now, null);
 		changed(mapper.reserveAction(run, kind == Kind.TOOL ? 1 : 0, allowance, now));
 		mapper.insertAction(action);
+		events.record(run.ownerId(), run.id(), kind == Kind.MODEL ? AnalysisEvents.Phase.MODEL_STARTED : AnalysisEvents.Phase.TOOL_STARTED);
 		return new Prepared(run, work.execution(), work.input(), action, reservation,
 			new ModelContext(run, sources.request(work.input()), mapper.sources(run.ownerId(), work.input().id()),
 				work.sources().missing(), work.sources().limitations(), inputActions(work)));
@@ -308,6 +315,8 @@ public class AgentService {
 		changed(mapper.finishAction(action, problem == null ? ActionState.COMPLETED : ActionState.REJECTED,
 			response, summary, problem, elapsed, now));
 		changed(mapper.account(action.ownerId(), action.runId(), action.allowanceMillis(), elapsed, 0, now));
+		events.record(action.ownerId(), action.runId(), AnalysisEvents.Phase.valueOf(
+			action.kind().name() + (problem == null ? "_COMPLETED" : "_REJECTED")));
 		return problem;
 	}
 
@@ -317,6 +326,7 @@ public class AgentService {
 		var run = mapper.lock(work.run().ownerId(), work.run().id());
 		if (run.executionSequence() != work.execution().sequence() || run.cancelledAt() != null || run.redactedAt() != null) return false;
 		changed(mapper.problem(run.ownerId(), run.id(), problem, jobMapper.now()));
+		events.record(run.ownerId(), run.id(), AnalysisEvents.Phase.PROBLEM_RECORDED);
 		return true;
 	}
 
@@ -452,6 +462,7 @@ public class AgentService {
 			json.writeValueAsString(new JobInput(run.id(), id, input.id(), input.revision())), List.of(STEP), 3));
 		mapper.insertExecution(new Execution(id, run.ownerId(), run.id(), input.id(), run.executionSequence() + 1, job.id(), jobMapper.now()));
 		changed(mapper.advance(run, input.revision(), jobMapper.now()));
+		events.record(run.ownerId(), run.id(), AnalysisEvents.Phase.EXECUTION_QUEUED);
 	}
 	private void canSpend(Row run) {
 		var summary = usage.agentSummary(run.ownerId(), run.id());

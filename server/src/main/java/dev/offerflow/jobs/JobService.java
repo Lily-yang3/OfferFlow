@@ -28,6 +28,7 @@ public class JobService {
 	private final IdempotencyMapper idempotency;
 	private final JsonMapper json;
 	private ObjectProvider<JobPublicationGuard> publicationGuards;
+	private ObjectProvider<JobChangeListener> changeListeners;
 
 	public JobService(JobMapper mapper, IdempotencyMapper idempotency, JsonMapper json) {
 		this.mapper = mapper; this.idempotency = idempotency; this.json = json;
@@ -35,6 +36,8 @@ public class JobService {
 
 	@Autowired
 	void publicationGuards(ObjectProvider<JobPublicationGuard> guards) { this.publicationGuards = guards; }
+	@Autowired
+	void changeListeners(ObjectProvider<JobChangeListener> listeners) { this.changeListeners = listeners; }
 
 	public JobView submit(@NotNull UUID owner, @NotNull UUID key, @NotNull @Valid Spec spec) {
 		JobRules.validate(spec, json);
@@ -115,7 +118,7 @@ public class JobService {
 		var due = step.nextAttemptAt().isAfter(now) ? step.nextAttemptAt() : now;
 		mapper.recordRecovery(row, limit, job.version(), requestId(), now);
 		changed(mapper.retryPublication(row, limit, due, now));
-		changed(mapper.state(job, job.state(), now));
+		state(job, job.state(), now);
 		return get(owner, id);
 	}
 
@@ -166,7 +169,7 @@ public class JobService {
 			throw new IllegalStateException("A job stage cannot run before its checkpoints are committed");
 		}
 		changed(mapper.claimStep(step, worker, now.plus(JobRules.LEASE), now));
-		changed(mapper.state(job, JobState.RUNNING, now));
+		state(job, JobState.RUNNING, now);
 		return new Claim(ClaimStatus.ACQUIRED, new Lease(event, worker, step.generation() + 1, step.name(), locked.input().content(),
 			earlier.stream().map(item -> new Checkpoint(item.name(), item.resultId(), item.resultJson())).toList()));
 	}
@@ -211,7 +214,7 @@ public class JobService {
 			changed(mapper.unblock(next.get().id(), now));
 			enqueue(job.ownerId(), job.id(), next.get().id(), 1, now, now);
 		}
-		changed(mapper.state(job, next.isPresent() ? JobState.QUEUED : JobState.COMPLETED, now));
+		state(job, next.isPresent() ? JobState.QUEUED : JobState.COMPLETED, now);
 		return FinishStatus.COMMITTED;
 	}
 
@@ -253,6 +256,7 @@ public class JobService {
 		var state = row.publishAttempts() < row.publishLimit() ? PublishState.PENDING : PublishState.FAILED;
 		// Invalidate an in-flight publisher too: its late confirm must not erase the durable deferral.
 		changed(mapper.deferPublication(row, state, state == PublishState.PENDING ? due : null, now));
+		observe(job, JobChangeListener.Change.DISPATCH);
 		return state;
 	}
 
@@ -265,7 +269,7 @@ public class JobService {
 		changed(mapper.fail(step, retry ? StepState.RETRY_WAIT : StepState.FAILED, due, failure, now));
 		if (retry) enqueue(job.ownerId(), job.id(), step.id(), step.attempt() + 1, due, now);
 		else mapper.stopSteps(job.ownerId(), job.id(), StepState.CANCELLED, now);
-		changed(mapper.state(job, retry ? JobState.RETRY_WAIT : JobState.FAILED, now));
+		state(job, retry ? JobState.RETRY_WAIT : JobState.FAILED, now);
 	}
 
 	private void enqueue(UUID owner, UUID job, UUID step, int attempt, Instant due, Instant now) {
@@ -274,7 +278,15 @@ public class JobService {
 
 	private void stop(JobRow job, JobState state, StepState steps, Instant now) {
 		mapper.stopSteps(job.ownerId(), job.id(), steps, now);
+		state(job, state, now);
+	}
+
+	private void state(JobRow job, JobState state, Instant now) {
 		changed(mapper.state(job, state, now));
+		observe(job, JobChangeListener.Change.STATE);
+	}
+	private void observe(JobRow job, JobChangeListener.Change change) {
+		if (changeListeners != null) changeListeners.orderedStream().forEach(listener -> listener.changed(job.ownerId(), job.id(), change));
 	}
 
 	private record Locked(JobRow job, InputSnapshot input) {}

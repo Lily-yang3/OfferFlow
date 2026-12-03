@@ -34,7 +34,8 @@ public final class WorkerProcess {
 		dev.offerflow.evidence.EvidenceService.class, dev.offerflow.applications.ApplicationService.class,
 		dev.offerflow.learning.LearningService.class, dev.offerflow.agents.AgentConfiguration.class,
 		dev.offerflow.agents.AgentService.class, dev.offerflow.agents.AgentSources.class, dev.offerflow.agents.AgentTools.class,
-		dev.offerflow.agents.AgentCleanup.class, dev.offerflow.plans.PlanCleanup.class})
+		dev.offerflow.agents.AgentCleanup.class, dev.offerflow.plans.PlanCleanup.class,
+		dev.offerflow.agents.AgentReadAccess.class, dev.offerflow.agents.AnalysisEvents.class})
 	static class Configuration {
 		@Bean
 		UserDetailsService noInteractiveAuthentication() {

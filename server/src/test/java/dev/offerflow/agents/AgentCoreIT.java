@@ -825,6 +825,7 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		assertThat(unknown.usage().unknownMicros()).isEqualTo(3_000_000);
 		var queued = submit(new Sample(asset, document), Scenario.SUCCESS);
 		var foreign = agents.create(bob.id, UUID.randomUUID(), request(bob, sample(bob), Scenario.SUCCESS));
+		foreign = agents.get(bob.id, foreign.id());
 		var changed = evidence.edit(alice.id, document.items().getFirst().id(), UUID.randomUUID(),
 			new EvidenceModels.Edit(document.currentVersion(), "Synthetic later private body", false, "Synthetic later private reason"));
 		assertThat(changed.revision().version()).isEqualTo(2);

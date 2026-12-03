@@ -146,6 +146,7 @@
 						<exclude>**/EvidenceMigrationIT.java</exclude>
 						<exclude>**/AssetDeletionMigrationIT.java</exclude>
 						<exclude>**/AgentCoreIT.java</exclude>
+						<exclude>**/AnalysisEventsIT.java</exclude>
 						<exclude>**/AgentPoolIT.java</exclude>
 						<exclude>**/AgentDeliveryIT.java</exclude>
 						<exclude>**/AgentMigrationIT.java</exclude>

@@ -13,11 +13,26 @@ export type AnalysisAction = Schemas['AnalysisAction']
 export type StructuredReview = Schemas['StructuredReview']
 export type ReviewCitation = Schemas['ReviewCitation']
 export type AgentCapabilities = Schemas['AgentCapabilities']
+export type AnalysisEvent = Schemas['AnalysisEvent']
 
 const uuid = z.uuid()
 const count = z.int().nonnegative()
 const timestamp = z.iso.datetime({ offset: true })
 const modelVersion = z.literal('demo-agent-v1')
+export const eventCursor = z.string().regex(/^(0|[1-9][0-9]{0,18})$/)
+  .pipe(z.string().refine(value => BigInt(value) <= 9223372036854775807n))
+export const analysisEvent = z.strictObject({
+  run_id: uuid, sequence: eventCursor.refine(value => value !== '0'),
+  phase: z.enum(['EXECUTION_QUEUED', 'RUN_CHANGED', 'RUN_CANCELLED', 'MODEL_STARTED', 'TOOL_STARTED',
+    'MODEL_COMPLETED', 'TOOL_COMPLETED', 'MODEL_REJECTED', 'TOOL_REJECTED', 'ACTION_UNKNOWN',
+    'PROBLEM_RECORDED', 'JOB_QUEUED', 'JOB_RUNNING', 'JOB_RETRY_WAIT', 'JOB_COMPLETED',
+    'JOB_FAILED', 'JOB_CANCELLED', 'JOB_EXPIRED', 'DISPATCH_CHANGED', 'USAGE_CHANGED']),
+  run_version: count, job_version: count, execution_sequence: z.int().positive(),
+  input_revision: z.int().positive(), action_sequence: count.max(28), created_at: timestamp,
+}) satisfies z.ZodType<AnalysisEvent>
+const eventBatch = z.strictObject({
+  cursor: eventCursor, events: z.array(analysisEvent).max(16), more: z.boolean(), terminal: z.boolean(),
+}) satisfies z.ZodType<Schemas['AnalysisEventBatch']>
 export const agentScenarioSchema = z.enum([
   'SUCCESS', 'REPAIR_ONCE', 'INVALID_RESPONSE', 'TIMEOUT_UNKNOWN', 'LOOP_MODELS', 'LOOP_TOOLS', 'SLOW_SUCCESS',
 ])
@@ -103,7 +118,7 @@ function boundReport(input: AnalysisInputSnapshot, value: StructuredReview | nul
 }
 
 const analysis = z.object({
-  id: uuid, application_id: uuid, interview_id: uuid, version: count,
+  id: uuid, application_id: uuid, interview_id: uuid, version: count, event_cursor: eventCursor,
   state: z.enum(['QUEUED', 'RUNNING', 'RETRY_WAIT', 'WAITING_INPUT', 'COMPLETED', 'FAILED', 'CANCELLED', 'EXPIRED']),
   model_version: modelVersion, simulated: z.literal(true), scenario: agentScenarioSchema,
   input: snapshot, job: processingJobSchema, problem, report: report.nullable(), missing_information: z.array(z.string()),
@@ -145,6 +160,14 @@ export const analysesApi = {
         .refine(value => value.items.every(item => scoped(owner, item, application, interview))), { signal }),
   get: (owner: string, id: string, application: string, interview: string, signal?: AbortSignal) =>
     owned(owner, `/analyses/${id}`, analysis.refine(value => value.id === id && scoped(owner, value, application, interview)), { signal }),
+  events: (owner: string, id: string, after: string, signal?: AbortSignal) =>
+    owned(owner, `/analyses/${id}/events${query({ after })}`, eventBatch.refine(value => {
+      let cursor = BigInt(after)
+      for (const event of value.events) {
+        if (event.run_id !== id || BigInt(event.sequence) !== ++cursor) return false
+      }
+      return cursor <= BigInt(value.cursor) && value.more === (cursor < BigInt(value.cursor))
+    }), { signal }),
   create: (owner: string, input: CreateAnalysis, key: string, signal?: AbortSignal) =>
     owned(owner, '/analyses', analysis.refine(value => scoped(owner, value, input.application_id, input.interview_id)), post(input, key, signal)),
   resume: (owner: string, id: string, input: { version: number; input: AnalysisInput; demo_acknowledged: true }, key: string, signal?: AbortSignal) =>

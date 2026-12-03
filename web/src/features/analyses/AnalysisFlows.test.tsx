@@ -10,7 +10,7 @@ import { queryClient, setSession, useSession } from '../../session'
 import { analysisKeys, useAnalysisCommand } from './state'
 import {
   fixtureActionId, fixtureApplication, fixtureAsset, fixtureBase, fixtureCapabilities, fixtureEvidence, fixtureHistory,
-  fixtureInput, fixtureInterview, fixtureProposals, fixtureReport, fixtureRun, fixtureRunId, fixtureUser,
+  fixtureInput, fixtureInterview, fixtureProposals, fixtureReport, fixtureRun, fixtureRunId, fixtureUser, fixtureEvent,
 } from './fixtures'
 
 let run: Analysis
@@ -18,11 +18,13 @@ let capabilities = fixtureCapabilities
 let application = fixtureApplication
 let evidence = fixtureEvidence
 let requests: { path: string; init?: RequestInit }[]
+let streams: { controller: ReadableStreamDefaultController<Uint8Array>; signal: AbortSignal; cancelled: boolean }[]
 
 beforeEach(() => {
   queryClient.clear(); setSession(fixtureUser)
   run = fixtureRun(); capabilities = structuredClone(fixtureCapabilities)
   application = structuredClone(fixtureApplication); evidence = structuredClone(fixtureEvidence); requests = []
+  streams = []
 })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear(); focusManager.setFocused(undefined) })
 
@@ -54,12 +56,25 @@ function base(path: string, init?: RequestInit): Response | null {
   if (url.pathname === `/api/assets/${fixtureAsset.id}`) return Response.json(fixtureAsset)
   if (url.pathname === `/api/assets/${fixtureAsset.id}/evidence`) return Response.json({ document: evidence })
   if (url.pathname === `/api/analyses/${fixtureRunId}`) return Response.json(run)
+  if (url.pathname === `/api/analyses/${fixtureRunId}/events/stream`) {
+    let active: typeof streams[number]
+    return new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        active = { controller, signal: init!.signal!, cancelled: false }; streams.push(active)
+        controller.enqueue(encodeFrame('ready', { cursor: url.searchParams.get('after') }))
+      },
+      cancel() { active.cancelled = true },
+    }), { headers: { 'Content-Type': 'text/event-stream' } })
+  }
   if (url.pathname === `/api/analyses/${fixtureRunId}/history`) return Response.json(fixtureHistory(run))
   if (url.pathname === `/api/analyses/${fixtureRunId}/actions/${fixtureActionId}`) {
     return Response.json({ action: run.actions[0], arguments: { from: fixtureInput.calendar_from, to: fixtureInput.calendar_to,
       duration_minutes: 30, deadline: fixtureInput.calendar_to }, result: fixtureProposals, outdated: run.outdated })
   }
   return null
+}
+function encodeFrame(type: string, data: unknown, id?: string) {
+  return new TextEncoder().encode(`${id ? `id: ${id}\n` : ''}event: ${type}\ndata: ${JSON.stringify(data)}\n\n`)
 }
 function fetcher(custom?: (path: string, init?: RequestInit) => Response | Promise<Response> | null) {
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
@@ -189,7 +204,7 @@ describe('persistent simulated analyses', () => {
     const events = userEvent.setup()
     mount()
     await screen.findByText('等待你的补充，不是在持续运行')
-    expect(screen.queryByRole('button', { name: '自动核对 1 分钟' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '暂停实时更新' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '重试本次复盘' })).not.toBeInTheDocument()
     expect(writes()).toHaveLength(0)
     await events.click(screen.getByRole('button', { name: '明确补充输入' }))
@@ -461,37 +476,122 @@ describe('persistent simulated analyses', () => {
     expect(requests.filter(item => item.path === `/api/analyses/${fixtureRunId}`)).toHaveLength(2)
   })
 
-  it('bounds opted-in snapshot polling to one minute and never keeps polling in the background', async () => {
+  it('releases the live stream in background and reconnects snapshot-first without business writes', async () => {
     run = fixtureRun({ state: 'RUNNING' })
     fetcher(); mount()
-    await screen.findByRole('heading', { name: '正在模拟复盘' })
-    vi.useFakeTimers()
-    fireEvent.click(screen.getByRole('button', { name: '自动核对 1 分钟' }))
-    await act(async () => { await vi.advanceTimersByTimeAsync(6_100) })
-    const beforeBackground = requests.filter(item => item.path === `/api/analyses/${fixtureRunId}`).length
-    await act(async () => { focusManager.setFocused(false); await vi.advanceTimersByTimeAsync(10_000) })
-    expect(requests.filter(item => item.path === `/api/analyses/${fixtureRunId}`)).toHaveLength(beforeBackground)
-    await act(async () => { focusManager.setFocused(true); await vi.advanceTimersByTimeAsync(44_900) })
-    const reads = requests.filter(item => item.path === `/api/analyses/${fixtureRunId}`).length
-    expect(reads).toBeGreaterThan(1)
-    expect(reads).toBeLessThanOrEqual(21)
-    expect(screen.getByRole('button', { name: '自动核对 1 分钟' })).toBeVisible()
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(requests.filter(item => item.path === `/api/analyses/${fixtureRunId}`)).toHaveLength(reads)
+    await screen.findByText('实时连接已建立')
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    try {
+      fireEvent(document, new Event('visibilitychange'))
+      await waitFor(() => expect(streams[0].signal.aborted).toBe(true))
+      const reads = requests.filter(item => item.path === `/api/analyses/${fixtureRunId}`).length
+      vi.useFakeTimers()
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+      expect(requests.filter(item => item.path === `/api/analyses/${fixtureRunId}`)).toHaveLength(reads)
+      vi.useRealTimers()
+      visibility.mockReturnValue('visible')
+      fireEvent(document, new Event('visibilitychange'))
+      await waitFor(() => expect(streams).toHaveLength(2))
+      const second = requests.length - 1 - [...requests].reverse().findIndex(item => item.path.includes('/events/stream'))
+      expect(requests[second - 1].path).toBe(`/api/analyses/${fixtureRunId}`)
+      expect(writes()).toHaveLength(0)
+    } finally { visibility.mockRestore() }
   })
 
-  it('stops opted-in polling immediately when the snapshot waits for user input', async () => {
+  it('uses a phase only to refresh authority and stops on waiting without polling', async () => {
     run = fixtureRun({ state: 'RUNNING' })
     fetcher(); mount()
-    await screen.findByRole('heading', { name: '正在模拟复盘' })
-    vi.useFakeTimers()
-    fireEvent.click(screen.getByRole('button', { name: '自动核对 1 分钟' }))
-    run = fixtureRun({ state: 'WAITING_INPUT', version: 25 })
-    await act(async () => { await vi.advanceTimersByTimeAsync(3_100) })
-    expect(screen.getByText('等待你的补充，不是在持续运行')).toBeVisible()
+    await screen.findByText('实时连接已建立')
+    run = fixtureRun({ state: 'WAITING_INPUT', version: 25, event_cursor: '41' })
+    await act(async () => {
+      streams[0].controller.enqueue(encodeFrame('phase', fixtureEvent('41', 'JOB_COMPLETED'), '41'))
+      streams[0].controller.enqueue(encodeFrame('end', { cursor: '41', reason: 'TERMINAL' }))
+    })
+    expect(await screen.findByText('等待你的补充，不是在持续运行')).toBeVisible()
+    await waitFor(() => expect(streams[0].cancelled).toBe(true))
     const reads = requests.filter(item => item.path === `/api/analyses/${fixtureRunId}`).length
+    vi.useFakeTimers()
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
     expect(requests.filter(item => item.path === `/api/analyses/${fixtureRunId}`)).toHaveLength(reads)
+    expect(streams).toHaveLength(1)
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('makes a history reset visible and reconnects only after the new snapshot cursor', async () => {
+    run = fixtureRun({ state: 'RUNNING' })
+    let rejected = false
+    fetcher(path => {
+      if (path.includes('/events/stream') && !rejected) {
+        rejected = true
+        run = fixtureRun({ state: 'RUNNING', event_cursor: '150' })
+        return apiError(409, 'EVENT_HISTORY_GAP', '合成保留窗口已过期。')
+      }
+      return null
+    })
+    mount()
+    expect(await screen.findByText(/历史已缺失或游标失效/)).toBeVisible()
+    await screen.findByText('实时连接已建立')
+    expect(requests.filter(item => item.path.includes('/events/stream')).map(item => item.path))
+      .toEqual([`/api/analyses/${fixtureRunId}/events/stream?after=40`, `/api/analyses/${fixtureRunId}/events/stream?after=150`])
+    expect(screen.queryByText(/事件 41/)).not.toBeInTheDocument()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('bounds idle-only reconnects and releases a pending retry timer on navigation', async () => {
+    run = fixtureRun({ state: 'RUNNING' })
+    fetcher(); mount()
+    await screen.findByText('实时连接已建立')
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: '暂停实时更新' }))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: '恢复实时更新' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(182_000) })
+    expect(screen.getByText('实时更新已停止；请手动重连或刷新快照。')).toBeVisible()
+    const calls = requests.filter(item => item.path.includes('/events/stream')).length
+    expect(calls).toBe(7)
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+    expect(requests.filter(item => item.path.includes('/events/stream'))).toHaveLength(calls)
+    fireEvent.click(screen.getByRole('button', { name: '重新连接实时更新' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(25_000) })
+    expect(screen.getByText(/连接中断，正在有界退避重连/)).toBeVisible()
+    fireEvent.click(screen.getByRole('link', { name: '离开复盘' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(requests.filter(item => item.path.includes('/events/stream'))).toHaveLength(calls + 1)
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('rejects same-version stale accounting by event cursor rather than clearing held or settled usage', async () => {
+    run = fixtureRun({ event_cursor: '50', usage: { ...fixtureRun().usage, calls: 3, settled_micros: 3000000, remaining_micros: 5000000 } })
+    fetcher()
+    const events = userEvent.setup()
+    mount()
+    await screen.findByRole('article', { name: '结构化模拟报告' })
+    run = fixtureRun({ event_cursor: '49' })
+    await events.click(screen.getByRole('button', { name: '刷新运行快照' }))
+    await screen.findByText('读取到了较旧的运行快照，未覆盖较新内容。请重新核对。')
+    const cached = queryClient.getQueryData<Analysis>([...analysisKeys.run(fixtureUser.id, application.id, fixtureInterview.id, fixtureRunId), 'snapshot'])
+    expect(cached?.version).toBe(24)
+    expect(cached?.event_cursor).toBe('50')
+    expect(cached?.usage.settled_micros).toBe(3000000)
+  })
+
+  it('aborts on the deletion sentinel and discards a late event-triggered snapshot', async () => {
+    run = fixtureRun({ state: 'RUNNING' })
+    let release: ((response: Response) => void) | undefined
+    let defer = false
+    fetcher(path => defer && path === `/api/analyses/${fixtureRunId}` ? new Promise<Response>(resolve => { release = resolve }) : null)
+    mount()
+    await screen.findByText('实时连接已建立')
+    defer = true
+    await act(async () => { streams[0].controller.enqueue(encodeFrame('phase', fixtureEvent(), '41')) })
+    await waitFor(() => expect(release).toBeDefined())
+    await act(async () => { queryClient.removeQueries({ queryKey: analysisKeys.all(fixtureUser.id) }) })
+    await screen.findByText(/私有来源已被清除或变为不可读/)
+    await act(async () => { release!(Response.json(fixtureRun({ event_cursor: '41' }))) })
+    expect(streams[0].signal.aborted).toBe(true)
+    expect(screen.queryByRole('article', { name: '结构化模拟报告' })).not.toBeInTheDocument()
+    expect(queryClient.getQueryCache().getAll().some(query => query.queryKey[0] === 'analyses')).toBe(false)
+    expect(writes()).toHaveLength(0)
   })
 
   it('does not replace a newer evidence snapshot with an older source read', async () => {

@@ -34,7 +34,7 @@ export function useSessionNotice() {
   }, () => sessionNotice)
 }
 
-function handleUnauthorized(error: Error, owner: unknown) {
+export function handleUnauthorized(error: Error, owner: unknown) {
   if (error instanceof ApiError && error.status === 401 && isCurrentUser(owner)) {
     setSession(null, error.code === 'SESSION_CHANGED'
       ? '此浏览器已切换账号，旧页面已关闭。请确认账号后重新登录。'

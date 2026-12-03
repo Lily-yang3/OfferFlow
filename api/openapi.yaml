@@ -1205,6 +1205,57 @@ paths:
             application/json:
               schema: {type: array, items: {$ref: '#/components/schemas/AnalysisHistoryItem'}}
         default: {$ref: '#/components/responses/Error'}
+  /analyses/{id}/events:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/EventExpectedUser'}
+      - {$ref: '#/components/parameters/EventAfter'}
+    get:
+      operationId: analysisEvents
+      description: |
+        Read at most 16 committed phase events after an exclusive decimal cursor. Only the newest 128 events
+        within 24 hours are readable; pruning is performed on append. Every read checks owner and source tombstones.
+        No history is reconstructed for pre-V15 changes. Missing/expired/interior history returns 409 EVENT_HISTORY_GAP;
+        an ahead cursor returns 409 EVENT_CURSOR_AHEAD; malformed/overflowing cursors return 400 INVALID_EVENT_CURSOR.
+        Recover by reading the current analysis snapshot, then explicitly using its event_cursor.
+      responses:
+        '200':
+          description: A consistent history window; cursor is the committed high-water mark, not necessarily the last item in this page.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnalysisEventBatch'}
+        default: {$ref: '#/components/responses/Error'}
+  /analyses/{id}/events/stream:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/EventExpectedUser'}
+      - {$ref: '#/components/parameters/EventAfter'}
+    get:
+      operationId: streamAnalysisEvents
+      description: |
+        Protected fetch SSE, not native EventSource. Cookie authentication AND X-Expected-User are required.
+        First read GET /analyses/{id}; its REPEATABLE_READ snapshot includes a consistent committed event_cursor.
+        Subscribe after that cursor to close the snapshot/subscription race. On reconnect read a new snapshot first,
+        then replay from the last received cursor if available; events only invalidate snapshots, never apply business state.
+        phase events carry an id equal to AnalysisEvent.sequence. ready/heartbeat carry {cursor}; end carries
+        {cursor, reason: TERMINAL|RENEW}. reset carries {code: EVENT_HISTORY_GAP|EVENT_CURSOR_AHEAD, request_id};
+        revoked carries {code: NOT_FOUND|UNAUTHENTICATED|SESSION_CHANGED, request_id}; error carries
+        {code: STREAM_UNAVAILABLE, request_id}. All control frames have no event id and close except ready/heartbeat.
+        Pre-stream errors use ordinary ApiError JSON. Last-Event-ID is not used; after is always explicit.
+        The API rechecks the live session and source readability before each bounded send, uses nonblocking servlet I/O,
+        and holds no database connection while idle/sending. Limits: 24 connections/API process, 4/owner, 2 readers,
+        one pending read/connection, 16 KiB writes, 10s heartbeats, 5s stalled-output deadline, 60s renewal.
+        The browser requires a valid ready/phase/heartbeat within 25s, not merely proxy comments. Consecutive
+        failures allow at most five reconnects with 1/2/4/8/16s delays; navigation or identity changes abort them.
+        Worker-only processes create no stream resources. Disconnect, navigation or terminal close never cancel/retry a job.
+        Terminal snapshots may still have held/UNKNOWN usage; explicit refresh can reveal late settlement.
+      responses:
+        '200':
+          description: Bounded stream of allowlisted metadata; no input, report, tool arguments, user text, credentials or exception detail.
+          content:
+            text/event-stream:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
   /analyses/{id}/actions/{action}:
     parameters:
       - {$ref: '#/components/parameters/ApplicationId'}
@@ -1599,6 +1650,18 @@ components:
       in: header
       description: Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity.
       schema: {type: string, format: uuid}
+    EventExpectedUser:
+      name: X-Expected-User
+      in: header
+      required: true
+      description: Required stale-tab precondition for event reads; authorization still comes exclusively from the session cookie.
+      schema: {type: string, format: uuid}
+    EventAfter:
+      name: after
+      in: query
+      required: true
+      description: Exclusive canonical decimal cursor; use strings to preserve 64-bit precision.
+      schema: {$ref: '#/components/schemas/AnalysisEventCursor'}
     Cursor: {name: cursor, in: query, schema: {type: string, maxLength: 200}}
     Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
     RevisionBefore: {name: before, in: query, schema: {type: integer, minimum: 1}}
@@ -1983,12 +2046,18 @@ components:
     Analysis:
       type: object
       additionalProperties: false
-      required: [id, application_id, interview_id, version, state, model_version, simulated, scenario, input, job, problem, report, missing_information, outdated, outdated_reasons, usage, activity, limits, actions, can_retry, can_resume]
+      required: [id, application_id, interview_id, version, event_cursor, state, model_version, simulated, scenario, input, job, problem, report, missing_information, outdated, outdated_reasons, usage, activity, limits, actions, can_retry, can_resume]
       properties:
         id: {type: string, format: uuid}
         application_id: {type: string, format: uuid}
         interview_id: {type: string, format: uuid}
         version: {type: integer, format: int64, minimum: 0}
+        event_cursor:
+          allOf: [{$ref: '#/components/schemas/AnalysisEventCursor'}]
+          description: |
+            GET reads state and this committed watermark in the same REPEATABLE_READ transaction.
+            Mutation replies may carry a conservative earlier watermark because their events are appended in beforeCommit;
+            clients must GET after commands, not replace displayed state from a command receipt.
         state: {type: string, enum: [QUEUED, RUNNING, RETRY_WAIT, WAITING_INPUT, COMPLETED, FAILED, CANCELLED, EXPIRED]}
         model_version: {type: string, const: demo-agent-v1}
         simulated: {type: boolean, const: true}
@@ -2029,6 +2098,36 @@ components:
         kind: {type: string, enum: [WAIT, REPORT]}
         report: {oneOf: [{$ref: '#/components/schemas/StructuredReview'}, {type: 'null'}]}
         missing_information: {type: array, items: {type: string}}
+    AnalysisEventCursor:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,18})$'
+      maxLength: 19
+      description: Canonical nonnegative integer at most 9223372036854775807.
+    AnalysisEvent:
+      type: object
+      additionalProperties: false
+      required: [run_id, sequence, phase, run_version, job_version, execution_sequence, input_revision, action_sequence, created_at]
+      properties:
+        run_id: {type: string, format: uuid}
+        sequence: {$ref: '#/components/schemas/AnalysisEventCursor'}
+        phase:
+          type: string
+          enum: [EXECUTION_QUEUED, RUN_CHANGED, RUN_CANCELLED, MODEL_STARTED, TOOL_STARTED, MODEL_COMPLETED, TOOL_COMPLETED, MODEL_REJECTED, TOOL_REJECTED, ACTION_UNKNOWN, PROBLEM_RECORDED, JOB_QUEUED, JOB_RUNNING, JOB_RETRY_WAIT, JOB_COMPLETED, JOB_FAILED, JOB_CANCELLED, JOB_EXPIRED, DISPATCH_CHANGED, USAGE_CHANGED]
+        run_version: {type: integer, format: int64, minimum: 0}
+        job_version: {type: integer, format: int64, minimum: 0}
+        execution_sequence: {type: integer, minimum: 1}
+        input_revision: {type: integer, minimum: 1}
+        action_sequence: {type: integer, minimum: 0, maximum: 28}
+        created_at: {type: string, format: date-time}
+    AnalysisEventBatch:
+      type: object
+      additionalProperties: false
+      required: [cursor, events, more, terminal]
+      properties:
+        cursor: {$ref: '#/components/schemas/AnalysisEventCursor'}
+        events: {type: array, maxItems: 16, items: {$ref: '#/components/schemas/AnalysisEvent'}}
+        more: {type: boolean}
+        terminal: {type: boolean}
     AnalysisHistoryItem:
       type: object
       additionalProperties: false

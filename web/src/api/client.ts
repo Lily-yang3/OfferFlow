@@ -151,6 +151,45 @@ export function owned<T>(owner: string, path: string, schema: z.ZodType<T>, init
   return request(path, schema, { ...init, headers }, options)
 }
 
+export async function ownedStream(owner: string, path: string, signal: AbortSignal) {
+  const connecting = new AbortController()
+  const timeout = window.setTimeout(() => connecting.abort(new DOMException('Stream connection timed out.', 'TimeoutError')), 10_000)
+  const combined = AbortSignal.any([sessionRequests.signal, signal, connecting.signal])
+  try {
+    combined.throwIfAborted()
+    const response = await fetch(`/api${path}`, {
+      headers: { Accept: 'text/event-stream, application/json', 'X-Expected-User': owner },
+      signal: combined, credentials: 'same-origin', cache: 'no-store',
+    })
+    if (response.status >= 500) invalidateBackendHealth()
+    if (!response.ok) {
+      let payload: unknown
+      try { payload = await response.json() }
+      catch (error) {
+        combined.throwIfAborted()
+        if (!(error instanceof SyntaxError)) throw error
+        if (response.status >= 500) throw new ApiError(response.status, 'DEPENDENCY_UNAVAILABLE', '实时连接服务暂时不可用，请稍后重连。')
+        throw new ApiError(response.status, 'INVALID_RESPONSE', '实时连接未返回有效的错误信息。')
+      }
+      const result = errorSchema.safeParse(payload)
+      if (!result.success) throw new ApiError(response.status, 'INVALID_RESPONSE', '实时连接未返回有效的错误信息。')
+      throw new ApiError(response.status, result.data.code, result.data.message, result.data.request_id, result.data.details)
+    }
+    if (!response.headers.get('Content-Type')?.toLowerCase().startsWith('text/event-stream') || !response.body) {
+      throw new ApiError(response.status, 'INVALID_RESPONSE', '服务未返回有效事件流；请刷新运行快照。')
+    }
+    window.clearTimeout(timeout)
+    combined.throwIfAborted()
+    return { body: response.body, signal: combined }
+  } catch (error) {
+    if (error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')) {
+      invalidateBackendHealth()
+      throw new ApiError(0, 'NETWORK_ERROR', '实时连接失败或超时；没有重新创建或重试业务任务。')
+    }
+    throw error
+  } finally { window.clearTimeout(timeout) }
+}
+
 export function query(values: Record<string, string | undefined>) {
   const result = new URLSearchParams()
   for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== '') result.set(key, value)

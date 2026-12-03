@@ -16,8 +16,10 @@ public class AgentCleanup {
 	private final JobMapper jobMapper;
 	private final JobService jobs;
 	private final PlanCleanup plans;
-	public AgentCleanup(AgentMapper mapper, AssetMapper assets, JobMapper jobMapper, JobService jobs, PlanCleanup plans) {
-		this.mapper = mapper; this.assets = assets; this.jobMapper = jobMapper; this.jobs = jobs; this.plans = plans;
+	private final AnalysisEvents events;
+	public AgentCleanup(AgentMapper mapper, AssetMapper assets, JobMapper jobMapper, JobService jobs, PlanCleanup plans,
+			AnalysisEvents events) {
+		this.mapper = mapper; this.assets = assets; this.jobMapper = jobMapper; this.jobs = jobs; this.plans = plans; this.events = events;
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -47,6 +49,7 @@ public class AgentCleanup {
 			mapper.redactActions(owner, run);
 			mapper.redactReports(owner, run);
 			mapper.unlinkRevisions(owner, run);
+			events.purge(owner, run);
 		}
 		plans.purgeForAsset(owner, asset);
 	}

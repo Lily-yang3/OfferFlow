@@ -19,9 +19,10 @@ public class AgentSources {
 	private final EvidenceService evidence;
 	private final ApplicationService applications;
 	private final JsonMapper json;
+	private final AgentReadAccess access;
 	public AgentSources(AgentMapper mapper, AssetMapper assets, EvidenceService evidence, ApplicationService applications,
-			JsonMapper json) {
-		this.mapper = mapper; this.assets = assets; this.evidence = evidence; this.applications = applications; this.json = json;
+			JsonMapper json, AgentReadAccess access) {
+		this.mapper = mapper; this.assets = assets; this.evidence = evidence; this.applications = applications; this.json = json; this.access = access;
 	}
 	public record Status(List<String> missing, List<String> outdated, List<String> limitations) {}
 	public record CaseContext(ApplicationModels.ApplicationView application, ApplicationModels.InterviewView interview,
@@ -61,8 +62,7 @@ public class AgentSources {
 	}
 
 	public void readable(Row run) {
-		if (run.redactedAt() != null) throw AppException.notFound();
-		for (var id : mapper.assets(run.ownerId(), run.id())) liveAsset(run.ownerId(), id);
+		access.readable(run);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -190,9 +190,7 @@ public class AgentSources {
 		}
 	}
 	private AssetModels.Row liveAsset(UUID owner, UUID id) {
-		var row = assets.row(owner, id);
-		if (row == null || row.deleteRequestedAt() != null) throw AppException.notFound();
-		return row;
+		return access.asset(owner, id);
 	}
 	private static AppException conflict(String code) { return new AppException(HttpStatus.CONFLICT, code, "Selected analysis input is outdated; explicitly select its new version."); }
 	private static AppException invalid(String code) { return new AppException(HttpStatus.BAD_REQUEST, code, "Select distinct sources and at least one required source."); }

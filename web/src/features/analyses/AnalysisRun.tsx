@@ -7,6 +7,7 @@ import type { Analysis } from '../../api/analyses'
 import { Loading } from '../../components/Feedback'
 import type { AnalysisContext } from './AnalysisPages'
 import { AnalysisForm } from './AnalysisForm'
+import { useAnalysisStream } from './useAnalysisStream'
 import { ActionRecord, AnalysisHistory, InputSnapshot, ReviewReport } from './AnalysisReport'
 import { analysisKeys, canCancelAnalysis, isActiveAnalysis, uncertainFailure, unreadableFailure, useAnalysisCommand } from './state'
 import { AnalysisError, analysisProblems, analysisStates, reasonText, recordedTime, SourceLinks, toolNames, UsageSummary } from './presentation'
@@ -17,23 +18,28 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
   const cache = useQueryClient()
   const runKey = analysisKeys.run(user.id, application.id, interview.id, id)
   const key = [...runKey, 'snapshot']
-  const [autoUntil, setAutoUntil] = useState(0)
   const [intent, setIntent] = useState<Command | null>(null)
   const [supplying, setSupplying] = useState(false)
   const snapshot = useQuery({
     queryKey: key, enabled: () => guard.active() && !intent, staleTime: 0, refetchOnWindowFocus: false,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal: querySignal }) => {
+      const signal = AbortSignal.any([querySignal, guard.signal()])
+      const scopeKey = analysisKeys.scope(user.id, application.id, interview.id)
+      const sentinel = cache.getQueryCache().find({ queryKey: scopeKey, exact: true })
+      if (!sentinel || !guard.active()) throw new DOMException('Analysis context is no longer current.', 'AbortError')
       const result = await analysesApi.get(user.id, id, application.id, interview.id, signal)
+      signal.throwIfAborted()
+      if (!guard.active() || cache.getQueryCache().find({ queryKey: scopeKey, exact: true }) !== sentinel) {
+        throw new DOMException('Analysis context is no longer current.', 'AbortError')
+      }
       const current = cache.getQueryData<Analysis>(key)
       if (current && (result.version < current.version || result.input.revision < current.input.revision
+        || BigInt(result.event_cursor) < BigInt(current.event_cursor)
         || (result.job.id === current.job.id && result.job.version < current.job.version))) {
         throw new ApiError(409, 'SNAPSHOT_OUTDATED', '读取到了较旧的运行快照，未覆盖较新内容。请重新核对。')
       }
       return result
     },
-    refetchInterval: query => guard.active() && !intent && !supplying && autoUntil > Date.now()
-      && query.state.status !== 'error' && query.state.data && isActiveAnalysis(query.state.data) ? 3000 : false,
-    refetchIntervalInBackground: false,
   })
   const command = useAnalysisCommand<Command>(user.id, guard, analysisKeys.scope(user.id, application.id, interview.id),
     async (value, commandKey, signal) => {
@@ -48,18 +54,20 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
     })
   useEffect(() => {
     if (unreadableFailure(snapshot.error)) guard.revoke(snapshot.error)
-    if (snapshot.isError || (snapshot.data && !isActiveAnalysis(snapshot.data))) setAutoUntil(0)
   }, [snapshot.error, snapshot.isError, snapshot.data, guard])
-  useEffect(() => {
-    if (!autoUntil) return
-    const timer = window.setTimeout(() => setAutoUntil(0), Math.max(0, autoUntil - Date.now()))
-    return () => window.clearTimeout(timer)
-  }, [autoUntil])
   const refresh = async () => {
     if (!guard.active()) return
     await cache.invalidateQueries({ queryKey: runKey, refetchType: 'none' })
     return snapshot.refetch()
   }
+  const stream = useAnalysisStream(user.id, application.id, interview.id, id, guard,
+    snapshot.isSuccess && !intent && !supplying, snapshot.data, async () => {
+      const result = await refresh()
+      if (!result) throw new DOMException('Analysis context is no longer current.', 'AbortError')
+      if (result.isError) throw result.error
+      if (!result.data) throw new ApiError(200, 'INVALID_RESPONSE', '没有可读运行快照。')
+      return result.data
+    })
   const reconsider = async () => {
     const result = await refresh()
     if (result?.isSuccess && guard.active()) { command.resetIntent(); setIntent(null) }
@@ -70,20 +78,26 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
     if (action === 'retry' && (!run.can_retry || !context.commandsAllowed)) return
     if (action === 'cancel' && !canCancelAnalysis(run)) return
     const selected = { action, version: run.version }
-    setAutoUntil(0); setIntent(selected); command.mutate(selected)
+    setIntent(selected); command.mutate(selected)
   }
   if (snapshot.isPending) return <Loading text="正在读取持久运行快照…" />
   if (snapshot.isError) return <AnalysisError error={snapshot.error} retry={() => { void refresh() }} />
   if (!run) return <AnalysisError error={new Error('没有可读运行快照，请返回列表核对。')} />
   const latestAction = run.actions.filter(action => action.input_id === run.input.id).sort((a, b) => a.sequence - b.sequence).at(-1)
-  const auto = autoUntil > Date.now() && isActiveAnalysis(run)
   const busy = command.isPending || snapshot.isFetching
   return <>
     <section className="panel analysis-section" aria-labelledby="analysis-run-title">
       <div className="section-heading"><div><h2 id="analysis-run-title">{analysisStates[run.state]}</h2>
         <p className="muted">运行数据版本 {run.version} · 输入第 {run.input.revision} 版</p></div>
         <button className="button button--plain" disabled={busy} onClick={() => { void refresh() }}>刷新运行快照</button></div>
-      <p className="analysis-read-time">本页读取时间：{recordedTime(new Date(snapshot.dataUpdatedAt).toISOString(), user.time_zone)}。这是快照，不是实时事件流。</p>
+      <p className="analysis-read-time">快照读取时间：{recordedTime(new Date(snapshot.dataUpdatedAt).toISOString(), user.time_zone)} · 已确认事件游标 {run.event_cursor}。实时事件只触发权威快照重读，不直接覆盖业务状态。</p>
+      <p role="status">{stream.status === 'live' ? '实时连接已建立' : stream.status === 'connecting' ? '先读取快照，再建立实时连接…'
+        : stream.status === 'retrying' ? `连接中断，正在有界退避重连（${stream.attempt}/5）；不会重新创建或重试任务。`
+          : stream.status === 'paused' ? '实时更新已暂停（手动暂停、后台标签或离线）。任务仍在服务端运行。'
+            : stream.status === 'error' ? '实时更新已停止；请手动重连或刷新快照。'
+              : '当前没有活动订阅；等待输入、终态或操作期间不持续订阅。'}</p>
+      {stream.recovery && <p className="analysis-warning" role="status">{stream.recovery}</p>}
+      <AnalysisError error={stream.error} retry={stream.reconnect} />
       {snapshot.isFetching && <p className="muted" role="status">正在核对服务器快照；暂不可提交动作。</p>}
       {run.outdated && <div className="analysis-warning" role="status"><strong>来源已过期 · 下方仅为历史快照</strong>
         <ul>{run.outdated_reasons.map((reason, index) => <li key={index}>{reasonText(reason)}</li>)}</ul>
@@ -99,17 +113,22 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
       <SourceLinks application={application.id} interview={interview.id} />
       <div className="form-actions">
         {run.can_resume && <button className="button" disabled={busy || Boolean(intent) || supplying || !context.commandsAllowed}
-          onClick={() => { setAutoUntil(0); setSupplying(true) }}>明确补充输入</button>}
+          onClick={() => setSupplying(true)}>明确补充输入</button>}
         {run.can_retry && <button className="button button--plain" disabled={busy || Boolean(intent) || supplying || !context.commandsAllowed}
           onClick={() => begin('retry')}>重试本次复盘</button>}
         {canCancelAnalysis(run) && <button className="text-button" disabled={busy || Boolean(intent) || supplying}
           onClick={() => begin('cancel')}>取消本次复盘</button>}
-        {isActiveAnalysis(run) && <button className="text-button" disabled={busy || Boolean(intent) || supplying}
-          onClick={() => setAutoUntil(auto ? 0 : Date.now() + 60_000)}>{auto ? '停止自动核对' : '自动核对 1 分钟'}</button>}
+        {isActiveAnalysis(run) && <button className="text-button" disabled={Boolean(intent) || supplying}
+          onClick={stream.status === 'error' || stream.status === 'stopped' ? stream.reconnect : stream.toggle}>
+          {stream.status === 'error' || stream.status === 'stopped' ? '重新连接实时更新' : stream.paused ? '恢复实时更新' : '暂停实时更新'}</button>}
         {!isActiveAnalysis(run) && context.commandsAllowed && <Link className="back-link" to={`${context.base}/new`}>另行创建复盘（重新选择输入）</Link>}
       </div>
-      <p className="field-hint">{auto ? '每 3 秒读取快照，最多 1 分钟；等待输入、终态、错误或离开页面即停止，后台标签不轮询。'
-        : '默认仅显式刷新。可选有界快照刷新，不使用 SSE，不制造进度百分比。'} 取消后不发布迟到正文；已有调用仍可能结算。</p>
+      <p className="field-hint">离页只释放连接，不取消任务。重连先取当前快照，再补可用历史；历史缺失会明确重置游标，不编造进度。取消或终态后停止持续订阅；已有调用仍可能结算，请手动刷新核对未结算 / UNKNOWN 额度。</p>
+      <details className="analysis-snapshot"><summary>实时连接诊断</summary>
+        <p>快照游标 {run.event_cursor} · 最后接收游标 {stream.cursor ?? '尚未订阅'} · 连续重连 {stream.attempt}/5</p>
+        <p>仅保留本页最近 8 个阶段元数据；服务端历史最多 128 条 / 24 小时。未记录的阶段不会由最终报告补造。</p>
+        {stream.events.map(event => <p key={event.sequence}>事件 {event.sequence} · {event.phase} · 执行 {event.execution_sequence} · 输入 {event.input_revision}</p>)}
+      </details>
       <AnalysisError error={command.error} />
       {intent && command.isError && <div className="form-actions">
         {uncertainFailure(command.error) && <button className="button button--plain" onClick={command.replay}>重发同一{intent.action === 'retry' ? '重试' : '取消'}请求</button>}

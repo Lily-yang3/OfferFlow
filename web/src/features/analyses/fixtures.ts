@@ -1,7 +1,7 @@
 import type { Application, Interview, User } from '../../api/client'
 import type { Asset } from '../../api/assets'
 import type { EvidenceDocument } from '../../api/evidence'
-import type { AgentCapabilities, Analysis, AnalysisHistoryItem, AnalysisInput, StructuredReview } from '../../api/analyses'
+import type { AgentCapabilities, Analysis, AnalysisEvent, AnalysisHistoryItem, AnalysisInput, StructuredReview } from '../../api/analyses'
 
 export const fixtureUser: User = {
   id: '11111111-1111-4111-8111-111111111111', username: 'synthetic-review',
@@ -61,11 +61,15 @@ export const fixtureCapabilities: AgentCapabilities = {
 export const fixtureRunId = '66666666-6666-4666-8666-666666666666'
 export const fixtureActionId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 export const fixtureBase = `/applications/${fixtureApplication.id}/interviews/${fixtureInterview.id}/analyses`
+export function fixtureEvent(sequence = '41', phase: AnalysisEvent['phase'] = 'MODEL_STARTED'): AnalysisEvent {
+  return { run_id: fixtureRunId, sequence, phase, run_version: 25, job_version: 5, execution_sequence: 1,
+    input_revision: 1, action_sequence: 7, created_at: fixtureApplication.updated_at }
+}
 
 export function fixtureRun(patch: Partial<Analysis> = {}): Analysis {
   const state = patch.state ?? 'COMPLETED'
   return structuredClone({
-    id: fixtureRunId, application_id: fixtureApplication.id, interview_id: fixtureInterview.id, version: 24,
+    id: fixtureRunId, application_id: fixtureApplication.id, interview_id: fixtureInterview.id, version: 24, event_cursor: '40',
     state, model_version: 'demo-agent-v1', simulated: true, scenario: 'SUCCESS',
     input: { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', owner_id: fixtureUser.id, run_id: fixtureRunId, revision: 1,
       content_json: JSON.stringify(fixtureInput), content_sha256: 'd'.repeat(64), created_at: fixtureApplication.updated_at },

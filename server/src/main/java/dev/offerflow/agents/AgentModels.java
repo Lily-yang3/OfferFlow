@@ -76,7 +76,7 @@ public final class AgentModels {
 	public record ActionView(UUID id, UUID inputId, int sequence, Kind kind, String name, ActionState state,
 		String summary, Problem problem, UUID reservationId, Long elapsedMillis, Instant startedAt) {}
 	public record ActionDetail(ActionView action, JsonNode arguments, JsonNode result, boolean outdated) {}
-	public record View(UUID id, UUID applicationId, UUID interviewId, long version, State state,
+	public record View(UUID id, UUID applicationId, UUID interviewId, long version, String eventCursor, State state,
 		String modelVersion, boolean simulated, Scenario scenario, InputRow input, JobModels.JobView job,
 		Problem problem, Report report, List<String> missingInformation, boolean outdated, List<String> outdatedReasons,
 		UsageModels.Summary usage, Activity activity, Limits limits, List<ActionView> actions, boolean canRetry, boolean canResume) {}
