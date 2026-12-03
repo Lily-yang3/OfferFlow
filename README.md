@@ -2,7 +2,7 @@
 
 面向应届生的全栈求职管理与面试成长应用。目标是打通投递、日程、多模态面试复盘、学习计划和人工确认，而不是只有一个聊天接口。
 
-**现有手动业务、素材/提醒、模拟解析、版本化证据及 T-14/模拟复盘组合均已完成本机分层验证和协调者直接交接复核。** 投递、日历、问题与答案修订、学习任务和完整数据总览可连贯使用；素材支持私有原件、真实核验、重试、双阶段删除，模拟复盘提供持久输入、过程与报告。[task.md](task.md) 保留各阶段原始证据，当前实际发布见 §30.8–30.12。正式计划确认、实时运行/SSE、真实 ASR/OCR/模型、完整评测与公网交付仍未完成，没有启用收费模型或真实个人资料。
+**现有手动业务、素材/提醒、模拟解析、版本化证据及 T-14/模拟复盘组合均已完成本机分层验证和协调者直接交接复核。** 投递、日历、问题与答案修订、学习任务和完整数据总览可连贯使用；素材支持私有原件、真实核验、重试、双阶段删除，模拟复盘提供持久输入、过程与报告。[task.md](task.md) 保留各阶段原始证据，当前实际发布见 §30.8–30.12。正式计划确认与实时运行/SSE 已另行源码整合，尚未切换展示；真实 ASR/OCR/模型、完整评测与公网交付仍未完成，没有启用收费模型或真实个人资料。
 
 另已并入 **T-23 离线评测基础**，仅覆盖契约校验和合成输入准备，不是系统或模型质量评测完成；整合记录见 task.md 第 14 节。
 
@@ -32,12 +32,14 @@ T-11 后端冻结 `604cef1`、最后两处能力文案修正 `0dbd02b` 已更新
 
 **T-14 与模拟复盘页面已联合验收并发布本机 `d590357`。** 删除区分原件屏障和派生净化，覆盖解析、全部证据版本及关联复盘的历史/当前输入、动作与报告；未知用量和最小审计保留。真实组合浏览器为 34 断言/17 图，发布后的只读页面冒烟另为 14 断言/7 图，不能相加当作新的系统用例数。实际 JAR、V11→V13 数据保留、包来源和完整失败记录见 task.md §30.8–30.12。当前展示仅增加一套明确合成的投递/未排期面试，没有伪造素材或报告；后续计划/正式资源清理须随 T-18 另行整合验证。
 
+**T-18 / T-20 / T-21 与删除视图隔离已进入当前源码，尚未发布新组合。** 计划必须独立审核、获取版本确认后明确提交，支持原意图回执恢复；运行页先读快照，再接收有界事件，断连不自动重做业务。删除前读取生成资源与保留范围，成功回执同步退休本标签页相关缓存、未保存草稿及迟到响应。`7719582` 的后端定向 84 / 106 / 1、前端 159 与 `78d4362` 的七条同测试红→绿、受影响前端 179 分别绑定各自来源，不累计为一次全套；分层、原始失败与剩余真实联调见 task.md §33。4187/8087 仍为上述 `d590357` 展示。
+
 ## 文档与目录
 
 | 路径 | 用途 |
 |---|---|
 | [prd.md](prd.md)、[design.md](design.md)、[task.md](task.md) | 需求、设计、任务与真实验收记录 |
-| `api/openapi.yaml` | 投递、日历、学习、总览、任务、素材、提醒/通知、模拟解析、版本化证据与模拟复盘 API；生成 `web/src/api/schema.d.ts` |
+| `api/openapi.yaml` | 投递、日历、学习、总览、任务、素材、提醒/通知、模拟解析、证据、复盘/事件与计划确认 API；生成 `web/src/api/schema.d.ts` |
 | `web/` | React、TypeScript、React Router、TanStack Query、RHF/Zod |
 | `server/` | Java 25 开发/编译/运行、Spring Boot、Security、MyBatis-Plus、Flyway |
 | `compose.yaml` | 独立、固定摘要的 MySQL 8.4 LTS，仅绑定本机 |
@@ -250,6 +252,8 @@ node scripts/assets.mjs status
 
 删除素材立即关闭新读取并失效关联运行；后台先完成原件空屏障，再清除解析/证据与关联复盘的私有正文。页面只有在派生净化与最终检查点一致后才显示全部完成，失败和待确认不能当成功。清理本账号对应正文缓存与挂载视图，不抹去实际调用账本/未知用量，也不能撤回已开始的读取、已下载副本、在途临时副本、备份或供应商副本。恢复后的删除重放仍待 T-29；当前没有可据此宣称已完成的计划/正式资源清理。
 
+当前未发布源码另包含计划审核与生成资源清理：删除预览列出计划、任务、日程及后来编辑的文字/完成事实保留数；预览不是事务锁定范围。确认时服务端重新检查，只净化未被改写的生成字段，保留用户改写、完成事实、已读回执与用量审计。当前标签页收到删除/清理命令成功回执后，相关计划、学习、日历、提醒和通知视图重新读取，未保存草稿关闭；不清除独立问题记录。此本地隔离不是跨标签页/设备广播，也不能撤回已开始读取的原件。最终真实 UI/API/Worker 组合仍须单独验收。
+
 ## 先审查，再逐单元验证
 
 代码与测试先按 `task.md` 完成审查和阻塞修复，再执行下列命令。修改代码或断言后先复查。没有部署可信 CI 审批门控，不把一行可修改 Markdown 当作独立审批。
@@ -263,7 +267,9 @@ npm --prefix web run test:unit -- src/components/BackendHealth.test.tsx \
   src/features/learning/LearningFlows.test.tsx src/features/OverviewPage.test.tsx \
   src/features/assets/InterviewAssets.test.tsx src/features/notifications/NotificationFlows.test.tsx \
   src/features/parsing/MaterialParsing.test.tsx \
-  src/features/evidence/InterviewEvidence.test.tsx src/App.test.tsx
+  src/features/evidence/InterviewEvidence.test.tsx \
+  src/api/analyses.test.ts src/api/analysisStream.test.ts src/api/plans.test.ts \
+  src/features/analyses/AnalysisFlows.test.tsx src/features/plans/PlanFlows.test.tsx src/App.test.tsx
 node --test scripts/local.test.mjs scripts/jobs.test.mjs
 ```
 
