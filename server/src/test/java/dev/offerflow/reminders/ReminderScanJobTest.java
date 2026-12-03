@@ -52,4 +52,13 @@ class ReminderScanJobTest {
 		}
 		verify(maintenance).scan();
 	}
+
+	@Test void anInterruptBeforeExecutionCannotBeLostAndStartAnotherBatch() throws Exception {
+		var maintenance = mock(ReminderMaintenance.class);
+		var job = new ReminderScanJob(maintenance);
+		job.interrupt();
+		job.execute(mock(JobExecutionContext.class));
+		verifyNoInteractions(maintenance);
+		assertThat(Thread.currentThread().isInterrupted()).isFalse();
+	}
 }

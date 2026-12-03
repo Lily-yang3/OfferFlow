@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { assertPortFree, checkedPort, parseConfig, requireJava25 } from './local.mjs'
@@ -126,14 +126,25 @@ async function main(command) {
     env: { ...config.env, ...app, OFFERFLOW_DB_URL:
       `jdbc:mysql://127.0.0.1:${dbPort}/offerflow?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true` },
   })
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => child.kill(signal))
-  await new Promise((resolve, reject) => {
-    child.once('error', reject)
-    child.once('exit', (code, signal) => {
-      if (code === 0 || signal === 'SIGTERM' || signal === 'SIGINT') resolve()
-      else reject(new Error(`Worker exited (${code ?? signal}); no automatic restart or retry loop was started.`))
-    })
-  })
+  await superviseWorker(child)
 }
 
-main(process.argv[2]).catch((error) => { console.error(error.message); process.exitCode = 1 })
+export async function superviseWorker(child, signals = process) {
+  const handlers = new Map(['SIGINT', 'SIGTERM'].map(signal => [signal, () => child.kill(signal)]))
+  for (const [signal, handler] of handlers) signals.once(signal, handler)
+  try {
+    await new Promise((resolve, reject) => {
+      child.once('error', reject)
+      child.once('exit', (code, signal) => {
+        if (code === 0 || signal === 'SIGTERM' || signal === 'SIGINT') resolve()
+        else reject(new Error(`Worker exited (${code ?? signal}); no automatic restart or retry loop was started.`))
+      })
+    })
+  } finally {
+    for (const [signal, handler] of handlers) signals.off(signal, handler)
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv[2]).catch((error) => { console.error(error.message); process.exitCode = 1 })
+}
