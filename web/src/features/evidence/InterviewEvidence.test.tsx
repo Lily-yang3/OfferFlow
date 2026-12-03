@@ -333,13 +333,17 @@ describe('versioned simulated evidence', () => {
     const events = userEvent.setup()
     mount()
     await screen.findByRole('button', { name: '修订片段 1' })
+    await screen.findByRole('option', { name: /模拟解析已完成/ })
     revise({ document_version: 1, text: '另页追加的模拟修订。', unrecognized: false, reason: 'Another page saved' })
     vi.mocked(fetch).mockClear()
     await events.click(screen.getByRole('button', { name: '核对最新版本' }))
     await screen.findByRole('heading', { name: '证据版本 2' })
     expect(await screen.findByRole('link', { name: '版本 2 · 人工修订 · 当前' })).toBeVisible()
     expect(await screen.findByRole('link', { name: `${asset.file_name} · 版本 2 · 片段 1` })).toBeVisible()
-    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === `/api/assets/${asset.id}/parses`)).toBe(true)
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => {
+      const request = new URL(String(url), 'http://localhost')
+      return request.pathname === `/api/assets/${asset.id}/parses` && request.searchParams.get('limit') === '5'
+    })).toBe(true))
   })
 
   it('rechecks fresh cached documents and source choices when revisiting', async () => {
