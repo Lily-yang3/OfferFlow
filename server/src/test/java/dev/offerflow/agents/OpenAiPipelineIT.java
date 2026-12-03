@@ -48,7 +48,6 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 	@Autowired ProviderAdapter providers;
 	@Autowired IdempotencyMapper idempotency;
 	@Autowired AnalysisEvents events;
-	@Autowired PlanService plans;
 	@Autowired dev.offerflow.calendar.CalendarService calendar;
 	@Autowired AssetHandlers assetHandlers;
 	@Autowired AssetSettings storage;
@@ -158,8 +157,8 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 			}
 		}
 		var proposal = done.actions().stream().filter(action -> "propose_slots".equals(action.name())).findFirst().orElseThrow();
-		var plan = plans.create(alice.id, UUID.randomUUID(), new PlanModels.Create(done.id(), done.version(), done.input().id(),
-			proposal.id(), calendar.settings(alice.id).revision(), null, true));
+		var plan = decode(alice.write("/api/plans", new PlanModels.Create(done.id(), done.version(), done.input().id(),
+			proposal.id(), calendar.settings(alice.id).revision(), null, true), UUID.randomUUID()), 201, PlanModels.View.class);
 		assertThat(plan.state()).isEqualTo(PlanModels.State.DRAFT);
 		assertThat(plan.simulated()).isTrue();
 		assertThat(plan.assumptions()).anyMatch(value -> value.contains("OPENAI_PROTOCOL_LOOPBACK"));
@@ -177,6 +176,9 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		var reviewInput = reviewInput(asset, null);
 		var reviewKey = UUID.randomUUID();
 		var queued = parsed(alice.write("/api/analyses", reviewInput, reviewKey), 202);
+		var committed = parsed(alice.get("/api/analyses/" + queued.id()), 200);
+		assertThat(committed).usingRecursiveComparison().ignoringFields("eventCursor").isEqualTo(queued);
+		assertThat(Long.parseLong(committed.eventCursor())).isGreaterThanOrEqualTo(Long.parseLong(queued.eventCursor()));
 		var external = external();
 		external.validate();
 		var parsing = alternateParsing(external);
@@ -188,10 +190,10 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		assertThat(counts()).isEqualTo(before);
 		assertThat(budgetRows()).isEqualTo(budgets);
 		assertThat(transaction(() -> parsing.create(alice.id, asset.id(), parseKey, parseInput))).isEqualTo(queuedParse);
-		assertThat(transaction(() -> agent.create(alice.id, reviewKey, reviewInput))).isEqualTo(queued);
+		assertThat(transaction(() -> agent.create(alice.id, reviewKey, reviewInput))).isEqualTo(committed);
 		assertThat(counts()).isEqualTo(before);
 		assertThat(stub.requests()).isEmpty();
-		record("policy-create", Map.of("before_after_counts", before, "parse", queuedParse, "analysis", queued,
+		record("policy-create", Map.of("before_after_counts", before, "parse", queuedParse, "analysis", queued, "committed_analysis", committed,
 			"acknowledged", openai.consent(json), "current_alternate_policy", external.consent(json),
 			"transport", "No external client constructed; alternate application services run in real transactions with the existing local adapter."));
 	}
@@ -220,10 +222,13 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		assertThat(stub.requests()).hasSize(calls);
 		var key = UUID.randomUUID();
 		var continued = parsed(alice.write("/api/analyses/" + waiting.id() + "/resume", resume, key), 202);
+		var committed = parsed(alice.get("/api/analyses/" + waiting.id()), 200);
+		assertThat(committed).usingRecursiveComparison().ignoringFields("eventCursor").isEqualTo(continued);
+		assertThat(Long.parseLong(committed.eventCursor())).isGreaterThanOrEqualTo(Long.parseLong(continued.eventCursor()));
 		var after = counts();
 		assertThat(continued.input().revision()).isEqualTo(2);
 		assertThat(continued.usage().calls()).isEqualTo(1);
-		assertThat(transaction(() -> external.resume(alice.id, waiting.id(), key, resume))).isEqualTo(continued);
+		assertThat(transaction(() -> external.resume(alice.id, waiting.id(), key, resume))).isEqualTo(committed);
 		assertThat(counts()).isEqualTo(after);
 		assertThat(stub.requests()).hasSize(calls);
 		reviewReplies(document);
@@ -231,7 +236,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		assertThat(completed.state()).isEqualTo(State.COMPLETED);
 		assertThat(completed.usage().calls()).isEqualTo(6);
 		assertThat(mapper.actions(alice.id, completed.id()).getFirst().id()).isEqualTo(waiting.actions().getFirst().id());
-		record("policy-resume", Map.of("waiting", waiting, "continued", continued, "rejected_before_after", before,
+		record("policy-resume", Map.of("waiting", waiting, "continued", continued, "committed_continuation", committed, "rejected_before_after", before,
 			"saved_replay_before_after", after, "requests_before_resume_execution", calls, "completed", completed));
 	}
 
@@ -355,7 +360,13 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 				pending.get(8, TimeUnit.SECONDS);
 				var finished = jobs.get(alice.id, current.id());
 				var accounting = usage.summary(alice.id, queued.rootId(), openai.parseQuote(json, asset.media()));
-				assertThat(finished.state()).isEqualTo(invalidation.equals("source-version") ? JobModels.JobState.FAILED : JobModels.JobState.CANCELLED);
+				assertThat(finished.state()).isEqualTo(switch (invalidation) {
+					case "cancel" -> JobModels.JobState.CANCELLED;
+					case "source-version" -> JobModels.JobState.FAILED;
+					case "delete" -> JobModels.JobState.EXPIRED;
+					default -> throw new IllegalArgumentException("Unselected invalidation");
+				});
+				if (invalidation.equals("delete")) assertThat(finished.inputAvailable()).isFalse();
 				assertThat(accounting.unknownMicros()).isEqualTo(openai.parseQuote(json, asset.media()).maximumUnits());
 				assertThat(jobMapper.steps(alice.id, current.id()).getFirst().resultJson()).isNull();
 				assertThat(recovery.slots(alice.id).slots()).isEmpty();

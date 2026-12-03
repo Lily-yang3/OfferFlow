@@ -2,11 +2,16 @@ package dev.offerflow.providers;
 
 import java.net.URI;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.*;
 import jakarta.validation.Validation;
 import dev.offerflow.agents.AgentModels;
 import dev.offerflow.common.AppException;
+import dev.offerflow.evidence.EvidenceModels;
 import dev.offerflow.parsing.*;
+import dev.offerflow.plans.PlanModels;
 import static dev.offerflow.providers.OpenAiFixture.JSON;
 import static org.assertj.core.api.Assertions.*;
 
@@ -55,6 +60,28 @@ class ProviderConsentTest {
 				AgentModels.Scenario.SUCCESS, null, ProviderChoice.OPENAI, true, consent))).isEmpty();
 			assertThat(stub.requests()).isEmpty();
 		}
+	}
+
+	@ParameterizedTest(name = "{0} preserves {2}")
+	@MethodSource("sourceAcknowledgements")
+	void sourceAcknowledgementsSurviveJsonBindingWithoutBeingHiddenByValidationGetters(Class<?> type, String prefix, String field) {
+		try (var factory = Validation.buildDefaultValidatorFactory()) {
+			var body = prefix + "\"" + field + "\":true}";
+			var request = JSON.readValue(body, type);
+			assertThat(JSON.writeValueAsString(request)).isEqualTo(body);
+			assertThat(factory.getValidator().validate(request)).isEmpty();
+			assertThat(factory.getValidator().validate(JSON.readValue(prefix + "\"" + field + "\":false}", type))).isNotEmpty();
+			assertThat(factory.getValidator().validate(JSON.readValue(prefix + "\"demo_acknowledged\":true,\"source_acknowledged\":true}", type))).isNotEmpty();
+		}
+	}
+
+	static Stream<Arguments> sourceAcknowledgements() {
+		var id = "00000000-0000-0000-0000-000000000001";
+		var evidence = "{\"parse_id\":\"" + id + "\",\"asset_version\":4,\"parse_job_version\":3,\"document_version\":0,";
+		var plan = "{\"analysis_id\":\"" + id + "\",\"analysis_version\":1,\"input_id\":\"" + id
+			+ "\",\"proposal_action_id\":\"" + id + "\",\"calendar_revision\":0,";
+		return Stream.of("demo_acknowledged", "source_acknowledged").flatMap(field -> Stream.of(
+			Arguments.of(EvidenceModels.Import.class, evidence, field), Arguments.of(PlanModels.Create.class, plan, field)));
 	}
 
 	public static OpenAiSettings external(OpenAiSettings local) {

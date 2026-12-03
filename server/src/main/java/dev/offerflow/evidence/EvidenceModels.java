@@ -20,7 +20,7 @@ public final class EvidenceModels {
 		public Import(UUID parseId, Long assetVersion, Long parseJobVersion, Long documentVersion, Boolean demoAcknowledged) {
 			this(parseId, assetVersion, parseJobVersion, documentVersion, demoAcknowledged, null);
 		}
-		@JsonIgnore @AssertTrue public boolean isSourceAcknowledged() {
+		@JsonIgnore @AssertTrue public boolean isImportAcknowledged() {
 			return ProviderChoice.acknowledged(null, demoAcknowledged, sourceAcknowledged)
 				|| ProviderChoice.acknowledged(ProviderChoice.OPENAI, demoAcknowledged, sourceAcknowledged);
 		}

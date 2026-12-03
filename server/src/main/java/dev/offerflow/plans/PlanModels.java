@@ -24,7 +24,7 @@ public final class PlanModels {
 		public Create(UUID analysisId, Long analysisVersion, UUID inputId, UUID proposalActionId, Long calendarRevision, Boolean demoAcknowledged) {
 			this(analysisId, analysisVersion, inputId, proposalActionId, calendarRevision, demoAcknowledged, null);
 		}
-		@JsonIgnore @AssertTrue public boolean isSourceAcknowledged() {
+		@JsonIgnore @AssertTrue public boolean isDraftAcknowledged() {
 			return ProviderChoice.acknowledged(null, demoAcknowledged, sourceAcknowledged)
 				|| ProviderChoice.acknowledged(ProviderChoice.OPENAI, demoAcknowledged, sourceAcknowledged);
 		}
