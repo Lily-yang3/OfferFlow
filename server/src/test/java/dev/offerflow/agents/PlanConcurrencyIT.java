@@ -1,6 +1,7 @@
 package dev.offerflow.agents;
 
 import java.net.http.HttpResponse;
+import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
@@ -13,7 +14,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import dev.offerflow.applications.ApplicationModels;
+import dev.offerflow.assets.AssetMapper;
 import dev.offerflow.assets.AssetModels;
+import dev.offerflow.calendar.CalendarMapper;
 import dev.offerflow.calendar.CalendarModels;
 import dev.offerflow.evidence.EvidenceModels;
 import dev.offerflow.plans.*;
@@ -30,6 +33,218 @@ import static org.mockito.Mockito.mockingDetails;
 class PlanConcurrencyIT extends PlanIntegrationSupport {
 	@MockitoSpyBean PlanMapper writes;
 	@MockitoSpyBean PlanService validation;
+	@MockitoSpyBean AgentMapper sourceReads;
+	@MockitoSpyBean AssetMapper sourceRows;
+	@MockitoSpyBean CalendarMapper calendarRows;
+
+	@Test void resumedSourcesCannotIntroduceAnAssetLockAfterTheCalendarFenceEvenForAnUncreatableDraft() throws Exception {
+		var original = ready(alice, 1);
+		var added = ready(alice, 1);
+		var waiting = execute(agents.create(alice.id, UUID.randomUUID(), new AgentModels.Create(alice.application, alice.interview,
+			input(alice, List.of(new AgentModels.Selection(original.id(), null, true))), AgentModels.Scenario.SUCCESS, true)));
+		assertThat(waiting.state()).isEqualTo(AgentModels.State.WAITING_INPUT);
+		assertThat(waiting.usage().calls()).isEqualTo(1);
+		var request = new Create(waiting.id(), waiting.version(), waiting.input().id(), waiting.actions().getFirst().id(),
+			calendar.settings(alice.id).revision(), true);
+		assertThat(error(alice.write("/api/plans", request, UUID.randomUUID()), 409)).isEqualTo("ANALYSIS_NOT_COMPLETE");
+		var budgets = ledger();
+		var actions = mapper.actions(alice.id, waiting.id());
+		var revision = calendar.settings(alice.id).revision();
+		var snapshotRead = new CountDownLatch(1);
+		var lockSnapshot = new CountDownLatch(1);
+		var deletingAssetHeld = new CountDownLatch(1);
+		var continueDeletion = new CountDownLatch(1);
+		var firstRead = new AtomicBoolean();
+		var deletionGate = new AtomicBoolean();
+		var planThread = new AtomicReference<Thread>();
+		var planConnection = new AtomicLong();
+		var deleteConnection = new AtomicLong();
+		var planAssets = new ConcurrentLinkedQueue<UUID>();
+		var planCalendars = new AtomicInteger();
+		var sqlFailures = new ConcurrentLinkedQueue<Map<String, Object>>();
+		var reads = mockingDetails(sourceReads).getMockCreationSettings().getDefaultAnswer();
+		doAnswer(call -> {
+			var result = reads.answer(call);
+			if (firstRead.compareAndSet(false, true)) {
+				assertThat(result).isEqualTo(List.of(original.id()));
+				assertThat(db.queryForObject("SELECT @@transaction_isolation", String.class)).isEqualTo("READ-COMMITTED");
+				planThread.set(Thread.currentThread());
+				planConnection.set(db.queryForObject("SELECT CONNECTION_ID()", Long.class));
+				snapshotRead.countDown();
+				await(lockSnapshot);
+			}
+			return result;
+		}).when(sourceReads).assets(alice.id, waiting.id());
+		var assetLocks = mockingDetails(sourceRows).getMockCreationSettings().getDefaultAnswer();
+		doAnswer(call -> {
+			var id = call.<UUID>getArgument(1);
+			var plan = Thread.currentThread() == planThread.get();
+			if (plan) planAssets.add(id);
+			try {
+				var result = assetLocks.answer(call);
+				if (!plan && id.equals(added.id()) && deletionGate.compareAndSet(true, false)) {
+					deleteConnection.set(db.queryForObject("SELECT CONNECTION_ID()", Long.class));
+					deletingAssetHeld.countDown();
+					await(continueDeletion);
+				}
+				return result;
+			} catch (RuntimeException failure) { recordSqlFailure("asset", failure, sqlFailures); throw failure; }
+		}).when(sourceRows).lock(any(), any());
+		var calendars = mockingDetails(calendarRows).getMockCreationSettings().getDefaultAnswer();
+		doAnswer(call -> {
+			try { return calendars.answer(call); }
+			catch (RuntimeException failure) { recordSqlFailure("calendar", failure, sqlFailures); throw failure; }
+		}).when(calendarRows).ensureState(any());
+		doAnswer(call -> {
+			var result = calendars.answer(call);
+			if (Thread.currentThread() == planThread.get()) planCalendars.incrementAndGet();
+			return result;
+		}).when(calendarRows).lock(any());
+		List<Map<String, Object>> lateAssetWaits = List.of();
+		HttpResponse<byte[]> planReply, deleteReply;
+		AgentModels.View resumed;
+		try (var pool = Executors.newFixedThreadPool(2)) {
+			try {
+				var creating = pool.submit(() -> alice.write("/api/plans", request, UUID.randomUUID()));
+				await(snapshotRead);
+				resumed = parsed(alice.write("/api/analyses/" + waiting.id() + "/resume",
+					new AgentModels.Resume(waiting.version(), input(alice, List.of(
+						new AgentModels.Selection(original.id(), null, true), new AgentModels.Selection(added.id(), null, true))), true),
+					UUID.randomUUID()), 202);
+				assertThat(resumed.state()).isEqualTo(AgentModels.State.QUEUED);
+				assertThat(resumed.input().revision()).isEqualTo(waiting.input().revision() + 1);
+				assertThat(mapper.assets(alice.id, waiting.id())).containsExactlyInAnyOrder(original.id(), added.id());
+				assertThat(ledger()).isEqualTo(budgets);
+				deletionGate.set(true);
+				var deleting = pool.submit(() -> alice.write("/api/assets/" + added.id() + "/delete",
+					new AssetModels.VersionInput(added.version()), UUID.randomUUID()));
+				await(deletingAssetHeld);
+				lockSnapshot.countDown();
+				var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+				while (!creating.isDone() && lateAssetWaits.isEmpty() && System.nanoTime() < deadline) {
+					lateAssetWaits = db.queryForList("""
+						SELECT ID,STATE,INFO FROM information_schema.processlist
+						WHERE DB=DATABASE() AND ID=? AND COMMAND='Query'
+							AND INFO LIKE '%FROM assets%FOR UPDATE%' AND INFO LIKE ?
+						""", planConnection.get(), "%" + added.id() + "%");
+					if (lateAssetWaits.isEmpty()) Thread.sleep(10);
+				}
+				continueDeletion.countDown();
+				planReply = creating.get(10, TimeUnit.SECONDS);
+				deleteReply = deleting.get(10, TimeUnit.SECONDS);
+			} finally { lockSnapshot.countDown(); continueDeletion.countDown(); }
+		}
+		var trace = new LinkedHashMap<String, Object>();
+		trace.put("initial_state", waiting.state());
+		trace.put("initial_input", waiting.input().id());
+		trace.put("resumed_input", resumed.input().id());
+		trace.put("initial_source_set", List.of(original.id()));
+		trace.put("committed_resumed_source_set", List.of(original.id(), added.id()));
+		trace.put("plan_connection", planConnection.get());
+		trace.put("deletion_connection", deleteConnection.get());
+		trace.put("plan_asset_lock_attempts", List.copyOf(planAssets));
+		trace.put("plan_calendar_locks", planCalendars.get());
+		trace.put("late_added_asset_sql_waits", lateAssetWaits);
+		trace.put("sql_failures", List.copyOf(sqlFailures));
+		trace.put("plan_http_status", planReply.statusCode());
+		trace.put("plan_response", json.readTree(planReply.body()));
+		trace.put("delete_http_status", deleteReply.statusCode());
+		trace.put("delete_response", json.readTree(deleteReply.body()));
+		trace.put("ledgers_unchanged", ledger().equals(budgets));
+		trace.put("actions_unchanged", mapper.actions(alice.id, waiting.id()).equals(actions));
+		trace.put("formal", formal());
+		trace.put("gate_boundary", "Pause after the first real asset-set SELECT, before any source lock; resume through protected HTTP, then hold the added asset in the real delete before its calendar lock.");
+		record("plan-resume-source-set-race", trace);
+		assertThat(sqlFailures).as("The original WAIT/resume/delete overlap must not cause a database deadlock").isEmpty();
+		assertThat(error(planReply, 409)).isEqualTo("PLAN_SOURCE_CHANGED");
+		status(deleteReply, 200);
+		assertThat(planAssets).containsExactly(original.id());
+		assertThat(planCalendars).hasValue(0);
+		assertThat(lateAssetWaits).isEmpty();
+		assertThat(ledger()).isEqualTo(budgets);
+		assertThat(mapper.actions(alice.id, waiting.id())).isEqualTo(actions);
+		assertThat(usageMapper.heldSlots(alice.id)).isZero();
+		assertThat(calendar.settings(alice.id).revision()).isEqualTo(revision);
+		assertThat(assets.get(alice.id, original.id())).isEqualTo(original);
+		assertThat(assets.get(alice.id, added.id()).deleteRequestedAt()).isNotNull();
+		for (var table : List.of("plan_drafts", "plan_confirmations", "plan_submissions", "plan_resources")) {
+			assertThat(count(table, alice.id)).isZero();
+		}
+		noFormalWrites();
+	}
+
+	@Test void anOverlappingResumeWaitsForTheFrozenAssetSetBeforeAddingSourcesToAnUncreatableDraft() throws Exception {
+		var original = ready(alice, 1);
+		var added = ready(alice, 1);
+		var waiting = execute(agents.create(alice.id, UUID.randomUUID(), new AgentModels.Create(alice.application, alice.interview,
+			input(alice, List.of(new AgentModels.Selection(original.id(), null, true))), AgentModels.Scenario.SUCCESS, true)));
+		assertThat(waiting.state()).isEqualTo(AgentModels.State.WAITING_INPUT);
+		var request = new Create(waiting.id(), waiting.version(), waiting.input().id(), waiting.actions().getFirst().id(),
+			calendar.settings(alice.id).revision(), true);
+		var budgets = ledger();
+		var actions = mapper.actions(alice.id, waiting.id());
+		var revision = calendar.settings(alice.id).revision();
+		var oldAssetLocked = new CountDownLatch(1);
+		var finishPlan = new CountDownLatch(1);
+		var planThread = new AtomicReference<Thread>();
+		var planLocks = new ConcurrentLinkedQueue<UUID>();
+		var delegate = mockingDetails(sourceRows).getMockCreationSettings().getDefaultAnswer();
+		doAnswer(call -> {
+			var id = call.<UUID>getArgument(1);
+			var current = Thread.currentThread();
+			if (planThread.compareAndSet(null, current)) {
+				assertThat(id).isEqualTo(original.id());
+				var result = delegate.answer(call);
+				planLocks.add(id);
+				oldAssetLocked.countDown();
+				await(finishPlan);
+				return result;
+			}
+			if (current == planThread.get()) planLocks.add(id);
+			return delegate.answer(call);
+		}).when(sourceRows).lock(any(), any());
+		HttpResponse<byte[]> planReply, resumeReply;
+		List<Long> waiters;
+		try (var pool = Executors.newFixedThreadPool(2)) {
+			try {
+				var creating = pool.submit(() -> alice.write("/api/plans", request, UUID.randomUUID()));
+				await(oldAssetLocked);
+				var resuming = pool.submit(() -> alice.write("/api/analyses/" + waiting.id() + "/resume",
+					new AgentModels.Resume(waiting.version(), input(alice, List.of(
+						new AgentModels.Selection(original.id(), null, true), new AgentModels.Selection(added.id(), null, true))), true),
+					UUID.randomUUID()));
+				waiters = waitForSql("FROM assets", original.id(), 1);
+				assertThat(resuming.isDone()).isFalse();
+				assertThat(mapper.assets(alice.id, waiting.id())).containsExactly(original.id());
+				finishPlan.countDown();
+				planReply = creating.get(10, TimeUnit.SECONDS);
+				resumeReply = resuming.get(10, TimeUnit.SECONDS);
+			} finally { finishPlan.countDown(); }
+		}
+		record("plan-frozen-source-set-blocks-resume", Map.of(
+			"initial_state", waiting.state(), "actual_resume_asset_waiters", waiters, "plan_asset_lock_attempts", List.copyOf(planLocks),
+			"plan_response", json.readTree(planReply.body()), "resume_response", json.readTree(resumeReply.body()),
+			"ledgers_unchanged", ledger().equals(budgets), "actions_unchanged", mapper.actions(alice.id, waiting.id()).equals(actions),
+			"formal", formal(), "gate_boundary", "Pause after the original asset's real FOR UPDATE; the protected resume cannot commit its expanded source set until the plan transaction ends."));
+		assertThat(error(planReply, 409)).isEqualTo("ANALYSIS_NOT_COMPLETE");
+		var resumed = parsed(resumeReply, 202);
+		assertThat(resumed.state()).isEqualTo(AgentModels.State.QUEUED);
+		assertThat(planLocks).containsExactly(original.id());
+		assertThat(mapper.assets(alice.id, waiting.id())).containsExactlyInAnyOrder(original.id(), added.id());
+		assertThat(ledger()).isEqualTo(budgets);
+		assertThat(mapper.actions(alice.id, waiting.id())).isEqualTo(actions);
+		assertThat(usageMapper.heldSlots(alice.id)).isZero();
+		assertThat(calendar.settings(alice.id).revision()).isEqualTo(revision);
+		assertThat(count("plan_drafts", alice.id)).isZero();
+		noFormalWrites();
+	}
+
+	private static void recordSqlFailure(String lock, RuntimeException failure, Queue<Map<String, Object>> result) {
+		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+			if (cause instanceof SQLException sql) result.add(Map.of("lock", lock, "error_code", sql.getErrorCode(),
+				"sql_state", Objects.toString(sql.getSQLState(), ""), "type", sql.getClass().getName()));
+		}
+	}
 
 	@ParameterizedTest @ValueSource(booleans = {false, true})
 	void processingReplayReturnsPromptlyEvenWhenAnExpiredExecutorStillOwnsItsRow(boolean expireLease) throws Exception {

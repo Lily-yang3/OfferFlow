@@ -67,7 +67,10 @@ public class AgentSources {
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void lockAssetsForPlan(Row run) {
-		lockAssets(run.ownerId(), mapper.assets(run.ownerId(), run.id()));
+		var selected = mapper.assets(run.ownerId(), run.id());
+		lockAssets(run.ownerId(), selected);
+		// Resume locks all prior assets. Re-read without the session cache before taking the calendar lock.
+		if (selected.isEmpty() || !selected.equals(mapper.assets(run.ownerId(), run.id()))) throw conflict("PLAN_SOURCE_CHANGED");
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {AppException.class, AgentFailure.class})
@@ -175,7 +178,8 @@ public class AgentSources {
 		if (page.items().size() != 1 || page.items().getFirst().revision() != request.materialRevision()) throw AppException.notFound();
 		return page.items().getFirst();
 	}
-	private void lockContext(Row run) {
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockContext(Row run) {
 		if (mapper.lockApplication(run.ownerId(), run.applicationId()) == null
 				|| mapper.lockInterview(run.ownerId(), run.applicationId(), run.interviewId()) == null) throw AppException.notFound();
 	}

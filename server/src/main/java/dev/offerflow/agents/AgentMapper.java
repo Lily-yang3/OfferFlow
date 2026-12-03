@@ -46,6 +46,7 @@ public interface AgentMapper {
 	@Select("SELECT " + SOURCE + " FROM agent_sources WHERE owner_id=#{owner} AND input_id=#{input} ORDER BY asset_id")
 	List<SourceRow> sources(@Param("owner") UUID owner, @Param("input") UUID input);
 	@Select("SELECT DISTINCT asset_id FROM agent_sources WHERE owner_id=#{owner} AND run_id=#{run} ORDER BY asset_id")
+	@Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
 	List<UUID> assets(@Param("owner") UUID owner, @Param("run") UUID run);
 
 	@Insert("""

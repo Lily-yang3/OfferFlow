@@ -34,7 +34,7 @@ public class PlanSources {
 		sources.lockAssetsForPlan(run);
 		calendar.lockForRelatedWrite(owner);
 		var execution = mapper.current(owner, analysis);
-		sources.lockCurrent(run, mapper.input(owner, execution.inputId()));
+		sources.lockContext(run);
 		jobs.lockForProjection(owner, execution.jobId());
 		mapper.lock(owner, analysis);
 		return read(owner, analysis);
