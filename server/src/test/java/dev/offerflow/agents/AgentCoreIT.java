@@ -746,14 +746,14 @@ class AgentCoreIT extends AgentIntegrationSupport {
 				var observations = new LinkedHashSet<Map<String, Object>>();
 				int waiters = 0;
 				while (waiters < 2 && System.nanoTime() < deadline) {
-					observations.addAll(db.queryForList("""
-						SELECT ID,STATE,LEFT(INFO,2000) AS statement_text FROM information_schema.processlist
-						WHERE DB=DATABASE() AND ID IN (?,?) AND INFO IS NOT NULL
-						""", firstConnection.get(), secondConnection.get()));
 					waiters = db.queryForObject("""
 						SELECT COUNT(*) FROM information_schema.processlist WHERE DB=DATABASE() AND COMMAND='Query'
 							AND ID IN (?,?) AND INFO LIKE '%FROM job_input_snapshots%FOR UPDATE%' AND INFO LIKE ?
 						""", Integer.class, firstConnection.get(), secondConnection.get(), "%" + queued.job().inputSnapshotId() + "%");
+					observations.addAll(db.queryForList("""
+						SELECT ID,STATE,LEFT(INFO,2000) AS statement_text FROM information_schema.processlist
+						WHERE DB=DATABASE() AND ID IN (?,?) AND INFO IS NOT NULL
+						""", firstConnection.get(), secondConnection.get()));
 					if (waiters < 2) Thread.sleep(25);
 				}
 				release.countDown();

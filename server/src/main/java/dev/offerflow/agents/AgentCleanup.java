@@ -25,7 +25,7 @@ public class AgentCleanup {
 	public void invalidateForAsset(UUID owner, UUID asset) {
 		tombstone(owner, asset);
 		for (var ref : mapper.derived(owner, asset)) {
-			var input = jobMapper.input(owner, ref.jobInputId());
+			var input = jobMapper.inputForUpdate(owner, ref.jobInputId());
 			if (input.available()) jobs.invalidateInput(owner, input.id(), input.revision());
 		}
 	}
