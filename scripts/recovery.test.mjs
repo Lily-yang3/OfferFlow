@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile, stat, rm } from 'node:fs/promises'
+import { once } from 'node:events'
+import { mkdir, readFile, writeFile, stat, rm, unlink, symlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { acquireLock, canonicalUuid, checkBackup, command, databaseLocation, identifier } from './recovery.mjs'
@@ -96,5 +97,75 @@ test('private child diagnostics stay in the private log, not the public failure 
     })
     assert.match(await readFile(log, 'utf8'), /synthetic-private-diagnostic/)
     assert.equal((await stat(log)).mode & 0o077, 0)
+  } finally { await rm(directory, { recursive: true }) }
+})
+
+test('command input waits for the identity preparation to be durably acknowledged', async () => {
+  const directory = join(root, '.cache', `recovery-command-test-${randomUUID()}`)
+  await mkdir(directory, { mode: 0o700 })
+  const receipt = join(directory, 'identity.json')
+  const script = `const fs=require('node:fs'); process.stderr.write('identity-ready\\n'); process.stdin.on('data',data=>{if(!fs.existsSync(${JSON.stringify(receipt)})){process.exitCode=9;return}process.stdout.write(data)});`
+  try {
+    const output = await command(process.execPath, ['-e', script], {
+      label: 'owned input handshake fixture', timeout: 5000, input: 'approved-input\n',
+      beforeInput: async stderr => {
+        const [bytes] = await once(stderr, 'data')
+        assert.equal(bytes.toString(), 'identity-ready\n')
+        await delay(50)
+        await writeFile(receipt, 'synthetic-identity', { flag: 'wx', mode: 0o600 })
+      },
+    })
+    assert.equal(output, 'approved-input\n')
+    assert.equal(await readFile(receipt, 'utf8'), 'synthetic-identity')
+  } finally { await rm(directory, { recursive: true }) }
+})
+
+test('failed identity preparation sends no command input and does not expose its private error', async () => {
+  const directory = join(root, '.cache', `recovery-command-test-${randomUUID()}`)
+  await mkdir(directory, { mode: 0o700 })
+  const received = join(directory, 'received')
+  const script = `process.stdin.on('data',()=>require('node:fs').writeFileSync(${JSON.stringify(received)},'unexpected')); setInterval(()=>{},100)`
+  try {
+    await assert.rejects(command(process.execPath, ['-e', script], {
+      label: 'owned failed preparation fixture', timeout: 5000, input: 'must-not-be-sent',
+      beforeInput: async () => { throw new Error('synthetic-private-identity-error') },
+    }), error => {
+      assert.match(error.message, /input could not be prepared or sent/)
+      assert.doesNotMatch(error.message, /synthetic-private-identity-error/)
+      return true
+    })
+    await assert.rejects(stat(received), { code: 'ENOENT' })
+  } finally { await rm(directory, { recursive: true }) }
+})
+
+test('a container receipt blocks release and another acquisition even after its client has gone', async () => {
+  const directory = join(root, '.cache', `recovery-command-test-${randomUUID()}`)
+  await mkdir(directory, { mode: 0o700 })
+  const lock = join(directory, 'command.lock'), receipt = `${lock}.container`
+  const release = await acquireLock(lock, { workspace, database: 'owned_fixture' })
+  try {
+    await writeFile(receipt, '{"process":null}', { flag: 'wx', mode: 0o600 })
+    await assert.rejects(release(), error => error.retainLock === true)
+    assert.equal(JSON.parse(await readFile(lock, 'utf8')).pid, process.pid)
+    await assert.rejects(acquireLock(lock, { workspace, database: 'owned_fixture' }), error => error.retainLock === true)
+    await unlink(receipt)
+    await release()
+    const next = await acquireLock(lock, { workspace, database: 'owned_fixture' })
+    await next()
+  } finally { await rm(directory, { recursive: true }) }
+})
+
+test('orphaned and broken-link container receipts are not treated as an absent execution', async () => {
+  const directory = join(root, '.cache', `recovery-command-test-${randomUUID()}`)
+  await mkdir(directory, { mode: 0o700 })
+  const lock = join(directory, 'command.lock'), receipt = `${lock}.container`
+  try {
+    await writeFile(receipt, 'incomplete-private-receipt', { flag: 'wx', mode: 0o600 })
+    await assert.rejects(acquireLock(lock, { workspace, database: 'owned_fixture' }), error => error.retainLock === true)
+    await assert.rejects(stat(lock), { code: 'ENOENT' })
+    await unlink(receipt)
+    await symlink('missing-private-receipt', receipt)
+    await assert.rejects(acquireLock(lock, { workspace, database: 'owned_fixture' }), error => error.retainLock === true)
+    await assert.rejects(stat(lock), { code: 'ENOENT' })
   } finally { await rm(directory, { recursive: true }) }
 })

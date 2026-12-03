@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { closeSync, openSync, writeSync } from 'node:fs'
-import { mkdir, open, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, open, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -98,6 +98,7 @@ async function ownedDatabase(port) {
       binding[0].HostIp !== '127.0.0.1' || binding[0].HostPort !== String(port)) {
     throw new Error('The existing, healthy, workspace-owned MySQL container must match the configured loopback port.')
   }
+  return info.Id
 }
 
 async function ownedStorage(values) {
@@ -115,18 +116,17 @@ async function ownedStorage(values) {
   }
 }
 
-async function rootSql(sql) {
-  return command('docker', [...dockerPrefix, 'exec', '-i', container, 'sh', '-c',
-    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket -uroot --batch --skip-column-names --raw --connect-timeout=5'],
-  { input: sql, label: 'owned management SQL', timeout: 30_000 })
+async function rootSql(sql, execution) {
+  return containerCommand(execution, ['mysql', '--protocol=socket', '-uroot', '--batch', '--skip-column-names', '--raw', '--connect-timeout=5'],
+    { input: sql, label: 'owned management SQL', timeout: 30_000 })
 }
 
-async function rootQuiescent(database) {
-  const visible = await rootSql(`SELECT COUNT(*) FROM information_schema.user_privileges WHERE PRIVILEGE_TYPE='PROCESS' AND GRANTEE=CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',1)),'@',QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',-1)));\nSELECT COUNT(*) FROM information_schema.processlist WHERE db='${database}';\n`)
+async function rootQuiescent(database, execution) {
+  const visible = await rootSql(`SELECT COUNT(*) FROM information_schema.user_privileges WHERE PRIVILEGE_TYPE='PROCESS' AND GRANTEE=CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',1)),'@',QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',-1)));\nSELECT COUNT(*) FROM information_schema.processlist WHERE db='${database}';\n`, execution)
   if (visible.trim() !== '1\n0') throw new Error("Full management visibility and zero connections are required. Stop only the target instance's API, worker and other clients first.")
 }
 
-export async function command(program, args, { input, env, cwd = root, label, timeout = 120_000, logPath } = {}) {
+export async function command(program, args, { input, beforeInput, env, cwd = root, label, timeout = 120_000, logPath } = {}) {
   return new Promise((resolvePromise, reject) => {
     const log = logPath ? openSync(logPath, 'wx', 0o600) : null
     const child = spawn(program, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -184,16 +184,149 @@ export async function command(program, args, { input, env, cwd = root, label, ti
       if (!child.pid) finish(error)
       else terminate(error)
     })
-    child.once('close', (code, signal) => {
+    child.once('close', async (code, signal) => {
+      await inputPreparation
       if (reason) finish(reason)
       else if (code !== 0) finish(new Error(`${label} failed (${code ?? signal}). Private partial files remain; inspect recovery status before retrying.`))
       else finish(null, Buffer.concat(stdout).toString('utf8'))
     })
-    try { child.stdin.end(input) }
-    catch (error) {
-      terminate(new Error(`${label} input could not be sent.`, { cause: error }))
-    }
+    const inputPreparation = (async () => {
+      try {
+        if (beforeInput) await beforeInput(child.stderr)
+        if (!reason && !failed) child.stdin.end(input)
+      } catch (error) {
+        terminate(new Error(`${label} input could not be prepared or sent.`, { cause: error }))
+      }
+    })()
   })
+}
+
+function retainedCommand(message, cause) {
+  const error = new Error(`${message} The command lock and container receipt remain; no recovery gate was opened.`, { cause })
+  error.retainLock = true
+  return error
+}
+
+async function noContainerReceipt(lockPath) {
+  try { await lstat(`${lockPath}.container`) }
+  catch (error) { if (error.code === 'ENOENT') return; throw error }
+  throw retainedCommand('An unresolved container command prevents acquiring or releasing this lock.')
+}
+
+async function writeReceipt(path, receipt, flag) {
+  const destination = flag === 'wx' ? path : `${path}.${receipt.nonce}.tmp`
+  const handle = await open(destination, 'wx', 0o600)
+  try { await handle.writeFile(JSON.stringify(receipt)); await handle.sync() }
+  finally { await handle.close() }
+  if (destination !== path) await rename(destination, path)
+}
+
+function containerIdentity(stderr, nonce) {
+  return new Promise((resolveIdentity, reject) => {
+    let text = ''
+    const cleanup = () => {
+      stderr.off('data', data)
+      for (const event of ['end', 'close', 'error']) stderr.off(event, closed)
+    }
+    const closed = () => { cleanup(); reject(new Error('The container identity receipt was not completed.')) }
+    const data = chunk => {
+      text += chunk.toString('utf8')
+      if (text.length > 2048) { closed(); return }
+      const end = text.indexOf('\n')
+      if (end < 0) return
+      cleanup()
+      const match = /^OFFERFLOW_RECOVERY_EXEC ([0-9a-f-]{36}) ([0-9]+) ([0-9a-f-]{36}) ([0-9]+)$/.exec(text.slice(0, end))
+      if (!match || match[1] !== nonce || !Number.isSafeInteger(Number(match[2])) || Number(match[2]) < 2) {
+        reject(new Error('The container identity receipt does not match the owned command.')); return
+      }
+      try { canonicalUuid(match[3]) }
+      catch (error) { reject(error); return }
+      resolveIdentity({ pid: Number(match[2]), boot: match[3], start: match[4] })
+    }
+    stderr.on('data', data)
+    for (const event of ['end', 'close', 'error']) stderr.once(event, closed)
+  })
+}
+
+async function containerReceipt(lockPath, owner, containerId) {
+  const path = `${lockPath}.container`
+  try { await lstat(path) }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error }
+  const receipt = JSON.parse(await readFile(await privateFile(path), 'utf8'))
+  if (receipt.format !== 'offerflow-container-command-v1' || receipt.workspace !== workspace ||
+      receipt.database !== owner.database || receipt.owner_pid !== owner.pid ||
+      receipt.container_id !== containerId || !/^[0-9a-f]{64}$/.test(receipt.container_id)) {
+    throw new Error('The retained container command identity does not match this lock and owned container.')
+  }
+  canonicalUuid(receipt.nonce)
+  const identity = receipt.process
+  if (!identity || !Number.isSafeInteger(identity.pid) || identity.pid < 2 ||
+      typeof identity.start !== 'string' || !/^[0-9]{1,32}$/.test(identity.start)) {
+    throw new Error('Container execution was not identified; its lock cannot be automatically removed.')
+  }
+  canonicalUuid(identity.boot)
+  return receipt
+}
+
+async function confirmContainerStopped(lockPath, owner, containerId) {
+  const receipt = await containerReceipt(lockPath, owner, containerId)
+  if (!receipt) return false
+  const { stdout } = await exec('docker', [...dockerPrefix, 'exec', containerId, 'sh', '-c',
+    'IFS= read -r boot < /proc/sys/kernel/random/boot_id || exit 125; printf "%s\\n" "$boot"; if [ -r "/proc/$1/stat" ]; then cat "/proc/$1/stat"; else printf "ABSENT\\n"; fi',
+    'inspect-recorded-recovery-process', String(receipt.process.pid)], { timeout: 5000, maxBuffer: 8192 })
+  const lines = stdout.trim().split('\n')
+  if (lines.length !== 2) throw new Error('The container process observation was incomplete.')
+  canonicalUuid(lines[0])
+  if (lines[0] !== receipt.process.boot || lines[1] === 'ABSENT') return true
+  const end = lines[1].lastIndexOf(')')
+  const pid = Number(lines[1].slice(0, lines[1].indexOf(' ')))
+  const fields = lines[1].slice(end + 2).split(/\s+/)
+  if (end < 1 || pid !== receipt.process.pid || !/^[0-9]+$/.test(fields[19] ?? '') || !/^[A-Z]$/.test(fields[0] ?? '')) {
+    throw new Error('The container process observation did not contain a complete matching identity.')
+  }
+  return fields[19] !== receipt.process.start || ['Z', 'X'].includes(fields[0])
+}
+
+export async function containerCommand(execution, args, options) {
+  const { lockPath, database, containerId } = execution
+  const owner = JSON.parse(await readFile(await privateFile(lockPath), 'utf8'))
+  if (owner.workspace !== workspace || owner.database !== database || owner.pid !== process.pid || !/^[0-9a-f]{64}$/.test(containerId)) {
+    throw new Error('A container command requires this process to hold the matching recovery lock.')
+  }
+  const nonce = randomUUID(), path = `${lockPath}.container`
+  const receipt = { format: 'offerflow-container-command-v1', workspace, database, owner_pid: owner.pid,
+    container_id: containerId, nonce, process: null }
+  try { await writeReceipt(path, receipt, 'wx') }
+  catch (error) { throw retainedCommand(`${options.label}: the pending container receipt could not be persisted.`, error) }
+  let result, failure
+  try {
+    result = await command('docker', [...dockerPrefix, 'exec', '-i', containerId, 'sh', '-c', `
+set -f
+identity() {
+  IFS= read -r boot < /proc/sys/kernel/random/boot_id || exit 125
+  IFS= read -r info < "/proc/$$/stat" || exit 125
+  set -- \${info##*) }
+  shift 19 || exit 125
+  printf "OFFERFLOW_RECOVERY_EXEC %s %s %s %s\\n" "$0" "$$" "$boot" "$1" >&2
+}
+identity
+IFS= read -r activation || exit 125
+[ "$activation" = "$0" ] || exit 125
+MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec "$@"
+`, nonce, ...args], { ...options, input: Buffer.concat([Buffer.from(`${nonce}\n`), Buffer.from(options.input ?? '')]),
+      beforeInput: async stderr => {
+        receipt.process = await containerIdentity(stderr, nonce)
+        await writeReceipt(await privateFile(path), receipt, 'w')
+      } })
+  } catch (error) { failure = error }
+  try {
+    if (!await confirmContainerStopped(lockPath, owner, containerId)) {
+      throw new Error('The recorded container process is still running or unconfirmed.')
+    }
+    await unlink(path)
+  } catch (error) { throw retainedCommand(`${options.label}: container termination could not be confirmed.`, error) }
+  if (failure) throw failure
+  return result
 }
 
 async function runtime(jarValue, values, directory) {
@@ -228,28 +361,40 @@ async function runtime(jarValue, values, directory) {
     } }
 }
 
-async function dump(database) {
-  return command('docker', [...dockerPrefix, 'exec', container, 'sh', '-c',
-    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump --protocol=socket -uroot --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --hex-blob --skip-comments --default-character-set=utf8mb4 "$1"', 'dump', database],
+async function dump(database, execution) {
+  return containerCommand(execution, ['mysqldump', '--protocol=socket', '-uroot', '--single-transaction', '--skip-lock-tables',
+    '--no-tablespaces', '--set-gtid-purged=OFF', '--hex-blob', '--skip-comments', '--default-character-set=utf8mb4', database],
   { label: 'offline database snapshot', timeout: 120_000 })
 }
 
 export async function acquireLock(path, metadata) {
+  await noContainerReceipt(path)
   const handle = await open(path, 'wx', 0o600)
   try { await handle.writeFile(JSON.stringify({ ...metadata, pid: process.pid })); await handle.sync() }
   finally { await handle.close() }
-  return async () => { await unlink(path) }
+  return async () => { await noContainerReceipt(path); await unlink(path) }
 }
 
-async function unlock(path, database) {
+async function unlock(path, database, containerId) {
   const lock = JSON.parse(await readFile(await privateFile(path), 'utf8'))
   if (lock.workspace !== workspace || lock.database !== database || !Number.isSafeInteger(lock.pid) || lock.pid < 1) throw new Error('Lock ownership is not valid.')
   try { process.kill(lock.pid, 0) }
-  catch (error) { if (error.code === 'ESRCH') { await unlink(path); return } throw error }
+  catch (error) {
+    if (error.code !== 'ESRCH') throw error
+    const receipt = await containerReceipt(path, lock, containerId)
+    if (receipt) {
+      if (!await confirmContainerStopped(path, lock, containerId)) {
+        throw retainedCommand('The recorded container process is still running.')
+      }
+      await unlink(`${path}.container`)
+    }
+    await unlink(path)
+    return
+  }
   throw new Error('The recorded command process is still present; it was not stopped and its lock was not removed.')
 }
 
-async function initialize(settings, database, directory, jarValue) {
+async function initialize(settings, database, directory, jarValue, execution) {
   const { values, configPath } = settings
   const receiptPath = join(directory, 'provision.json')
   let receipt
@@ -259,9 +404,9 @@ async function initialize(settings, database, directory, jarValue) {
     if (values.OFFERFLOW_RECOVERY_ADMIN_USER || values.OFFERFLOW_RECOVERY_ADMIN_PASSWORD) throw new Error('Initialization will not adopt or change an existing management account.')
     const journal = identifier(values.OFFERFLOW_RECOVERY_JOURNAL_SCHEMA ?? `of_journal_${randomBytes(8).toString('hex')}`)
     if (journal === database) throw new Error('The deletion journal must be outside application SQL backups.')
-    if ((await rootSql(`SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='${journal}';`)).trim() !== '0') throw new Error('The new journal schema already exists; it was not changed.')
-    const managed = await rootSql(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${database}' AND table_name='recovery_binding';`)
-    if (managed.trim() === '1' && (await rootSql(`SELECT COUNT(*) FROM \`${database}\`.recovery_binding WHERE instance_id IS NOT NULL;`)).trim() !== '0') {
+    if ((await rootSql(`SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='${journal}';`, execution)).trim() !== '0') throw new Error('The new journal schema already exists; it was not changed.')
+    const managed = await rootSql(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${database}' AND table_name='recovery_binding';`, execution)
+    if (managed.trim() === '1' && (await rootSql(`SELECT COUNT(*) FROM \`${database}\`.recovery_binding WHERE instance_id IS NOT NULL;`, execution)).trim() !== '0') {
       throw new Error('This database already has a recovery identity; missing configuration or journals cannot be replaced by initialization.')
     }
     const user = `ofrec_${randomBytes(10).toString('hex')}`
@@ -288,8 +433,8 @@ async function initialize(settings, database, directory, jarValue) {
   const run = await runtime(jarValue, values, directory)
   if (receipt.phase === 'prepared') {
     const before = join(directory, 'database-before-initialize.sql')
-    await writeFile(before, await dump(database), { flag: 'wx', mode: 0o600 })
-    await rootSql(`CREATE USER '${receipt.admin}'@'%' IDENTIFIED BY '${values.OFFERFLOW_RECOVERY_ADMIN_PASSWORD}';\nGRANT PROCESS ON *.* TO '${receipt.admin}'@'%';\nGRANT ALL PRIVILEGES ON \`${database}\`.* TO '${receipt.admin}'@'%';\nCREATE DATABASE \`${receipt.journal}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\nUSE \`${receipt.journal}\`;\n${run.journalSql}\nGRANT SELECT,INSERT,UPDATE ON \`${receipt.journal}\`.* TO '${receipt.admin}'@'%';\nGRANT SELECT,INSERT ON \`${receipt.journal}\`.recovery_deletions TO '${app}'@'%';\nGRANT SELECT,UPDATE ON \`${receipt.journal}\`.recovery_instances TO '${app}'@'%';\n`)
+    await writeFile(before, await dump(database, execution), { flag: 'wx', mode: 0o600 })
+    await rootSql(`CREATE USER '${receipt.admin}'@'%' IDENTIFIED BY '${values.OFFERFLOW_RECOVERY_ADMIN_PASSWORD}';\nGRANT PROCESS ON *.* TO '${receipt.admin}'@'%';\nGRANT ALL PRIVILEGES ON \`${database}\`.* TO '${receipt.admin}'@'%';\nCREATE DATABASE \`${receipt.journal}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\nUSE \`${receipt.journal}\`;\n${run.journalSql}\nGRANT SELECT,INSERT,UPDATE ON \`${receipt.journal}\`.* TO '${receipt.admin}'@'%';\nGRANT SELECT,INSERT ON \`${receipt.journal}\`.recovery_deletions TO '${app}'@'%';\nGRANT SELECT,UPDATE ON \`${receipt.journal}\`.recovery_instances TO '${app}'@'%';\n`, execution)
     receipt.phase = 'provisioned'
     await writeFile(receiptPath, JSON.stringify(receipt), { mode: 0o600 })
   }
@@ -317,21 +462,22 @@ async function main(args) {
   const settings = await config(configFile)
   const { values } = settings
   const { database, port } = databaseLocation(values.OFFERFLOW_DB_URL)
-  await ownedDatabase(port)
+  const containerId = await ownedDatabase(port)
   const directory = join(root, '.cache/recovery', database)
   await privateDirectory(directory)
   const lockPath = join(directory, 'command.lock')
-  if (action === 'unlock') { await unlock(lockPath, database); console.log('Removed only the verified stale command lock; no recovery gate was opened.'); return }
+  if (action === 'unlock') { await unlock(lockPath, database, containerId); console.log('Removed only the verified stale command lock; no recovery gate was opened.'); return }
   if (action === 'status') {
     const run = await runtime(jarValue, values, directory)
     console.log(JSON.stringify(await run.invoke('status')))
     return
   }
   const release = await acquireLock(lockPath, { workspace, database })
+  const execution = { lockPath, database, containerId }
   let retained = false
   try {
-    await rootQuiescent(database)
-    if (action === 'initialize') { await initialize(settings, database, directory, jarValue); return }
+    await rootQuiescent(database, execution)
+    if (action === 'initialize') { await initialize(settings, database, directory, jarValue, execution); return }
     const journal = identifier(values.OFFERFLOW_RECOVERY_JOURNAL_SCHEMA)
     if (journal === database || !values.OFFERFLOW_RECOVERY_ADMIN_USER || !values.OFFERFLOW_RECOVERY_ADMIN_PASSWORD) throw new Error('Explicit managed recovery configuration is required.')
     const run = await runtime(jarValue, values, directory)
@@ -343,7 +489,7 @@ async function main(args) {
       await privateDirectory(folder)
       await run.invoke('begin-backup', backup)
       const originals = Buffer.from(JSON.stringify(await run.invoke('snapshot-objects', backup)) + '\n')
-      const sql = Buffer.from(await dump(database))
+      const sql = Buffer.from(await dump(database, execution))
       await writeFile(join(folder, 'originals.json'), originals, { flag: 'wx', mode: 0o600 })
       await writeFile(join(folder, 'database.sql'), sql, { flag: 'wx', mode: 0o600 })
       const manifest = { format: 'offerflow-backup-v1', workspace, database, journal, backup_id: backup,
@@ -368,10 +514,9 @@ async function main(args) {
     if (manifest.backup_id !== backup) throw new Error('Backup folder and manifest identities differ.')
     const quarantined = await run.invoke('begin-restore', operation, backup, manifest.database_sha256, manifest.objects_sha256)
     if (!quarantined.restored_objects_sha256) {
-      await rootQuiescent(database)
-      await command('docker', [...dockerPrefix, 'exec', '-i', container, 'sh', '-c',
-        'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --protocol=socket -uroot --binary-mode --default-character-set=utf8mb4 --database="$1"', 'restore', database],
-      { input: sql, label: 'quarantined database import', timeout: 120_000 })
+      await rootQuiescent(database, execution)
+      await containerCommand(execution, ['mysql', '--protocol=socket', '-uroot', '--binary-mode', '--default-character-set=utf8mb4', `--database=${database}`],
+        { input: sql, label: 'quarantined database import', timeout: 120_000 })
       await run.invoke('restore-objects', operation, originalsPath)
     }
     const result = await run.invoke(action === 'retry-cleanup' ? 'retry-replay' : 'replay', operation)

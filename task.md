@@ -2024,3 +2024,11 @@ T-19 生产冻结 `6546cc9`；`9058957` 仅修正一个测试文件的浏览器 
 四轮真实恢复各自的桶、路由、schema、账号与进程均完成归属清理；数据库删除前为零连接。所有运行保留完整 378 文件前后绑定、实际依赖、旧 `b20c28…d7298` JAR 与 50 份展示产物前后摘要，原展示未动。原始记录位于 `.cache/verification/recovery-2026-12-03/`，最终入口为 `run-check.mjs unit backend-unit-v5`、`run-it.mjs core core-v3` / `migration migration-v3`、`run-restore.mjs restore-v4`；这些输出目录为不可覆写证据，再执行需新标签、review 和 nonce。包核对用 `verify-package.py <source> package-v3 backend-unit-v5`。
 
 此为直接自审与本机合成验证，待协调者复核。私有配置、原始 SQL 备份及凭据不进入交接归档；独立 journal 仍与应用库同机、对象副本仍同桶，不能覆盖整卷一起回退、离站容灾或自动保留期。未切换展示、未关闭完整 T-29/T-26、认证受阻项或外部发布门禁；全80注册表保持原状态。
+
+### 35.2 Docker 代理进程生命周期补充（开发候选，待冻结复查与验证）
+
+协调者已直接核对 §35.1 的主要来源、实际执行和清理证据；PROCESS 可见性及迁移前序问题关闭。但指出原 `command` 只向宿主 Docker 客户端发信号，客户端 close 不能证明容器内 mysql/mysqldump 已停止。原 23 项 Node 与 20 个恢复断言不覆盖这一代理边界，原归档/日志不改写。
+
+在原 `844a516` 干净来源上直接审查观察助手后，实际 Docker CLI/Engine 均为 **29.3.1**，API **1.54**。三个全新 nonce 的 15 秒容器内 sleep 分别经 timeout、SIGINT、SIGTERM：真实客户端已关闭，但原 namespace PID/启动 tick 对应进程仍运行，原锁已释放且第二次获取成功。三条均实际复现；各自随后自然结束，没有停容器、按名称杀进程或接触业务数据库。助手使用真实 `command`/`acquireLock`，显式复现 main 的 finally 分支；不是完整恢复或 API 门禁实验。完整记录在 `.cache/verification/recovery-proxy-2026-12-03/old-proxy-v1/`，来源与旧展示前后未变。
+
+当前脚本候选对管理 SQL、导出和导入统一增加实际进程回执与输入握手，并令残留回执阻止释放/重新获取互斥；`unlock` 不再仅凭宿主控制器消失解除代理锁。正常输出仍等待 close，未知身份明确拒绝；不自动杀容器进程或重新开放数据库。新增定向回归须随生产冻结、自审，再运行单元和有界真实容器验收。T-28 的四个未冻结前端文件已逐字保存在私有 `visitor-2026-12-03/incomplete-ui.tar`，暂未混入本脚本修订。
