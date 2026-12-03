@@ -80,8 +80,16 @@ export function DemoPage() {
   const [step, setStep] = useState<ReviewStep>('review')
   const [notice, setNotice] = useState('可以调整样例阶段，或从下面的预生成报告开始审核。')
   const [error, setError] = useState<string | null>(null)
+  const board = useRef<HTMLDivElement>(null)
+  const focusApplication = useRef<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const focusReview = useRef(false)
+  useEffect(() => {
+    if (focusApplication.current) {
+      board.current?.querySelector<HTMLSelectElement>(`[data-sample-application="${focusApplication.current}"]`)?.focus()
+    }
+    focusApplication.current = null
+  }, [applications])
   useEffect(() => {
     if (focusReview.current) heading.current?.focus()
     focusReview.current = false
@@ -98,10 +106,12 @@ export function DemoPage() {
       return
     }
     setError(null)
+    focusApplication.current = application.id
     setApplications((current) => current.map((item) => item.id === application.id ? { ...item, stage: stage.id } : item))
     setNotice(`${application.company}已移到「${stage.label}」。只更新当前演示，没有修改账号数据。`)
   }
   function reset() {
+    focusApplication.current = null
     focusReview.current = false
     setApplications(initialApplications())
     setTasks(initialTasks())
@@ -143,13 +153,13 @@ export function DemoPage() {
 
     <section id="demo-board" className="demo-section" aria-labelledby="demo-board-title">
       <div className="section-heading"><h2 id="demo-board-title">让进展看得见</h2><span className="demo-badge">每个阶段都可用键盘选择</span></div>
-      <div className="demo-board">
+      <div ref={board} className="demo-board">
         {stages.map((stage) => <section key={stage.id} className="demo-column" aria-label={`${stage.label}样例投递`}>
           <h3>{stage.label}<span>{applications.filter((item) => item.stage === stage.id).length}</span></h3>
           <ul>{applications.filter((item) => item.stage === stage.id).map((application) => <li key={application.id} className="demo-application">
             <h4>{application.company}</h4><p>{application.role}</p><p className="demo-application-note">{application.note}</p>
             <label htmlFor={`${instance}-${application.id}`}>{application.company}的样例阶段</label>
-            <select id={`${instance}-${application.id}`} value={application.stage} onChange={(event) => changeStage(application, event.currentTarget.value)}>
+            <select id={`${instance}-${application.id}`} data-sample-application={application.id} value={application.stage} onChange={(event) => changeStage(application, event.currentTarget.value)}>
               {stages.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}
             </select>
           </li>)}</ul>
