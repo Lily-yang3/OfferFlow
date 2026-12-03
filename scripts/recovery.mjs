@@ -236,7 +236,7 @@ function containerIdentity(stderr, nonce) {
       if (end < 0) return
       cleanup()
       const match = /^OFFERFLOW_RECOVERY_EXEC ([0-9a-f-]{36}) ([0-9]+) ([0-9a-f-]{36}) ([0-9]+)$/.exec(text.slice(0, end))
-      if (!match || match[1] !== nonce || !Number.isSafeInteger(Number(match[2])) || Number(match[2]) < 2) {
+      if (!match || match[1] !== nonce || !Number.isSafeInteger(Number(match[2])) || Number(match[2]) < 2 || match[4].length > 32) {
         reject(new Error('The container identity receipt does not match the owned command.')); return
       }
       try { canonicalUuid(match[3]) }
@@ -324,7 +324,9 @@ MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec "$@"
       throw new Error('The recorded container process is still running or unconfirmed.')
     }
     await unlink(path)
-  } catch (error) { throw retainedCommand(`${options.label}: container termination could not be confirmed.`, error) }
+  } catch (error) {
+    throw retainedCommand(`${failure?.message ?? `${options.label} client completed.`} Container termination could not be confirmed.`, error)
+  }
   if (failure) throw failure
   return result
 }

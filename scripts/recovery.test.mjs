@@ -100,7 +100,7 @@ test('private child diagnostics stay in the private log, not the public failure 
   } finally { await rm(directory, { recursive: true }) }
 })
 
-test('command input waits for the identity preparation to be durably acknowledged', async () => {
+test('command input waits until identity preparation has completed', async () => {
   const directory = join(root, '.cache', `recovery-command-test-${randomUUID()}`)
   await mkdir(directory, { mode: 0o700 })
   const receipt = join(directory, 'identity.json')
