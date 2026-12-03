@@ -241,7 +241,7 @@ describe('owned interview originals', () => {
     const analysisKey = ['analyses', user.id, 'detail', 'synthetic-review']
     const analysisHistoryKey = ['analyses', user.id, 'history', 'synthetic-review']
     const foreignAnalysisKey = ['analyses', '77777777-7777-4777-8777-777777777777', 'detail', 'foreign-review']
-    for (const key of [contentKey, parseKey, searchKey, otherKey, analysisKey, foreignAnalysisKey]) {
+    for (const key of [contentKey, parseKey, searchKey, otherKey, analysisKey]) {
       queryClient.setQueryData(key, { text: 'synthetic cached private content' })
     }
     let analysisSignal: AbortSignal | undefined
@@ -271,7 +271,10 @@ describe('owned interview originals', () => {
     }))
     const events = userEvent.setup()
     mount()
-    await events.click(await screen.findByRole('button', { name: '删除素材' }))
+    const deleteButton = await screen.findByRole('button', { name: '删除素材' })
+    queryClient.setQueryData(foreignAnalysisKey, { text: 'synthetic cached private content' })
+    expect(queryClient.getQueryData(foreignAnalysisKey)).toEqual({ text: 'synthetic cached private content' })
+    await events.click(deleteButton)
     expect(screen.getByRole('group', { name: '确认删除素材' })).toHaveTextContent('关联复盘的输入、过程与报告')
     await events.click(screen.getByRole('button', { name: '确认删除' }))
     await waitFor(() => expect(release).toBeDefined())

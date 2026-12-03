@@ -8,6 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.*;
 import dev.offerflow.applications.ApplicationModels;
 import dev.offerflow.assets.AssetModels;
@@ -729,7 +730,9 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		var firstConnection = new AtomicLong();
 		var secondConnection = new AtomicLong();
 		try (var pool = Executors.newFixedThreadPool(3)) {
-			var blocker = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+			var blockingTransaction = new TransactionTemplate(transactions);
+			blockingTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+			var blocker = pool.submit(() -> blockingTransaction.executeWithoutResult(tx -> {
 				jobMapper.inputForUpdate(alice.id, queued.job().inputSnapshotId());
 				held.countDown();
 				try { assertThat(release.await(20, TimeUnit.SECONDS)).isTrue(); }
@@ -740,27 +743,38 @@ class AgentCoreIT extends AgentIntegrationSupport {
 				var firstDelete = pool.submit(() -> deleteOnConnection(first.asset(), firstConnection));
 				var secondDelete = pool.submit(() -> deleteOnConnection(second.asset(), secondConnection));
 				var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+				var observations = new LinkedHashSet<Map<String, Object>>();
 				int waiters = 0;
 				while (waiters < 2 && System.nanoTime() < deadline) {
+					observations.addAll(db.queryForList("""
+						SELECT ID,STATE,LEFT(INFO,2000) AS statement_text FROM information_schema.processlist
+						WHERE DB=DATABASE() AND ID IN (?,?) AND INFO IS NOT NULL
+						""", firstConnection.get(), secondConnection.get()));
 					waiters = db.queryForObject("""
 						SELECT COUNT(*) FROM information_schema.processlist WHERE DB=DATABASE() AND COMMAND='Query'
 							AND ID IN (?,?) AND INFO LIKE '%FROM job_input_snapshots%FOR UPDATE%' AND INFO LIKE ?
 						""", Integer.class, firstConnection.get(), secondConnection.get(), "%" + queued.job().inputSnapshotId() + "%");
 					if (waiters < 2) Thread.sleep(25);
 				}
-				assertThat(waiters).isEqualTo(2);
 				release.countDown();
 				blocker.get(10, TimeUnit.SECONDS);
 				var outcomes = new ArrayList<String>();
+				var failures = new ArrayList<String>();
 				for (var deletion : List.of(firstDelete, secondDelete)) {
 					try { outcomes.add(deletion.get(10, TimeUnit.SECONDS)); }
 					catch (ExecutionException failed) {
 						if (failed.getCause() instanceof AppException conflict) outcomes.add(conflict.code());
-						else throw failed;
+						else {
+							outcomes.add(failed.getCause().getClass().getName());
+							failures.add(failed.getCause().toString());
+						}
 					}
 				}
 				record("shared-input-concurrent-deletions", Map.of("actual_sql_waiters", waiters, "outcomes", outcomes,
-					"input", queued.job().inputSnapshotId(), "observation", "Both owning delete transactions blocked on the same input row"));
+					"input", queued.job().inputSnapshotId(), "isolation", "READ_COMMITTED",
+					"observed_statements", observations, "failures", failures));
+				assertThat(waiters).isEqualTo(2);
+				assertThat(failures).isEmpty();
 				assertThat(outcomes).containsExactly("DELETING", "DELETING");
 				assertThat(jobs.get(alice.id, queued.job().id()).inputAvailable()).isFalse();
 				assertThat(assets.get(alice.id, first.asset().id()).deleteRequestedAt()).isNotNull();
@@ -770,7 +784,10 @@ class AgentCoreIT extends AgentIntegrationSupport {
 	}
 
 	private String deleteOnConnection(AssetModels.View asset, AtomicLong connection) {
-		return new TransactionTemplate(transactions).execute(tx -> {
+		var transaction = new TransactionTemplate(transactions);
+		transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+		return transaction.execute(tx -> {
+			assertThat(db.queryForObject("SELECT @@transaction_isolation", String.class)).isEqualTo("READ-COMMITTED");
 			connection.set(db.queryForObject("SELECT CONNECTION_ID()", Long.class));
 			return assets.delete(alice.id, asset.id(), UUID.randomUUID(), new AssetModels.VersionInput(asset.version())).state().name();
 		});
