@@ -36,6 +36,7 @@ paths:
   /auth/login:
     post:
       operationId: login
+      description: Admission is counted per transport peer, before password verification, for successful and failed attempts with valid CSRF. Usernames, cookies and forwarding headers do not select or reset the quota. Limits and windows are configured on the single server instance.
       security: []
       parameters:
         - {$ref: '#/components/parameters/CsrfHeader'}
@@ -55,6 +56,16 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/User'}
+        '429':
+          description: LOGIN_RATE_LIMITED with retryable=true. The peer exhausted its fixed-window allowance, or the bounded source table has no free slot. This does not indicate whether an account exists.
+          headers:
+            Retry-After:
+              description: Positive whole seconds, rounded up to the peer window expiry or earliest source-slot expiry. This is a retry hint, not a reservation of capacity.
+              required: true
+              schema: {type: integer, format: int64, minimum: 1}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiError'}
         default: {$ref: '#/components/responses/Error'}
   /auth/me:
     get:

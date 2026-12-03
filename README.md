@@ -134,6 +134,16 @@ node scripts/local.mjs stop
 
 登录页保持直接加载，业务页面在身份确认后按路由加载；通知徽标不再连带加载通知页。页面代码加载中会播报状态，加载失败保留导航和退出入口，只在点击“重新加载此页”后刷新当前地址，不自动重试或刷新；刷新前请自行保留未提交内容。新增业务路由沿用 `App.tsx` 的模块级 `lazyPage` 声明，并放在现有登录守卫下。加载边界按账号与路径重置，不因同一路径的查询参数变化清空草稿；原有退出/换账号时清理私有缓存和表单的规则不变。
 
+### 登录准入与代理边界
+
+`POST /api/auth/login` 在 CSRF/旧标签页检查之后、账号查询和 bcrypt 之前进行原子准入。同一连接对端地址默认每个固定窗口最多 10 次，窗口从该来源第一次获准请求起计 1 分钟；成功、错误凭据、超长密码和依赖失败均占额度，成功登录、换账号、换 Cookie 或被拒绝的请求都不重置/延长窗口。第 11 次返回结构化 `429 LOGIN_RATE_LIMITED`、`retryable=true`、向上取整的正整数秒 `Retry-After` 和可显示的中文重试提示；凭据错误仍统一为 401。CSRF 不通过的请求仍为 403，不消耗密码认证额度。
+
+配置为 `offerflow.auth.login-rate-limit.max-attempts/window/max-sources`，对应环境变量 `OFFERFLOW_LOGIN_MAX_ATTEMPTS`（1–1000，默认 10）、`OFFERFLOW_LOGIN_WINDOW`（1s–1h，默认 1m）、`OFFERFLOW_LOGIN_MAX_SOURCES`（1–65536，默认 4096）。非法值使启动明确失败，不静默关闭限流。来源表满时拒绝新来源并给出最早槽位过期的重试提示；不会驱逐未过期来源给攻击者刷新额度。到期记录在下一次登录准入时回收，计时使用单调时钟，不受业务测试时钟或系统时间回拨影响。
+
+身份只取 Servlet 连接的 `remoteAddr`；不使用 `Forwarded`、`X-Forwarded-For`、`X-Real-IP` 或用户名。`server.forward-headers-strategy=none` 显式禁用转发地址改写，改成 `native`/`framework` 会拒绝启动。`server.tomcat.remoteip.remote-ip-header` 和 `protocol-header` 也必须未设置（非空会触发启动拒绝），因为 Tomcat 可通过这两个配置独立开启地址改写。当前不提供可信代理配置：反向代理/Vite 代理/NAT 后的客户端共享对端地址额度，代理必须清理客户端转发头，不能靠开启地址改写来获得独立额度。该保护是单 JVM 的有界内存状态，重启清空、多个实例不共享；不是分布式限流、账号锁定或公网防 DDoS 方案。
+
+专用 `LoginRateLimitHttpTest` 使用随机回环端口、真实 Servlet/Spring Security/bcrypt、合成 mapper 和测试写入口，每例重建上下文、额度为 3；不连接数据库或共享展示。`LoginRateLimitWindowHttpTest` 单独使用 1 次/1 秒配置和真实计时验证 HTTP 重试恢复；`LoginRateLimiterTest` 只在组件层注入单调计数器来验证精确过期/容量/并发。既有数据库集成 profile 单独设为 1000 次/窗口，因为大量合成账号共享一个回环来源；生产默认不变，也不禁用限流。这些 HTTP/组件证据不等于浏览器或真实数据库端到端验收。
+
 ## 当前业务与边界
 
 - 投递可创建、编辑、搜索、按阶段筛选和游标翻页。手柄拖拽与键盘可用的阶段选择器等价，失败回滚并重新同步。

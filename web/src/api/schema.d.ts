@@ -45,6 +45,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Admission is counted per transport peer, before password verification, for successful and failed attempts with valid CSRF. Usernames, cookies and forwarding headers do not select or reset the quota. Limits and windows are configured on the single server instance. */
         post: operations["login"];
         delete?: never;
         options?: never;
@@ -2533,6 +2534,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description LOGIN_RATE_LIMITED with retryable=true. The peer exhausted its fixed-window allowance, or the bounded source table has no free slot. This does not indicate whether an account exists. */
+            429: {
+                headers: {
+                    /** @description Positive whole seconds, rounded up to the peer window expiry or earliest source-slot expiry. This is a retry hint, not a reservation of capacity. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             default: components["responses"]["Error"];
