@@ -45,11 +45,14 @@ class ReminderScanJobTest {
 		});
 		var job = new ReminderScanJob(maintenance);
 		try (var thread = Executors.newSingleThreadExecutor()) {
-			var result = thread.submit(() -> { job.execute(mock(JobExecutionContext.class)); return null; });
+			var result = thread.submit(() -> {
+				job.execute(mock(JobExecutionContext.class));
+				return Thread.currentThread().isInterrupted();
+			});
 			assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
 			job.interrupt();
 			assertThat(interrupted.await(1, TimeUnit.SECONDS)).isTrue();
-			result.get(1, TimeUnit.SECONDS);
+			assertThat(result.get(1, TimeUnit.SECONDS)).isFalse();
 		}
 		verify(maintenance).scan();
 	}
@@ -71,5 +74,22 @@ class ReminderScanJobTest {
 		job.execute(mock(JobExecutionContext.class));
 		verifyNoInteractions(maintenance);
 		assertThat(Thread.currentThread().isInterrupted()).isFalse();
+	}
+
+	@Test void aStopRequestBeforeExecutionDoesNotConsumeAnUnownedThreadInterrupt() throws Exception {
+		var maintenance = mock(ReminderMaintenance.class);
+		var job = new ReminderScanJob(maintenance);
+		job.interrupt();
+		try (var thread = Executors.newSingleThreadExecutor()) {
+			var result = thread.submit(() -> {
+				Thread.currentThread().interrupt();
+				try {
+					job.execute(mock(JobExecutionContext.class));
+					return Thread.currentThread().isInterrupted();
+				} finally { Thread.interrupted(); }
+			});
+			assertThat(result.get(1, TimeUnit.SECONDS)).isTrue();
+		}
+		verifyNoInteractions(maintenance);
 	}
 }
