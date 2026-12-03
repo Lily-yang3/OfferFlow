@@ -1679,3 +1679,9 @@ T-16/T-17 后端仍由独立分支负责 V13、完成门控与共享预算/并�
 测试修正固定在 `d24ee500d1d9550450c5bde25dbdb89d87f9ab93`，直接复查后执行：后端定向单元 **15/15**；证据页 **19/19** 重跑，与前轮未改变的素材 11、解析 7 项合为 **37 个不同交互用例**，不是一次重新执行的全套。类型检查和 API 再生成通过，生成正文未变。真实 V11→V12 升级 **1/1**：44 张旧表的 21 行原列内容、十一迁移校验和不变，旧删除没有被填入伪造完成标记；约束拒绝为活动素材标记已净化，二次迁移为 0。
 
 原始日志、XML/Vitest、各轮冻结/自审与辅助脚本摘要在 `.cache/verification/deletion-2026-12-03/`，索引 `partial-validation-v1.json`。实际命令为该目录的 `run-validation.mjs unit unit-v2`、`web web-v2 src/features/evidence/InterviewEvidence.test.tsx`、`types types-v1`、`core migration-v1`、`contract contract-v1`。只用已装离线依赖；升级在新独占 schema 执行，验证后精确删除并确认不存在；展示 JAR 始终不变。本节不证明联合 T-14、Agent 关联净化、生产 Worker/S3 或浏览器布局已经通过，后续仍按 §30.1 接续。
+
+### 30.4 联合整合前的真实删除回归
+
+协调者已直接复核 `d24ee500` 的非 Agent 生产/测试与 §30.3 原始证据，未提出新增阻断；这不等于联合验收。随后在仅增加文档的 `5f8c8f16a663d3ceebdaadb903e5e8e750e2f128`，核对业务及测试正文未变、重新限定审查范围后，实际执行 `run-validation.mjs regression core-assets-v1 AssetCoreIT`：自有 MySQL 的 `offerflow_test` 测试库中 **18 次执行，16 通过、2 失败、0 错误/跳过**。
+
+两次失败均为 `deleteAndVerificationRaceNeverReopensOriginalAccess` 的重复并发用例：核验先完成、随后删除提交墓碑及输入失效后，旧 `JobService.complete` 仍在同代次完成分支返回 `DUPLICATE`，而严格断言要求 `STALE`。原件访问仍被关闭；不能因此把失败改成通过或放松断言。这真实复现了待整合共享完成门控的已知缺口，保留 `core-assets-v1.log`、新 XML、执行来源和 `failures-v2.json`，等待已接受后端后复验；不重复抢改该共享文件。其余独立回滚、旧任务接续、检查点绑定和已净化未确认恢复用例通过，不代替全部证据版本、Agent 派生清理或真实对象存储验收。展示 JAR 未变。
