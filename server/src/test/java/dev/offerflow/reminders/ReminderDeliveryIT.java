@@ -279,7 +279,9 @@ class ReminderDeliveryIT {
 				"elapsed_ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stopping),
 				"calendar_lock_still_held", true, "external_escalation_before_observation", false)));
 			assertThat(stoppedInTime).as("Normal stop may not rely on the cleanup's later SIGKILL fallback").isTrue();
-			if (!force) assertThat(Files.readString(workerLog)).contains("reminder_scheduler_stopped").doesNotContain("reminder_scheduler_stop_timeout");
+			if (!force) assertThat(Files.readString(workerLog))
+				.contains("reminder_scan_cancelled", "reminder_scheduler_stopped")
+				.doesNotContain("reminder_scan_failed", "reminder_scheduler_stop_timeout");
 			if (fault.equals("QUEUE_DELETE")) {
 				assertThat(worker.exitValue()).isNotZero();
 				assertThat(Files.readString(workerLog)).contains("job_runtime_failed");

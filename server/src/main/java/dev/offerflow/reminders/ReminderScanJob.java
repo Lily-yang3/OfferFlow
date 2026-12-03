@@ -13,6 +13,7 @@ public final class ReminderScanJob implements InterruptableJob {
 	private static final Logger log = LoggerFactory.getLogger(ReminderScanJob.class);
 	private final ReminderMaintenance reminders;
 	private final BooleanSupplier stopping;
+	private final ReminderScanCancellation.Scope cancellation = new ReminderScanCancellation.Scope();
 	private Thread executing;
 	private volatile boolean interrupted;
 	private boolean interruptDelivered;
@@ -24,7 +25,7 @@ public final class ReminderScanJob implements InterruptableJob {
 
 	@Override public void execute(JobExecutionContext context) throws JobExecutionException {
 		synchronized (this) { executing = Thread.currentThread(); }
-		try {
+		try (var scope = cancellation.bind()) {
 			if (interrupted || stopping.getAsBoolean() || Thread.currentThread().isInterrupted()) {
 				log.atInfo().addKeyValue("event", "reminder_scan_skipped").addKeyValue("fire_id", context.getFireInstanceId())
 					.log("Stopping scheduler did not begin another reminder scan");
@@ -36,6 +37,11 @@ public final class ReminderScanJob implements InterruptableJob {
 			log.atInfo().addKeyValue("event", "reminder_scan_completed").addKeyValue("fire_id", context.getFireInstanceId())
 				.addKeyValue("changed", changed).log("Reminder scan committed its eligible per-record transitions");
 		} catch (RuntimeException failure) {
+			if (cancellation.causedByCancellation(failure)) {
+				log.atInfo().addKeyValue("event", "reminder_scan_cancelled").addKeyValue("fire_id", context.getFireInstanceId())
+					.log("Stopping scan cancelled its SQL; the per-record transaction rolled back for durable recovery");
+				return;
+			}
 			log.atError().addKeyValue("event", "reminder_scan_failed").addKeyValue("fire_id", context.getFireInstanceId())
 				.addKeyValue("error_type", failure.getClass().getSimpleName())
 				.log("Scan stopped; durable records remain available for the next scheduled check");
@@ -52,11 +58,14 @@ public final class ReminderScanJob implements InterruptableJob {
 		}
 	}
 
-	@Override public synchronized void interrupt() {
-		interrupted = true;
-		if (executing != null && !executing.isInterrupted()) {
-			interruptDelivered = true;
-			executing.interrupt();
+	@Override public void interrupt() {
+		synchronized (this) {
+			interrupted = true;
+			if (executing != null && !executing.isInterrupted()) {
+				interruptDelivered = true;
+				executing.interrupt();
+			}
 		}
+		cancellation.cancel();
 	}
 }
