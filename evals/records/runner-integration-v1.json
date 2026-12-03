@@ -1,0 +1,60 @@
+{
+  "schema_version": "offerflow-runner-integration-record/1",
+  "source_revision": "2481696083d060b44c8d4cf91fe64f38976905c9",
+  "imports": [
+    {
+      "original": "453b973b867385d1eb5f1a25e6eacdfe1bc291af",
+      "local": "75cd30a",
+      "scope": "evals only"
+    },
+    {
+      "original": "7df3093d3bab0755793358de9272cf1d6772c4d2",
+      "local": "2481696083d060b44c8d4cf91fe64f38976905c9",
+      "scope": "evals only"
+    }
+  ],
+  "review": {
+    "record": "evals/records/runner-review-v3.json",
+    "existing_review_pins_matched": 19,
+    "application_pins_matched": 7,
+    "integration_check": "Applied without conflicts; all reviewed executable, test, mapping, application and full registry/protocol bytes match. Exact CalendarRules selectors were reread. The coordinator reviewed the original slice; this is not a new independent full-code review."
+  },
+  "actual_commands": [
+    "node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs evals/review-binding.test.mjs",
+    "node evals/cli.mjs validate",
+    "node evals/cli.mjs run --config .cache/verification/runner-integration-2026-12-03/local-config.json --out .cache/verification/runner-integration-2026-12-03/calendar-v1",
+    "node evals/cli.mjs verify-run --out .cache/verification/runner-integration-2026-12-03/calendar-v1 --seal 7a1bbc948d62f5345f5cb3b6490e201029a996c16d25120bb47760c23d1f2297"
+  ],
+  "self_tests": {
+    "passed": 35,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "tap_sha256": "fb2e6341ffa59bb6b958dddf7cce48ee52988e4c19d70000daacfc1a24d236b2"
+  },
+  "application_run": {
+    "run_id": "ad7d643c-0625-4797-acc2-527971df3612",
+    "result_sha256": "7a1bbc948d62f5345f5cb3b6490e201029a996c16d25120bb47760c23d1f2297",
+    "outcome": "partial",
+    "tests_passed": 8,
+    "mapped_designs_passed": ["CONF-001", "CONF-005"],
+    "not_run_designs": 78,
+    "artifact_files": 530,
+    "external_seal_verification": "verified"
+  },
+  "preservation": {
+    "t13_preview_jar_sha256": "a0f4476d86f68f6d7f9fc3d24d20c054c6b70029c893941d9bd5b16434980c35",
+    "preview_jar_unchanged": true,
+    "application_sources_unchanged": true,
+    "original_registry_and_protocol_unchanged": true,
+    "old_records_unchanged": true
+  },
+  "evidence_directory": ".cache/verification/runner-integration-2026-12-03",
+  "boundaries": [
+    "This is a new current-mainline execution, not imported historical pass counts.",
+    "The 35 runner/foundation tests and eight application methods do not add more than two mapped design passes.",
+    "The design registry remains 80 not_run records; partial execution results are separate.",
+    "No DB/browser/Agent/quality scene/model call was executed by this recipe.",
+    "No download, fetch, service stop, business write or real provider call."
+  ]
+}

@@ -207,6 +207,14 @@ protocol decisions. Do not retrofit existing test totals into the 80 registry ID
 
 ## Local deterministic execution
 
+The reviewed runner was integrated into the T-13 mainline at `2481696` without
+application changes. Its new local execution passed all **35** runner/foundation
+self-tests and all eight CalendarRules methods; only **CONF-001/005** are mapped,
+with **78 not_run** and an overall `partial` outcome. The 530-file run was verified
+against its separately retained original seal. This is a new run, not reuse of
+the sibling branch's results; see
+[runner-integration-v1.json](records/runner-integration-v1.json).
+
 This slice adds one reviewed, **offline, unit-only** recipe. It runs the existing
 `CalendarRulesTest` with Maven/Surefire in a fresh private source copy, not by
 importing a hand-filled success report. Node built-ins implement the runner,
