@@ -1138,6 +1138,212 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/EvidenceReferencePage'}
         default: {$ref: '#/components/responses/Error'}
+  /agents/capabilities:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: agentCapabilities
+      responses:
+        '200':
+          description: Explicit deterministic simulation capabilities. No real vendor, image interpretation, Spring AI integration or automatic fallback.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCapabilities'}
+        default: {$ref: '#/components/responses/Error'}
+  /analyses:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: createAnalysis
+      description: |
+        Persist a simulated single-agent run, exact versioned source selection and existing Job/Outbox together.
+        A null evidence revision is an explicit missing selection, not "use latest". At least one source must be required.
+        Missing required evidence, JD or resume produces WAITING_INPUT, never a complete analysis of a silently reduced scope.
+        Source locks are ordered by asset UUID before context/input/job locks. No formal task, calendar event or reminder is created.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateAnalysis'}
+      responses:
+        '202': {$ref: '#/components/responses/AnalysisAccepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /analyses/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: analysis
+      description: Durable state and bounded action summaries. Every read rechecks source tombstones. Historical report text never changes when a source is revised; outdated and outdated_reasons identify stale results. Deleted or foreign runs return 404.
+      responses:
+        '200': {$ref: '#/components/responses/Analysis'}
+        default: {$ref: '#/components/responses/Error'}
+  /analyses/{id}/history:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: analysisExecutionHistory
+      responses:
+        '200':
+          description: Append-only executions and explicit input revisions, with frozen outcomes and current invalidation status. Tombstoned runs return 404, not historic text.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/AnalysisHistoryItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /analyses/{id}/actions/{action}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {name: action, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: analysisAction
+      responses:
+        '200':
+          description: Owner-protected immutable model/tool action inputs and results, never hidden chain of thought. Tool result objects are operation-specific read projections. Tombstones prevent all new body reads.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [action, arguments, result, outdated]
+                properties:
+                  action: {$ref: '#/components/schemas/AnalysisAction'}
+                  arguments: {type: [object, 'null']}
+                  result: {type: [object, 'null']}
+                  outdated: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
+  /applications/{id}/interviews/{interview}/analyses:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {name: interview, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: interviewAnalyses
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 20, default: 5}}
+      responses:
+        '200':
+          description: Owned live analyses ordered by created_at/id descending; deleted-source runs are excluded before pagination.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Analysis'}}
+                  next_cursor: {type: [string, 'null']}
+        default: {$ref: '#/components/responses/Error'}
+  /analyses/{id}/resume:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: resumeAnalysis
+      description: Only WAITING_INPUT may resume. Requires a changed, explicitly selected current input and run version. Appends an input revision and job on the same run; model/tool/time/budget counters are never reset. Waiting has no active Worker or held execution slot.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, input, demo_acknowledged]
+              properties:
+                version: {type: integer, format: int64, minimum: 0}
+                input: {$ref: '#/components/schemas/AnalysisInput'}
+                demo_acknowledged: {type: boolean, const: true}
+      responses:
+        '202': {$ref: '#/components/responses/AnalysisAccepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /analyses/{id}/retry:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: retryAnalysis
+      description: Requires can_retry and current run version. Reuses valid persisted checkpoints and all cumulative counters; unknown charges remain held. Only recoverable execution/timeout/concurrency failures, cancellation or exhausted dispatch permit retry. Permanent invalid citations/tools and exhausted limits do not.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody: {$ref: '#/components/requestBodies/AssetVersion'}
+      responses:
+        '202': {$ref: '#/components/responses/AnalysisAccepted'}
+        default: {$ref: '#/components/responses/Error'}
+  /analyses/{id}/cancel:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: cancelAnalysis
+      description: Cancel an active or waiting run using its current version. Late model/tool results cannot publish. Actual invocation usage may still settle; neither cancellation nor lease expiry alone releases an unknown physical invocation slot or unknown fees.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody: {$ref: '#/components/requestBodies/AssetVersion'}
+      responses:
+        '200': {$ref: '#/components/responses/Analysis'}
+        default: {$ref: '#/components/responses/Error'}
+  /usage/slots:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: invocationSlots
+      responses:
+        '200':
+          description: Owned shared parsing/agent invocation slots. UNKNOWN entries continue counting against both owner and global capacity; lease expiry is not physical termination.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [slots, owner_limit, global_limit, recovery_policy]
+                properties:
+                  slots: {type: array, items: {$ref: '#/components/schemas/InvocationSlot'}}
+                  owner_limit: {type: integer, const: 2}
+                  global_limit: {type: integer, const: 4}
+                  recovery_policy: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /usage/slots/{step}/{generation}/recover:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {name: step, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: generation, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+    post:
+      operationId: recoverLocalInvocationSlot
+      description: |
+        Protected, holder/version-bound and idempotent recovery for the local deterministic demo only.
+        The server must acquire the original private OS proof-file lock and verify the recorded PID/start identity has exited;
+        an active lease, still-live process, missing/corrupt proof or unsupported external processor is rejected.
+        Removes only the exact generation/worker/runtime slot, records the proof audit and uses existing expired-job recovery.
+        Does not settle, zero, release or reset unknown fees, request counts, active-time counters or replacement slots.
+        API and Worker must share a trusted local host/proof directory; absence of proof fails closed.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [job_version, worker_id]
+              properties:
+                job_version: {type: integer, format: int64, minimum: 0}
+                worker_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Immutable recovery audit; same-key replay returns this original audit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InvocationRecovery'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: OFFERFLOW_SESSION}
@@ -1162,6 +1368,18 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/VersionInput'}
   responses:
+    Analysis:
+      description: Explicitly simulated, source-bound persistent analysis. No report is returned until structure, exact references, current input and settled final invocation are checked in the fenced completion path.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Analysis'}
+    AnalysisAccepted:
+      description: Persistent analysis accepted or replayed; no synchronous success report is fabricated.
+      headers:
+        Location: {schema: {type: string}, description: 'Canonical /api/analyses/{id} path'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Analysis'}
     EvidenceDocument:
       description: Source-bound immutable revision and latest document version. All demo text, including manual edits, retains simulated provenance. A false current flag is not a current analysis input.
       content:
@@ -1183,6 +1401,243 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/ApiError'}
   schemas:
+    AgentLimits:
+      type: object
+      additionalProperties: false
+      required: [model_requests, tool_calls, active_millis, owner_concurrency, global_concurrency]
+      properties:
+        model_requests: {type: integer, const: 8}
+        tool_calls: {type: integer, const: 20}
+        active_millis: {type: integer, const: 180000}
+        owner_concurrency: {type: integer, const: 2}
+        global_concurrency: {type: integer, const: 4}
+    AgentCapabilities:
+      type: object
+      additionalProperties: false
+      required: [demo_enabled, real_provider_enabled, spring_ai_integrated, adapter, model_version, image_inspection_supported, tools, defaults]
+      properties:
+        demo_enabled: {type: boolean}
+        real_provider_enabled: {type: boolean, const: false}
+        spring_ai_integrated: {type: boolean, const: false}
+        adapter: {type: string, const: DETERMINISTIC_JAVA_STUB}
+        model_version: {type: string, const: demo-agent-v1}
+        image_inspection_supported: {type: boolean, const: false}
+        tools:
+          type: array
+          items: {type: string, enum: [get_case_context, search_evidence, get_evidence_detail, get_calendar, propose_slots, get_learning_history]}
+        defaults: {$ref: '#/components/schemas/AgentLimits'}
+    AgentScenario:
+      type: string
+      enum: [SUCCESS, REPAIR_ONCE, INVALID_RESPONSE, TIMEOUT_UNKNOWN, LOOP_MODELS, LOOP_TOOLS, SLOW_SUCCESS]
+      description: Explicit local simulation/fault scenarios, never quality measurements of uploaded material.
+    AnalysisInput:
+      type: object
+      additionalProperties: false
+      required: [goal, application_version, interview_version, material_revision, sources, require_jd, require_resume, calendar_from, calendar_to]
+      properties:
+        goal: {type: string, minLength: 1, maxLength: 2000}
+        application_version: {type: integer, format: int64, minimum: 0}
+        interview_version: {type: integer, format: int64, minimum: 0}
+        material_revision: {type: integer, minimum: 1}
+        sources:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [asset_id, required]
+            properties:
+              asset_id: {type: string, format: uuid}
+              revision_id: {type: [string, 'null'], format: uuid}
+              required: {type: boolean}
+        require_jd: {type: boolean}
+        require_resume: {type: boolean}
+        calendar_from: {type: string, format: date-time}
+        calendar_to: {type: string, format: date-time, description: Exclusive upper bound; after calendar_from and at most 62 days later.}
+    CreateAnalysis:
+      type: object
+      additionalProperties: false
+      required: [application_id, interview_id, input, scenario, demo_acknowledged]
+      properties:
+        application_id: {type: string, format: uuid}
+        interview_id: {type: string, format: uuid}
+        input: {$ref: '#/components/schemas/AnalysisInput'}
+        scenario: {$ref: '#/components/schemas/AgentScenario'}
+        demo_acknowledged: {type: boolean, const: true}
+    AnalysisInputSnapshot:
+      type: object
+      additionalProperties: false
+      required: [id, owner_id, run_id, revision, content_json, content_sha256, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        owner_id: {type: string, format: uuid}
+        run_id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        content_json: {type: [string, 'null'], description: Immutable serialized AnalysisInput; never silently rewritten to new source text.}
+        content_sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+        created_at: {type: string, format: date-time}
+    ReviewCitation:
+      type: object
+      additionalProperties: false
+      required: [evidence_id, revision_id]
+      properties:
+        evidence_id: {type: string, format: uuid}
+        revision_id: {type: string, format: uuid}
+    ReviewStatement:
+      type: object
+      additionalProperties: false
+      required: [text, citations]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 1000}
+        citations:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/ReviewCitation'}
+    StructuredReview:
+      type: object
+      additionalProperties: false
+      required: [schema_version, model_version, simulated, observations, inferences, recommendations, missing_information, sources]
+      properties:
+        schema_version: {type: integer, const: 1}
+        model_version: {type: string, const: demo-agent-v1}
+        simulated: {type: boolean, const: true}
+        observations: {type: array, minItems: 1, maxItems: 12, items: {$ref: '#/components/schemas/ReviewStatement'}}
+        inferences: {type: array, minItems: 1, maxItems: 12, items: {$ref: '#/components/schemas/ReviewStatement'}}
+        recommendations: {type: array, minItems: 1, maxItems: 12, items: {$ref: '#/components/schemas/ReviewStatement'}}
+        missing_information: {type: array, maxItems: 20, items: {type: string, minLength: 1, maxLength: 500}}
+        sources:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/ReviewCitation'}
+      description: Observations, inferences and suggestions are distinct. Every cited pair must be owned, selected, valid and current at publication, and every required asset must be cited. Unknown or missing optional content remains an explicit limitation. Historic citations are never auto-replaced.
+    AgentProblem:
+      type: [string, 'null']
+      enum: [null, MODEL_LIMIT, TOOL_LIMIT, ACTIVE_TIME_LIMIT, BUDGET_EXCEEDED, CONCURRENCY_LIMIT, PRICE_UNKNOWN, TIMEOUT_UNKNOWN, INVALID_STRUCTURE, INVALID_CITATION, TOOL_NOT_ALLOWED, INVALID_TOOL_ARGUMENTS, UNSUPPORTED_CAPABILITY, SOURCE_OUTDATED, SOURCE_UNAVAILABLE, INPUT_UNAVAILABLE, EXECUTION_FAILED, DISPATCH_FAILED]
+    AnalysisAction:
+      type: object
+      additionalProperties: false
+      required: [id, input_id, sequence, kind, name, state, summary, problem, reservation_id, elapsed_millis, started_at]
+      properties:
+        id: {type: string, format: uuid}
+        input_id: {type: string, format: uuid}
+        sequence: {type: integer, minimum: 1, maximum: 28}
+        kind: {type: string, enum: [MODEL, TOOL]}
+        name: {type: string}
+        state: {type: string, enum: [STARTED, COMPLETED, REJECTED, UNKNOWN]}
+        summary: {type: [string, 'null'], maxLength: 500}
+        problem: {$ref: '#/components/schemas/AgentProblem'}
+        reservation_id: {type: [string, 'null'], format: uuid}
+        elapsed_millis: {type: [integer, 'null'], minimum: 0, maximum: 30000}
+        started_at: {type: string, format: date-time}
+    AgentUsage:
+      type: object
+      additionalProperties: false
+      required: [currency, limit_micros, settled_micros, reserved_micros, unknown_micros, calls, call_limit, remaining_micros]
+      properties:
+        currency: {type: string, const: DEMO_CREDIT}
+        limit_micros: {type: integer, const: 8000000}
+        settled_micros: {type: integer, format: int64, minimum: 0}
+        reserved_micros: {type: integer, format: int64, minimum: 0}
+        unknown_micros: {type: integer, format: int64, minimum: 0}
+        calls: {type: integer, minimum: 0, maximum: 8}
+        call_limit: {type: integer, const: 8}
+        remaining_micros: {type: integer, format: int64, minimum: 0}
+      description: Simulated credit ledger, not external currency spend. Model repair/retry/resume share this run allowance and the existing parsing owner/global daily ledger. UNKNOWN is held, not zero.
+    Analysis:
+      type: object
+      additionalProperties: false
+      required: [id, application_id, interview_id, version, state, model_version, simulated, scenario, input, job, problem, report, missing_information, outdated, outdated_reasons, usage, activity, limits, actions, can_retry, can_resume]
+      properties:
+        id: {type: string, format: uuid}
+        application_id: {type: string, format: uuid}
+        interview_id: {type: string, format: uuid}
+        version: {type: integer, format: int64, minimum: 0}
+        state: {type: string, enum: [QUEUED, RUNNING, RETRY_WAIT, WAITING_INPUT, COMPLETED, FAILED, CANCELLED, EXPIRED]}
+        model_version: {type: string, const: demo-agent-v1}
+        simulated: {type: boolean, const: true}
+        scenario: {$ref: '#/components/schemas/AgentScenario'}
+        input: {$ref: '#/components/schemas/AnalysisInputSnapshot'}
+        job: {$ref: '#/components/schemas/ProcessingJob'}
+        problem: {$ref: '#/components/schemas/AgentProblem'}
+        report: {oneOf: [{$ref: '#/components/schemas/StructuredReview'}, {type: 'null'}]}
+        missing_information: {type: array, items: {type: string}}
+        outdated: {type: boolean}
+        outdated_reasons: {type: array, items: {type: string}}
+        usage: {$ref: '#/components/schemas/AgentUsage'}
+        activity:
+          type: object
+          additionalProperties: false
+          required: [tool_calls, active_millis, held_millis, unknown_millis]
+          properties:
+            tool_calls: {type: integer, minimum: 0, maximum: 20}
+            active_millis: {type: integer, minimum: 0, maximum: 180000}
+            held_millis: {type: integer, minimum: 0, maximum: 180000}
+            unknown_millis: {type: integer, minimum: 0, maximum: 180000}
+          description: Completed measured time, active reserved allowance and conservative lost-action allowance are separate; their sum cannot exceed 180000. Queue/wait time does not reset or consume action allowance.
+        limits: {$ref: '#/components/schemas/AgentLimits'}
+        actions: {type: array, maxItems: 28, items: {$ref: '#/components/schemas/AnalysisAction'}}
+        can_retry: {type: boolean}
+        can_resume: {type: boolean}
+    AnalysisOutcome:
+      type: object
+      additionalProperties: false
+      required: [run_id, execution_id, input_id, final_action_id, model_version, simulated, kind, report, missing_information]
+      properties:
+        run_id: {type: string, format: uuid}
+        execution_id: {type: string, format: uuid}
+        input_id: {type: string, format: uuid}
+        final_action_id: {type: string, format: uuid}
+        model_version: {type: string, const: demo-agent-v1}
+        simulated: {type: boolean, const: true}
+        kind: {type: string, enum: [WAIT, REPORT]}
+        report: {oneOf: [{$ref: '#/components/schemas/StructuredReview'}, {type: 'null'}]}
+        missing_information: {type: array, items: {type: string}}
+    AnalysisHistoryItem:
+      type: object
+      additionalProperties: false
+      required: [id, sequence, input, job, outcome, outdated, outdated_reasons]
+      properties:
+        id: {type: string, format: uuid}
+        sequence: {type: integer, minimum: 1}
+        input: {$ref: '#/components/schemas/AnalysisInputSnapshot'}
+        job: {$ref: '#/components/schemas/ProcessingJob'}
+        outcome: {oneOf: [{$ref: '#/components/schemas/AnalysisOutcome'}, {type: 'null'}]}
+        outdated: {type: boolean}
+        outdated_reasons: {type: array, items: {type: string}}
+    InvocationSlot:
+      type: object
+      additionalProperties: false
+      required: [job_id, job_version, step_id, generation, worker_id, runtime_token, state]
+      properties:
+        job_id: {type: string, format: uuid}
+        job_version: {type: integer, format: int64, minimum: 0}
+        step_id: {type: string, format: uuid}
+        generation: {type: integer, format: int64, minimum: 1}
+        worker_id: {type: string, format: uuid}
+        runtime_token: {type: string, format: uuid}
+        state: {type: string, enum: [ACTIVE, UNKNOWN]}
+    InvocationRecovery:
+      type: object
+      additionalProperties: false
+      required: [id, owner_id, job_id, step_id, generation, worker_id, job_version, runtime_token, process_id, process_started_at, basis, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        owner_id: {type: string, format: uuid}
+        job_id: {type: string, format: uuid}
+        step_id: {type: string, format: uuid}
+        generation: {type: integer, format: int64, minimum: 1}
+        worker_id: {type: string, format: uuid}
+        job_version: {type: integer, format: int64, minimum: 0}
+        runtime_token: {type: string, format: uuid}
+        process_id: {type: integer, format: int64, minimum: 1}
+        process_started_at: {type: string, format: date-time}
+        basis: {type: string, const: LOCAL_OS_LOCK_AND_PROCESS_EXIT}
+        created_at: {type: string, format: date-time}
     ApiError:
       type: object
       additionalProperties: false

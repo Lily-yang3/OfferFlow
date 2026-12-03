@@ -9,7 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.common.AppException;
 import dev.offerflow.jobs.JobModels.*;
 
-final class JobRules {
+public final class JobRules {
 	static final Duration LEASE = Duration.ofSeconds(30);
 	static final int MAX_PUBLICATIONS = 8;
 	private JobRules() {}
@@ -40,7 +40,7 @@ final class JobRules {
 		return Duration.ofSeconds(Math.min(60, 1L << (attempt - 1)));
 	}
 
-	static boolean terminal(JobState state) {
+	public static boolean terminal(JobState state) {
 		return state == JobState.COMPLETED || state == JobState.FAILED || state == JobState.CANCELLED || state == JobState.EXPIRED;
 	}
 
@@ -48,7 +48,7 @@ final class JobRules {
 		return failure == Failure.TRANSIENT_FAILURE || failure == Failure.LEASE_EXPIRED;
 	}
 
-	static boolean current(Lease lease, JobRow job, Step step, InputSnapshot input, Instant now) {
+	public static boolean current(Lease lease, JobRow job, Step step, InputSnapshot input, Instant now) {
 		return job.state() == JobState.RUNNING && input.available() && input.revision() == job.inputRevision()
 			&& input.id().equals(lease.event().inputSnapshotId()) && job.inputRevision() == lease.event().inputRevision()
 			&& job.id().equals(lease.event().jobId()) && step.id().equals(lease.event().stepId())

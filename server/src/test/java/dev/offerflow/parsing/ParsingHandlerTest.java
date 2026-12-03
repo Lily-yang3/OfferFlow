@@ -63,7 +63,8 @@ class ParsingHandlerTest {
 		when(broken.parse(any(), any(), anyInt())).thenThrow(new IllegalStateException("synthetic process failure"));
 		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() ->
 			new ParsingHandler(parses, usage, broken, json).execute(lease)).withMessage("synthetic process failure");
-		verifyNoInteractions(usage);
+		verify(usage).release(lease);
+		verifyNoMoreInteractions(usage);
 		verify(parses, never()).failure(any(), any());
 	}
 

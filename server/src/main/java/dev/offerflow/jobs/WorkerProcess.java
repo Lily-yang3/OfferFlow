@@ -23,12 +23,17 @@ public final class WorkerProcess {
 	@EnableAutoConfiguration
 	@EnableConfigurationProperties(RabbitSettings.class)
 	@MapperScan(basePackages = {"dev.offerflow.jobs", "dev.offerflow.common", "dev.offerflow.assets",
-		"dev.offerflow.calendar", "dev.offerflow.applications", "dev.offerflow.reminders", "dev.offerflow.parsing"}, annotationClass = Mapper.class)
+		"dev.offerflow.calendar", "dev.offerflow.applications", "dev.offerflow.reminders", "dev.offerflow.parsing",
+		"dev.offerflow.evidence", "dev.offerflow.learning", "dev.offerflow.agents"}, annotationClass = Mapper.class)
 	@Import({JobService.class, OutboxService.class, dev.offerflow.assets.AssetService.class, dev.offerflow.assets.AssetConfiguration.class,
 		dev.offerflow.common.CoreConfiguration.class, dev.offerflow.calendar.CalendarService.class,
 		dev.offerflow.reminders.ReminderSchedule.class, dev.offerflow.reminders.ReminderService.class,
 		dev.offerflow.reminders.ReminderConfiguration.class, dev.offerflow.reminders.ReminderMaintenance.class,
-		dev.offerflow.parsing.ParsingConfiguration.class, dev.offerflow.parsing.ParsingService.class, dev.offerflow.parsing.UsageBudgetService.class})
+		dev.offerflow.parsing.ParsingConfiguration.class, dev.offerflow.parsing.ParsingService.class, dev.offerflow.parsing.UsageBudgetService.class,
+		dev.offerflow.parsing.LocalUsageProcess.class,
+		dev.offerflow.evidence.EvidenceService.class, dev.offerflow.applications.ApplicationService.class,
+		dev.offerflow.learning.LearningService.class, dev.offerflow.agents.AgentConfiguration.class,
+		dev.offerflow.agents.AgentService.class, dev.offerflow.agents.AgentSources.class, dev.offerflow.agents.AgentTools.class})
 	static class Configuration {
 		@Bean
 		UserDetailsService noInteractiveAuthentication() {

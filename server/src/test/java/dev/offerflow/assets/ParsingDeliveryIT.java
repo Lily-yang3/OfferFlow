@@ -90,6 +90,8 @@ class ParsingDeliveryIT {
 			s3.deleteObject(b -> b.bucket(settings.bucket()).key(key));
 		}
 		db.update("DELETE FROM usage_reservations WHERE owner_id=?", client.id.toString());
+		db.update("DELETE FROM usage_slot_recoveries WHERE owner_id=?", client.id.toString());
+		db.update("DELETE FROM usage_execution_slots WHERE owner_id=?", client.id.toString());
 		for (var id : db.queryForList("SELECT id FROM material_parses WHERE owner_id=? ORDER BY created_at DESC,id DESC", String.class, client.id.toString())) {
 			db.update("DELETE FROM material_parses WHERE owner_id=? AND id=?", client.id.toString(), id);
 		}
@@ -98,6 +100,7 @@ class ParsingDeliveryIT {
 			db.update("DELETE FROM " + table + " WHERE owner_id=?", client.id.toString());
 		}
 		db.update("DELETE FROM users WHERE id=?", client.id.toString());
+		db.update("DELETE FROM usage_concurrency_scopes WHERE scope_key=?", "owner:" + client.id);
 		client.http.close();
 		db.update("DELETE FROM usage_budgets WHERE owner_id IS NULL AND budget_key LIKE 'demo:global:%'");
 	}

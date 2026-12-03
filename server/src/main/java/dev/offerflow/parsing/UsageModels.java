@@ -12,7 +12,27 @@ public final class UsageModels {
 	public record Reservation(UUID id, UUID ownerId, UUID parseId, UUID jobId, UUID stepId, long generation,
 		UUID workerId, int attempt, String globalKey, String ownerKey, String requestKey, String currency,
 		String priceVersion, long unitPriceMicros, long maximumUnits, long reservedMicros, State state,
-		Long actualUnits, Long settledMicros, ParsingModels.Problem problem, Instant createdAt, Instant settledAt) {}
+		Long actualUnits, Long settledMicros, ParsingModels.Problem problem, Instant createdAt, Instant settledAt,
+		UUID agentRunId, int callIndex) {
+		@org.apache.ibatis.annotations.AutomapConstructor
+		public Reservation {}
+		public Reservation(UUID id, UUID ownerId, UUID parseId, UUID jobId, UUID stepId, long generation,
+				UUID workerId, int attempt, String globalKey, String ownerKey, String requestKey, String currency,
+				String priceVersion, long unitPriceMicros, long maximumUnits, long reservedMicros, State state,
+				Long actualUnits, Long settledMicros, ParsingModels.Problem problem, Instant createdAt, Instant settledAt) {
+			this(id, ownerId, parseId, jobId, stepId, generation, workerId, attempt, globalKey, ownerKey, requestKey,
+				currency, priceVersion, unitPriceMicros, maximumUnits, reservedMicros, state, actualUnits, settledMicros,
+				problem, createdAt, settledAt, null, 0);
+		}
+	}
 	public record Summary(String currency, long limitMicros, long settledMicros, long reservedMicros,
 		long unknownMicros, int calls, int callLimit, long remainingMicros) {}
+	public record Slot(UUID ownerId, UUID jobId, UUID stepId, long generation, UUID workerId, UUID runtimeToken) {}
+	public record SlotView(UUID jobId, long jobVersion, UUID stepId, long generation, UUID workerId,
+		UUID runtimeToken, String state) {}
+	public record SlotSummary(java.util.List<SlotView> slots, int ownerLimit, int globalLimit, String recoveryPolicy) {}
+	public record Recover(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(0) Long jobVersion,
+		@jakarta.validation.constraints.NotNull UUID workerId) {}
+	public record Recovery(UUID id, UUID ownerId, UUID jobId, UUID stepId, long generation, UUID workerId,
+		long jobVersion, UUID runtimeToken, long processId, String processStartedAt, String basis, Instant createdAt) {}
 }

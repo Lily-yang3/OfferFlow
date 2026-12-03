@@ -5,6 +5,8 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -25,10 +27,14 @@ public class JobService {
 	private final JobMapper mapper;
 	private final IdempotencyMapper idempotency;
 	private final JsonMapper json;
+	private ObjectProvider<JobPublicationGuard> publicationGuards;
 
 	public JobService(JobMapper mapper, IdempotencyMapper idempotency, JsonMapper json) {
 		this.mapper = mapper; this.idempotency = idempotency; this.json = json;
 	}
+
+	@Autowired
+	void publicationGuards(ObjectProvider<JobPublicationGuard> guards) { this.publicationGuards = guards; }
 
 	public JobView submit(@NotNull UUID owner, @NotNull UUID key, @NotNull @Valid Spec spec) {
 		JobRules.validate(spec, json);
@@ -178,6 +184,13 @@ public class JobService {
 	public FinishStatus complete(@NotNull Lease lease, @NotNull String result) {
 		JobRules.object(result, json);
 		checkEvent(lease.event());
+		var before = mapper.workerJob(lease.event().jobId());
+		var publishable = true;
+		if (publicationGuards != null) {
+			for (var guard : publicationGuards.orderedStream().toList()) {
+				if (!guard.lockAndValidate(before, result)) publishable = false;
+			}
+		}
 		var locked = lock(lease.event().jobId(), null);
 		var job = locked.job();
 		var step = step(job, lease.event().stepId());
@@ -187,6 +200,10 @@ public class JobService {
 		}
 		var now = mapper.now();
 		if (!JobRules.current(lease, job, step, locked.input(), now)) return FinishStatus.STALE;
+		if (!publishable) {
+			stop(job, JobState.EXPIRED, StepState.EXPIRED, now);
+			return FinishStatus.STALE;
+		}
 		changed(mapper.complete(step, UUID.randomUUID(), result, now));
 		var next = mapper.steps(job.ownerId(), job.id()).stream().filter(item -> item.stepOrder() == step.stepOrder() + 1).findFirst();
 		if (next.isPresent()) {

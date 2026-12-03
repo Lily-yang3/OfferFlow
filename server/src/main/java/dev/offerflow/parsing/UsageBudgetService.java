@@ -14,32 +14,78 @@ import dev.offerflow.parsing.UsageModels.*;
 @Service
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class UsageBudgetService {
+	public static final int AGENT_CALLS = 8;
+	public static final long AGENT_LIMIT = 8_000_000;
+	public static final int OWNER_SLOTS = 2;
+	public static final int GLOBAL_SLOTS = 4;
+	public static final class CapacityUnavailable extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+		public CapacityUnavailable() { super("USAGE_CONCURRENCY_LIMIT"); }
+	}
 	private final UsageMapper mapper;
 	private final JobMapper jobs;
-	public UsageBudgetService(UsageMapper mapper, JobMapper jobs) { this.mapper = mapper; this.jobs = jobs; }
+	private final LocalUsageProcess process;
+	public UsageBudgetService(UsageMapper mapper, JobMapper jobs, LocalUsageProcess process) {
+		this.mapper = mapper; this.jobs = jobs; this.process = process;
+	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Reservation reserve(ParsingModels.Row parse, Quote quote, Lease lease) {
+		acquire(parse.ownerId(), lease);
+		return reserve(parse.ownerId(), parse.id(), null, parse.rootId(), parse.jobId(), 0, quote, lease,
+			UsageBudgetRules.REQUEST_LIMIT, UsageBudgetRules.REQUEST_CALLS);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Reservation reserveAgent(UUID owner, UUID run, UUID job, int callIndex, Quote quote, Lease lease) {
+		if (callIndex < 1 || callIndex > AGENT_CALLS) throw new ParsingFailure(Problem.BUDGET_EXCEEDED);
+		acquire(owner, lease);
+		return reserve(owner, null, run, run, job, callIndex, quote, lease, AGENT_LIMIT, AGENT_CALLS);
+	}
+
+	private Reservation reserve(UUID owner, UUID parse, UUID agent, UUID root, UUID job, int callIndex,
+			Quote quote, Lease lease, long limit, int calls) {
 		var amount = UsageBudgetRules.reserve(quote);
 		var now = jobs.now();
 		var day = now.atOffset(ZoneOffset.UTC).toLocalDate();
 		var globalKey = "demo:global:" + day;
-		var ownerKey = "demo:owner:" + parse.ownerId() + ":" + day;
-		var requestKey = "demo:request:" + parse.rootId();
+		var ownerKey = "demo:owner:" + owner + ":" + day;
+		var requestKey = (agent == null ? "demo:request:" : "demo:agent:") + root;
 		budget(globalKey, null, UsageBudgetRules.GLOBAL_LIMIT, 2000, amount);
-		budget(ownerKey, parse.ownerId(), UsageBudgetRules.OWNER_LIMIT, 200, amount);
-		budget(requestKey, parse.ownerId(), UsageBudgetRules.REQUEST_LIMIT, UsageBudgetRules.REQUEST_CALLS, amount);
-		if (mapper.execution(parse.ownerId(), lease.event().stepId(), lease.generation()) != 0) {
+		budget(ownerKey, owner, UsageBudgetRules.OWNER_LIMIT, 200, amount);
+		budget(requestKey, owner, limit, calls, amount);
+		if (agent == null && mapper.execution(owner, lease.event().stepId(), lease.generation()) != 0) {
 			throw new ParsingFailure(Problem.EXECUTION_FAILED);
 		}
-		var reservation = new Reservation(UUID.randomUUID(), parse.ownerId(), parse.id(), parse.jobId(),
+		var reservation = new Reservation(UUID.randomUUID(), owner, parse, job,
 			lease.event().stepId(), lease.generation(), lease.workerId(), lease.event().attempt(),
 			globalKey, ownerKey, requestKey, quote.currency(), quote.priceVersion(), quote.unitPriceMicros(),
-			quote.maximumUnits(), amount, State.RESERVED, null, null, null, now, null);
+			quote.maximumUnits(), amount, State.RESERVED, null, null, null, now, null, agent, callIndex);
 		mapper.insert(reservation);
 		for (var key : keys(reservation)) changed(mapper.hold(key, amount));
 		return reservation;
 	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void acquire(UUID owner, Lease lease) {
+		var job = jobs.workerJob(lease.event().jobId());
+		if (job == null || !owner.equals(job.ownerId()) || !lease.event().equals(jobs.envelope(lease.event().eventId()))) {
+			throw new IllegalStateException("Concurrency admission requires a trusted job lease");
+		}
+		var step = jobs.steps(owner, job.id()).stream().filter(item -> item.id().equals(lease.event().stepId())).findFirst().orElseThrow();
+		if (!dev.offerflow.jobs.JobRules.current(lease, job, step, jobs.input(owner, job.inputSnapshotId()), jobs.now())) {
+			throw new IllegalStateException("Concurrency admission requires a current job lease");
+		}
+		scope("global", GLOBAL_SLOTS);
+		scope("owner:" + owner, OWNER_SLOTS);
+		if (mapper.slot(owner, lease) == 1) return;
+		if (mapper.heldSlots(null) >= GLOBAL_SLOTS || mapper.heldSlots(owner) >= OWNER_SLOTS) {
+			throw new CapacityUnavailable();
+		}
+		mapper.insertSlot(owner, lease, process.token());
+	}
+
+	public void release(Lease lease) { mapper.releaseSlot(lease); }
 
 	// Usage is a fact of the invocation even when its job lease or source is no longer valid.
 	public void settle(Reservation receipt, long actualUnits, Problem problem) {
@@ -70,6 +116,20 @@ public class UsageBudgetService {
 			totals.reservedMicros(), totals.unknownMicros(), totals.calls(), UsageBudgetRules.REQUEST_CALLS, remaining);
 	}
 
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public Summary agentSummary(UUID owner, UUID run) {
+		var totals = mapper.agentTotals(owner, run);
+		var remaining = AGENT_LIMIT - totals.settledMicros() - totals.reservedMicros() - totals.unknownMicros();
+		if (remaining < 0 || totals.calls() > AGENT_CALLS) throw new IllegalStateException("Agent usage invariant failed");
+		return new Summary(UsageBudgetRules.CURRENCY, AGENT_LIMIT, totals.settledMicros(), totals.reservedMicros(),
+			totals.unknownMicros(), totals.calls(), AGENT_CALLS, remaining);
+	}
+
+	private void scope(String key, int limit) {
+		mapper.ensureScope(key, limit);
+		if (mapper.lockScope(key) != limit) throw new IllegalStateException("Persistent concurrency policy differs from demo defaults");
+	}
+
 	private void budget(String key, UUID owner, long limit, int calls, long amount) {
 		mapper.ensure(key, owner, limit, calls);
 		var row = mapper.lockBudget(key);
@@ -83,7 +143,8 @@ public class UsageBudgetService {
 		if (existing == null) throw new IllegalStateException("Missing usage reservation");
 		for (var key : keys(existing)) if (mapper.lockBudget(key) == null) throw new IllegalStateException("Missing usage budget");
 		var row = mapper.lock(receipt.ownerId(), receipt.id());
-		if (!row.parseId().equals(receipt.parseId()) || !row.jobId().equals(receipt.jobId())
+		if (!Objects.equals(row.parseId(), receipt.parseId()) || !Objects.equals(row.agentRunId(), receipt.agentRunId())
+				|| row.callIndex() != receipt.callIndex() || !row.jobId().equals(receipt.jobId())
 				|| !row.stepId().equals(receipt.stepId()) || row.generation() != receipt.generation()
 				|| !row.workerId().equals(receipt.workerId()) || row.reservedMicros() != receipt.reservedMicros()
 				|| row.unitPriceMicros() != receipt.unitPriceMicros() || row.maximumUnits() != receipt.maximumUnits()) {

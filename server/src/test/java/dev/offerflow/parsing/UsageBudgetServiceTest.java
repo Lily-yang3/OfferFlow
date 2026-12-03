@@ -45,7 +45,7 @@ class UsageBudgetServiceTest {
 		for (var key : new String[]{row.globalKey(), row.ownerKey(), row.requestKey()}) {
 			when(mapper.lockBudget(key)).thenReturn(new Budget(key, row.ownerId(), 600_000_000, 0, 1_000_000, 6, 1));
 		}
-		var service = new UsageBudgetService(mapper, mock(JobMapper.class));
+		var service = new UsageBudgetService(mapper, mock(JobMapper.class), mock(LocalUsageProcess.class));
 		service.settle(row, 1, null);
 		verify(mapper, never()).settleBudget(anyString(), anyLong(), anyLong());
 		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> service.settle(row, 2, null))

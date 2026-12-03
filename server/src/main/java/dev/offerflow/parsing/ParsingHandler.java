@@ -17,6 +17,13 @@ public final class ParsingHandler implements JobWorker.Handler {
 	}
 
 	@Override public String execute(JobModels.Lease lease) {
+		try { return executeWithSlot(lease); }
+		catch (UsageBudgetService.CapacityUnavailable limited) {
+			throw failed(lease, new ParsingFailure(Problem.RATE_LIMITED));
+		} finally { usage.release(lease); }
+	}
+
+	private String executeWithSlot(JobModels.Lease lease) {
 		Prepared prepared;
 		try { prepared = parses.prepare(lease); }
 		catch (ParsingFailure failure) { throw failed(lease, failure); }
