@@ -99,7 +99,10 @@ public class AgentService {
 		var run = owned(owner, id);
 		var execution = mapper.current(owner, id);
 		var input = mapper.input(owner, execution.inputId());
-		AgentSources.current(sources.lockCurrent(run, input));
+		if (!sources.lockCurrent(run, input).outdated().isEmpty()) {
+			throw new AppException(HttpStatus.CONFLICT, "AGENT_SOURCE_OUTDATED",
+				"Selected evidence or case context changed. Reload and explicitly select current sources.");
+		}
 		var job = jobs.lockForProjection(owner, execution.jobId());
 		run = mapper.lock(owner, id);
 		if (run.version() != request.version()) throw AppException.conflict();
