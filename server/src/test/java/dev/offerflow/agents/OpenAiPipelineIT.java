@@ -173,7 +173,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		var asset = upload(AssetModels.Format.PDF);
 		var parseInput = parseInput(asset);
 		var parseKey = UUID.randomUUID();
-		var queuedParse = decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput, parseKey), 202, ParsingModels.View.class);
+		var queuedParse = decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput, parseKey), 201, ParsingModels.View.class);
 		var reviewInput = reviewInput(asset, null);
 		var reviewKey = UUID.randomUUID();
 		var queued = parsed(alice.write("/api/analyses", reviewInput, reviewKey), 202);
@@ -337,7 +337,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 			assertThat(release.await(8, TimeUnit.SECONDS)).isTrue();
 			return text("{\"text\":\"synthetic late private text\",\"unrecognized\":false}", 6L);
 		});
-		var queued = decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput(asset), UUID.randomUUID()), 202, ParsingModels.View.class);
+		var queued = decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput(asset), UUID.randomUUID()), 201, ParsingModels.View.class);
 		try (var executor = Executors.newSingleThreadExecutor()) {
 			var pending = executor.submit(() -> new JobWorker(jobs, Map.of(ParsingService.STEP, parsingHandler), UUID.randomUUID(), json)
 				.process(jobMapper.envelope(queued.job().dispatches().getFirst().id())));
@@ -432,7 +432,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		return new ParsingModels.Create(asset.version(), ParsingModels.Scenario.SUCCESS, null, ProviderChoice.OPENAI, true, openai.consent(json));
 	}
 	private ParsingModels.View parse(AssetModels.View asset, UUID key) throws Exception {
-		return processParse(decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput(asset), key), 202, ParsingModels.View.class));
+		return processParse(decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput(asset), key), 201, ParsingModels.View.class));
 	}
 	private ParsingModels.View processParse(ParsingModels.View queued) {
 		new JobWorker(jobs, Map.of(ParsingService.STEP, parsingHandler), UUID.randomUUID(), json)
