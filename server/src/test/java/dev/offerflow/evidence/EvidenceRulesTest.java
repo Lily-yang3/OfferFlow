@@ -20,13 +20,16 @@ class EvidenceRulesTest {
 	static Stream<Arguments> invalidText() {
 		return Stream.of(Arguments.of(null, false), Arguments.of("", false), Arguments.of(" \n\t", false),
 			Arguments.of("guessed", true), Arguments.of("a\u0000b", false), Arguments.of("\ud800", false),
-			Arguments.of("\udc00", false), Arguments.of("a".repeat(2001), false));
+			Arguments.of("\udc00", false), Arguments.of("a".repeat(2001), false),
+			Arguments.of("\u00a0", false), Arguments.of("\u2007", false),
+			Arguments.of("\u202f", false), Arguments.of("\ufeff", false));
 	}
 
 	@Test void acceptsExactTextBoundaryAndIntactUnicodeWithoutDiscardingLineBreaks() {
 		assertThatCode(() -> EvidenceRules.text("a".repeat(2000), false)).doesNotThrowAnyException();
 		assertThatCode(() -> EvidenceRules.text("\ud83d\ude00".repeat(1000), false)).doesNotThrowAnyException();
 		assertThatCode(() -> EvidenceRules.text("first\n\tsecond", false)).doesNotThrowAnyException();
+		assertThatCode(() -> EvidenceRules.text("\u00a0intact text\u00a0", false)).doesNotThrowAnyException();
 		assertThatCode(() -> EvidenceRules.text("", true)).doesNotThrowAnyException();
 	}
 
@@ -56,7 +59,7 @@ class EvidenceRulesTest {
 	@Test void requiresABoundedSingleLineReasonAndDoesNotAllowMalformedUnicode() {
 		assertThat(EvidenceRules.reason("  correction  ")).isEqualTo("correction");
 		assertThat(EvidenceRules.reason("a".repeat(500))).hasSize(500);
-		for (var reason : List.of("", " ", "a".repeat(501), "a\nb", "a\tb", "\ud800")) {
+		for (var reason : List.of("", " ", "a".repeat(501), "a\nb", "a\tb", "\ud800", "\u00a0\ufeff")) {
 			invalid(() -> EvidenceRules.reason(reason));
 		}
 	}

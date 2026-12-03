@@ -167,9 +167,10 @@ class ParsingDeliveryIT {
 		var complete = waitParse(queued.id(), JobModels.JobState.COMPLETED, 1);
 		var imported = importEvidence(ready, complete);
 		var event = jobMapper.envelope(complete.job().dispatches().getFirst().id());
+		var beforeDuplicates = receipts(event.eventId(), "DUPLICATE");
 		var publisher = new RabbitPublisher(rabbit, json);
 		for (int n = 0; n < 2; n++) assertThat(publisher.publish(event)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
-		until(() -> receipts(event.eventId(), "DUPLICATE") >= 2, Duration.ofSeconds(15));
+		until(() -> receipts(event.eventId(), "DUPLICATE") >= beforeDuplicates + 2, Duration.ofSeconds(15));
 		until(() -> jobMapper.outbox(client.id, complete.job().id()).getFirst().state() == JobModels.PublishState.PUBLISHED, Duration.ofSeconds(10));
 		stopWorker(false);
 		startWorker();
@@ -233,8 +234,9 @@ class ParsingDeliveryIT {
 		assertStatus(client.get("/api/parses/" + queued.id()), 404);
 		startWorker();
 		waitAsset(ready.id(), AssetModels.State.DELETED);
+		var beforeStale = receipts(event.eventId(), "STALE");
 		assertThat(new RabbitPublisher(rabbit, json).publish(event)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
-		until(() -> receipts(event.eventId(), "STALE") >= 1, Duration.ofSeconds(15));
+		until(() -> receipts(event.eventId(), "STALE") > beforeStale, Duration.ofSeconds(15));
 		assertThat(jobs.get(client.id, queued.job().id()).state()).isEqualTo(JobModels.JobState.EXPIRED);
 		assertThat(usage.summary(client.id, queued.id()).calls()).isZero();
 		assertThat(jobMapper.steps(client.id, queued.job().id()).getFirst().resultJson()).isNull();
@@ -298,8 +300,9 @@ class ParsingDeliveryIT {
 			new AssetModels.VersionInput(ready.version()), UUID.randomUUID()), 200);
 		assertStatus(client.get(reference), 404);
 		waitAsset(ready.id(), AssetModels.State.DELETED);
+		var beforeDuplicates = receipts(event.eventId(), "DUPLICATE");
 		assertThat(new RabbitPublisher(rabbit, json).publish(event)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
-		until(() -> receipts(event.eventId(), "DUPLICATE") >= 1, Duration.ofSeconds(15));
+		until(() -> receipts(event.eventId(), "DUPLICATE") > beforeDuplicates, Duration.ofSeconds(15));
 		stopWorker(false);
 		startWorker();
 		assertStatus(client.get(reference), 404);

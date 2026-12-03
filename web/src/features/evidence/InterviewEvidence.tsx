@@ -51,13 +51,14 @@ export function InterviewEvidencePage() {
       || ['asset', 'revision', 'evidence'].some(key => params.has(key) && !z.uuid().safeParse(params.get(key)).success)) {
     return <main className="page"><ErrorNotice error={new Error('投递、面试或证据编号格式不正确。')} /></main>
   }
-  return <InterviewEvidence key={`${id}:${interview}`} applicationId={id} interviewId={interview} />
+  return <InterviewEvidence key={`${id.toLowerCase()}:${interview.toLowerCase()}`}
+    applicationId={id.toLowerCase()} interviewId={interview.toLowerCase()} />
 }
 
 function InterviewEvidence({ applicationId, interviewId }: { applicationId: string; interviewId: string }) {
   const user = useOutletContext<User>()
   const [params, setParams] = useSearchParams()
-  const asset = params.get('asset') ?? ''
+  const asset = params.get('asset')?.toLowerCase() ?? ''
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
   const enabled = () => isCurrentUser(user.id)
@@ -67,12 +68,12 @@ function InterviewEvidence({ applicationId, interviewId }: { applicationId: stri
     queryFn: ({ signal }) => api.interview(user.id, applicationId, interviewId, signal) })
   const scoped = () => enabled() && application.isSuccess && interview.isSuccess
   const assets = useInfiniteQuery({
-    queryKey: ['evidence', user.id, 'assets', applicationId, interviewId], enabled: scoped, initialPageParam: '',
+    queryKey: ['evidence', user.id, 'assets', applicationId, interviewId], enabled: scoped, staleTime: 0, initialPageParam: '',
     queryFn: ({ pageParam, signal }) => assetsApi.list(user.id, applicationId, interviewId, pageParam, signal),
     getNextPageParam: page => page.next_cursor ?? undefined,
   })
   const results = useInfiniteQuery({
-    queryKey: ['evidence', user.id, 'search', applicationId, interviewId, search], enabled: scoped, initialPageParam: '',
+    queryKey: ['evidence', user.id, 'search', applicationId, interviewId, search], enabled: scoped, staleTime: 0, initialPageParam: '',
     queryFn: ({ pageParam, signal }) => evidenceApi.search(user.id, applicationId, interviewId, search, pageParam, signal),
     getNextPageParam: page => page.next_cursor ?? undefined,
   })
@@ -129,29 +130,30 @@ function InterviewEvidence({ applicationId, interviewId }: { applicationId: stri
 function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, materials }: {
   owner: string; applicationId: string; interviewId: string; assetId: string; timeZone: string; materials: string
 }) {
+  const cache = useQueryClient()
   const [params, setParams] = useSearchParams()
-  const selected = params.get('revision') ?? ''
-  const focusId = params.get('evidence') ?? ''
+  const selected = params.get('revision')?.toLowerCase() ?? ''
+  const focusId = params.get('evidence')?.toLowerCase() ?? ''
   const [parseId, setParseId] = useState('')
   const [acknowledged, setAcknowledged] = useState(false)
   const [message, setMessage] = useState('')
   const [draft, setDraft] = useState<(EditEvidence & { id: string }) | null>(null)
   const enabled = () => isCurrentUser(owner)
-  const asset = useQuery({ queryKey: ['evidence', owner, 'asset', assetId], enabled,
+  const asset = useQuery({ queryKey: ['evidence', owner, 'asset', assetId], enabled, staleTime: 0,
     queryFn: ({ signal }) => assetsApi.get(owner, assetId, signal) })
   const owned = () => enabled() && asset.isSuccess && asset.data.application_id === applicationId
     && asset.data.interview_id === interviewId && !asset.data.delete_requested_at
-  const current = useQuery({ queryKey: ['evidence', owner, 'document', assetId], enabled: owned,
+  const current = useQuery({ queryKey: ['evidence', owner, 'document', assetId], enabled: owned, staleTime: 0,
     queryFn: ({ signal }) => evidenceApi.get(owner, assetId, signal) })
-  const old = useQuery({ queryKey: ['evidence', owner, 'revision', assetId, selected], enabled: () => owned() && Boolean(selected),
+  const old = useQuery({ queryKey: ['evidence', owner, 'revision', assetId, selected], enabled: () => owned() && Boolean(selected), staleTime: 0,
     queryFn: ({ signal }) => evidenceApi.revision(owner, assetId, selected, signal) })
   const history = useInfiniteQuery({
-    queryKey: ['evidence', owner, 'history', assetId], enabled: owned, initialPageParam: '',
+    queryKey: ['evidence', owner, 'history', assetId], enabled: owned, staleTime: 0, initialPageParam: '',
     queryFn: ({ pageParam, signal }) => evidenceApi.history(owner, assetId, pageParam, signal),
     getNextPageParam: page => page.next_cursor ?? undefined,
   })
   const parses = useInfiniteQuery({
-    queryKey: ['evidence', owner, 'parses', assetId], enabled: owned, initialPageParam: '',
+    queryKey: ['evidence', owner, 'parses', assetId], enabled: owned, staleTime: 0, initialPageParam: '',
     queryFn: ({ pageParam, signal }) => parsingApi.list(owner, assetId, pageParam, signal),
     getNextPageParam: page => page.next_cursor ?? undefined,
   })
@@ -174,6 +176,7 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
   const revisions = history.data?.pages.flatMap(page => page.items) ?? []
   const focused = useRef<HTMLElement | null>(null)
   const lastFocus = useRef('')
+  const refresh = () => { if (enabled()) void cache.invalidateQueries({ queryKey: ['evidence', owner] }) }
   useEffect(() => {
     const target = `${selected}:${focusId}`
     if (focusId && document && !bodyError && focused.current && lastFocus.current !== target) {
@@ -185,14 +188,14 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
   if (!owned()) return <ErrorNotice error={new Error('该素材不在当前面试中，或已经进入删除流程。未显示证据正文。')} />
   return <section className="evidence-document" aria-labelledby="evidence-document-title">
     <div className="section-heading"><div><span className="section-label">独立版本 · 追加保存</span><h2 id="evidence-document-title">{asset.data.file_name}</h2></div>
-      <button className="button button--small button--plain" disabled={checking} onClick={() => { void current.refetch(); if (selected) void old.refetch() }}>核对最新版本</button></div>
+      <button className="button button--small button--plain" disabled={checking} onClick={refresh}>核对最新版本</button></div>
     {message && <p className="success-notice" role="status">{message}</p>}
-    <ErrorNotice error={bodyError} onRetry={() => { void current.refetch(); if (selected) void old.refetch() }} />
+    <ErrorNotice error={bodyError} onRetry={refresh} />
     {current.isPending || (selected && old.isPending) ? <Loading /> : null}
     {checking && document && <p className="muted" role="status">正在核对版本；下方为上次读取内容，暂不可修改。</p>}
     {!bodyError && document && <div className="panel evidence-version">
       <div className="asset-card-heading"><h3>证据版本 {document.revision.version}</h3>
-        <span className="asset-status">{document.revision.current ? '当前版本' : '旧版本 · 仅供追溯'}</span></div>
+        <span className="asset-status">{checking ? '上次读取 · 核对中' : document.revision.current ? '当前版本' : '旧版本 · 仅供追溯'}</span></div>
       {!document.revision.current && <p className="evidence-outdated" role="status">当前已是版本 {document.current_version}。本页旧内容不能作为最新分析依据，也不能直接修改。</p>}
       <p className="muted">{document.revision.change_kind === 'MANUAL_EDIT' ? '人工修订 · 模拟来源未变' : '采用模拟解析'} · {recordedAt(document.revision.created_at, timeZone)}</p>
       <p className="evidence-reason">{document.revision.reason}</p>

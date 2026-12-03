@@ -11,7 +11,7 @@ public final class EvidenceRules {
 	private EvidenceRules() {}
 
 	public static void text(String text, boolean unrecognized) {
-		if (text == null || text.length() > 2000 || (unrecognized ? !text.isEmpty() : text.isBlank())
+		if (text == null || text.length() > 2000 || (unrecognized ? !text.isEmpty() : blank(text))
 				|| text.codePoints().anyMatch(value -> invalidSurrogate(value)
 					|| (Character.isISOControl(value) && value != '\n' && value != '\t'))) {
 			throw invalid("确认的文字不能为空；无法确认的片段须留空。每段最多 2,000 字符，不支持控制字符。");
@@ -19,7 +19,7 @@ public final class EvidenceRules {
 	}
 
 	public static String reason(String reason) {
-		if (reason == null || reason.isBlank() || reason.length() > 500
+		if (reason == null || blank(reason) || reason.length() > 500
 				|| reason.codePoints().anyMatch(value -> invalidSurrogate(value) || Character.isISOControl(value))) {
 			throw invalid("请填写不超过 500 字符的单行修订说明。");
 		}
@@ -46,4 +46,9 @@ public final class EvidenceRules {
 	}
 
 	private static boolean invalidSurrogate(int value) { return value >= 0xd800 && value <= 0xdfff; }
+
+	private static boolean blank(String value) {
+		// Include browser trim's non-breaking spaces and BOM without trimming stored evidence.
+		return value.codePoints().allMatch(point -> Character.isWhitespace(point) || Character.isSpaceChar(point) || point == 0xfeff);
+	}
 }

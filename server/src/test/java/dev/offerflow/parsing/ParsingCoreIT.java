@@ -485,6 +485,8 @@ class ParsingCoreIT {
 		assertThat(evidence.importParse(alice.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, source, 3)).revision().id()).isEqualTo(third.revision().id());
 		assertCode(() -> evidence.edit(alice.id, id, key, new EvidenceModels.Edit(1L, "Other request", false, "Changed")), "IDEMPOTENCY_CONFLICT");
 		assertCode(() -> evidence.edit(alice.id, id, UUID.randomUUID(), new EvidenceModels.Edit(3L, "Newer correction", false, "No content change")), "EVIDENCE_NO_CHANGE");
+		assertStatus(alice.write("/api/evidence/" + id + "/revisions",
+			new EvidenceModels.Edit(3L, "\u00a0", false, "Reject browser-blank text"), UUID.randomUUID()), 422);
 		assertThat(count("evidence_revisions", alice.id)).isEqualTo(3);
 		var page = evidence.history(alice.id, asset.id(), null, 2);
 		assertThat(page.items()).extracting(EvidenceModels.Revision::version).containsExactly(3L, 2L);

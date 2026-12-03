@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router'
@@ -7,16 +7,17 @@ import { InterviewEvidencePage } from './InterviewEvidence'
 import type { Asset } from '../../api/assets'
 import type { MaterialParse } from '../../api/parsing'
 import type { EditEvidence, EvidenceDocument } from '../../api/evidence'
-import { apiError, application, user } from '../../test/fixtures'
+import { apiError, application as applicationFixture, user } from '../../test/fixtures'
 import { queryClient, setSession } from '../../session'
 
+const application = { ...applicationFixture, id: '22222222-2222-4222-8222-222222222abc' }
 const interview = {
-  id: '88888888-8888-4888-8888-888888888888', round_name: '合成技术面', status: 'COMPLETED', notes: null,
+  id: '88888888-8888-4888-8888-888888888abc', round_name: '合成技术面', status: 'COMPLETED', notes: null,
   version: 0, created_at: application.created_at, updated_at: application.updated_at,
   calendar_event_id: null, scheduled_start: null, scheduled_end: null, scheduled_time_zone: null,
 }
 const asset: Asset = {
-  id: '99999999-9999-4999-8999-999999999999', application_id: application.id, interview_id: interview.id,
+  id: '99999999-9999-4999-8999-999999999abc', application_id: application.id, interview_id: interview.id,
   file_name: 'synthetic-evidence.pdf', declared_content_type: 'application/pdf', kind: 'PDF', bytes: 100, version: 4,
   state: 'READY', created_at: application.created_at, updated_at: application.updated_at,
   upload_expires_at: '2030-01-01T00:00:00Z', delete_requested_at: null, upload_failure: null, problem: null,
@@ -43,10 +44,10 @@ const parsed: MaterialParse = {
 const initial: EvidenceDocument = {
   id: '12345678-1234-4234-8234-123456789000', asset_id: asset.id, application_id: application.id,
   interview_id: interview.id, file_name: asset.file_name, modality: 'PDF', current_version: 1,
-  revision: { id: '12345678-1234-4234-8234-123456789001', version: 1, parse_id: parsed.id, previous_id: null, source_version: 4,
+  revision: { id: '12345678-1234-4234-8234-12345678ab01', version: 1, parse_id: parsed.id, previous_id: null, source_version: 4,
     source_sha256: 'a'.repeat(64), processor_version: 'demo-v1', simulated: true, checkpoint_sha256: 'b'.repeat(64),
     content_sha256: 'c'.repeat(64), change_kind: 'PARSE_IMPORT', reason: '明确选择模拟来源。', created_at: application.created_at, current: true },
-  items: [{ id: '12345678-1234-4234-8234-123456789002', position: 1, text: '模拟原句：说明事务边界。',
+  items: [{ id: '12345678-1234-4234-8234-12345678ab02', position: 1, text: '模拟原句：说明事务边界。',
     unrecognized: false, locator: { available: false, reason: 'SIMULATED_SOURCE' } }],
 }
 let current: EvidenceDocument | null
@@ -62,9 +63,9 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
 
-function mount(parameters = `asset=${asset.id}`) {
+function mount(parameters = `asset=${asset.id}`, route = `/applications/${application.id}/interviews/${interview.id}/evidence`) {
   return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[
-    `/applications/${application.id}/interviews/${interview.id}/evidence?${parameters}`,
+    `${route}?${parameters}`,
   ]}><Routes><Route element={<Outlet context={user} />}>
     <Route path="/applications/:id/interviews/:interview/evidence" element={<InterviewEvidencePage />} />
   </Route></Routes></MemoryRouter></QueryClientProvider>)
@@ -98,10 +99,10 @@ function base(url: string) {
   if (request.pathname === `/api/assets/${asset.id}/parses`) return Response.json({ items: [parsed], next_cursor: null })
   if (request.pathname.endsWith(`/interviews/${interview.id}/evidence`)) {
     const q = request.searchParams.get('q') ?? ''
-    const items = current?.items.filter(item => !item.unrecognized && item.text.includes(q)).map(item => ({
+    const items = !selectedAsset.delete_requested_at ? current?.items.filter(item => !item.unrecognized && item.text.includes(q)).map(item => ({
       id: item.id, document_id: current!.id, asset_id: asset.id, application_id: application.id, interview_id: interview.id,
       file_name: asset.file_name, modality: 'PDF', current_version: current!.current_version, revision: current!.revision, item,
-    })) ?? []
+    })) ?? [] : []
     return Response.json({ items, next_cursor: null })
   }
   if (request.pathname === '/api/auth/csrf') return Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
@@ -131,6 +132,7 @@ describe('versioned simulated evidence', () => {
     mount()
     await screen.findByText(/尚未整理证据/)
     expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    await waitFor(() => expect(screen.getByLabelText('解析来源')).toBeEnabled())
     await events.selectOptions(screen.getByLabelText('解析来源'), parsed.id)
     expect(screen.getByRole('button', { name: '采用为当前模拟证据' })).toBeDisabled()
     await events.click(screen.getByRole('checkbox', { name: /我确认这是模拟文字/ }))
@@ -160,7 +162,9 @@ describe('versioned simulated evidence', () => {
     })
     const events = userEvent.setup()
     mount()
-    await events.selectOptions(await screen.findByLabelText('解析来源'), parsed.id)
+    const source = await screen.findByLabelText('解析来源')
+    await waitFor(() => expect(source).toBeEnabled())
+    await events.selectOptions(source, parsed.id)
     await events.click(screen.getByRole('checkbox', { name: /我确认这是模拟文字/ }))
     await events.click(screen.getByRole('button', { name: '采用为当前模拟证据' }))
     await screen.findByRole('alert')
@@ -300,5 +304,101 @@ describe('versioned simulated evidence', () => {
         && request.searchParams.get('q') === '%_!'
     })).toBe(true))
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === `${path}/revisions/${initial.revision.id}`)).toBe(true)
+  })
+
+  it('normalizes valid uppercase identifiers in the route and exact-version link', async () => {
+    fetcher()
+    mount(new URLSearchParams({ asset: asset.id.toUpperCase(), revision: initial.revision.id.toUpperCase(),
+      evidence: initial.items[0].id.toUpperCase() }).toString(),
+    `/applications/${application.id.toUpperCase()}/interviews/${interview.id.toUpperCase()}/evidence`)
+    const item = await screen.findByRole('article', { name: '证据片段 1' })
+    await waitFor(() => expect(item).toHaveFocus())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === `${path}/revisions/${initial.revision.id}`)).toBe(true)
+  })
+
+  it('rechecks a cached source on return instead of showing a deleted original as current', async () => {
+    queryClient.setQueryData(['evidence', user.id, 'asset', asset.id], asset)
+    queryClient.setQueryData(['evidence', user.id, 'document', asset.id], { document: initial })
+    selectedAsset = { ...asset, state: 'DELETED', delete_requested_at: '2026-01-01T13:00:00Z', can_download: false }
+    fetcher()
+    mount()
+    expect(await screen.findByRole('alert')).toHaveTextContent('已经进入删除流程')
+    expect(screen.queryByRole('article', { name: '证据片段 1' })).not.toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === `/api/assets/${asset.id}`)).toBe(true)
+  })
+
+  it('refreshes document, history, search and newly completed sources together', async () => {
+    fetcher()
+    const events = userEvent.setup()
+    mount()
+    await screen.findByRole('button', { name: '修订片段 1' })
+    revise({ document_version: 1, text: '另页追加的模拟修订。', unrecognized: false, reason: 'Another page saved' })
+    vi.mocked(fetch).mockClear()
+    await events.click(screen.getByRole('button', { name: '核对最新版本' }))
+    await screen.findByRole('heading', { name: '证据版本 2' })
+    expect(await screen.findByRole('link', { name: '版本 2 · 人工修订 · 当前' })).toBeVisible()
+    expect(await screen.findByRole('link', { name: `${asset.file_name} · 版本 2 · 片段 1` })).toBeVisible()
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === `/api/assets/${asset.id}/parses`)).toBe(true)
+  })
+
+  it('rechecks fresh cached documents and source choices when revisiting', async () => {
+    queryClient.setQueryData(['evidence', user.id, 'asset', asset.id], asset)
+    queryClient.setQueryData(['evidence', user.id, 'document', asset.id], { document: initial })
+    queryClient.setQueryData(['evidence', user.id, 'parses', asset.id], {
+      pages: [{ items: [], next_cursor: null }], pageParams: [''],
+    })
+    revise({ document_version: 1, text: '另一页面更新了模拟文字。', unrecognized: false, reason: 'Revisit after correction' })
+    fetcher()
+    mount()
+    expect(await screen.findByRole('heading', { name: '证据版本 2' })).toBeVisible()
+    expect(await screen.findByRole('option', { name: /模拟解析已完成/ })).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: '证据片段 1' })).toHaveTextContent('另一页面更新了模拟文字。')
+  })
+
+  it.each(['current-first', 'selected-first'])('review regression: reconciles legal cross-request snapshots without relabeling old text as current: %s', async order => {
+    const oldSnapshot = structuredClone(initial)
+    revise({ document_version: 1, text: '较新的模拟修订。', unrecognized: false, reason: 'Concurrent revision' })
+    const currentSnapshot = structuredClone(current)
+    const revisionPath = `${path}/revisions/${initial.revision.id}`
+    const responses = new Map<string, (response: Response) => void>()
+    fetcher(url => url === path || url === revisionPath ? new Promise<Response>(resolve => responses.set(url, resolve)) : null)
+    mount(`asset=${asset.id}&revision=${initial.revision.id}&evidence=${initial.items[0].id}`)
+    await waitFor(() => expect(responses.size).toBe(2))
+    const releases = order === 'current-first'
+      ? [path, revisionPath] : [revisionPath, path]
+    for (const url of releases) {
+      await act(async () => { responses.get(url)!(Response.json(url === path ? { document: currentSnapshot } : oldSnapshot)) })
+      const key = url === path ? ['evidence', user.id, 'document', asset.id]
+        : ['evidence', user.id, 'revision', asset.id, initial.revision.id]
+      await waitFor(() => expect(queryClient.getQueryState(key)?.status).toBe('success'))
+    }
+    await waitFor(() => expect(screen.getByRole('button', { name: '核对最新版本' })).toBeEnabled())
+    expect(screen.getByText('旧版本 · 仅供追溯')).toBeVisible()
+    expect(screen.getByText(/当前已是版本 2/)).toBeVisible()
+    expect(screen.getByRole('article', { name: '证据片段 1' })).toHaveTextContent(oldSnapshot.items[0].text)
+    expect(screen.queryByRole('button', { name: '修订片段 1' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it.each(['missing', 'other-source'])('review regression: refuses an exact fragment link that does not belong to the returned revision: %s', async kind => {
+    let fragmentId = '11111111-aaaa-4111-8111-111111111111'
+    if (kind === 'other-source') {
+      fragmentId = initial.items[0].id
+      current = { ...initial, current_version: 2,
+        revision: { ...initial.revision, id: '12345678-1234-4234-8234-12345678ab99', version: 2,
+          previous_id: initial.revision.id, parse_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab', reason: '明确切换模拟来源。' },
+        items: [{ ...initial.items[0], id: '12345678-1234-4234-8234-12345678ab98', text: '另一模拟来源的片段。' }] }
+      history = [structuredClone(current), structuredClone(initial)]
+    }
+    const target = current!
+    fetcher()
+    const events = userEvent.setup()
+    mount(`asset=${asset.id}&revision=${target.revision.id}&evidence=${fragmentId}`)
+    expect(await screen.findByRole('alert')).toHaveTextContent('证据片段不属于所选版本')
+    expect(screen.queryByRole('article', { name: '证据片段 1' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '修订片段 1' })).not.toBeInTheDocument()
+    await events.click(screen.getByRole('link', { name: `版本 ${target.revision.version} · 来源选择 · 当前` }))
+    expect(await screen.findByRole('article', { name: '证据片段 1' })).toHaveTextContent(target.items[0].text)
   })
 })
