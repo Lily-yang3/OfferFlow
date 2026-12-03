@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/react-query'
+import type { InfiniteData } from '@tanstack/react-query'
 import { z } from 'zod'
 import { ApiError } from '../../api/client'
 import { assetsApi } from '../../api/assets'
-import type { Asset } from '../../api/assets'
+import type { Asset, AssetPage } from '../../api/assets'
 import { evidenceApi } from '../../api/evidence'
 import type { EvidenceDocument } from '../../api/evidence'
 import { analysesApi, agentScenarioSchema, analysisInputSchema, snapshotInput } from '../../api/analyses'
@@ -32,6 +33,10 @@ type SourceChoice = {
 }
 type ContextChoice = { application: number; interview: number; material: number; run?: number }
 type SourceSnapshot = { asset: Asset; document: EvidenceDocument | null }
+function newestAsset(previous: Asset | undefined, incoming: Asset): Asset {
+  if (previous?.delete_requested_at) return previous
+  return incoming.delete_requested_at || !previous || incoming.version >= previous.version ? incoming : previous
+}
 const scenarios: Record<Analysis['scenario'], string> = {
   SUCCESS: '正常确定性模拟', REPAIR_ONCE: '模拟一次结构修复', INVALID_RESPONSE: '模拟无效结果',
   TIMEOUT_UNKNOWN: '模拟超时与未知用量', LOOP_MODELS: '模拟模型调用上限', LOOP_TOOLS: '模拟工具调用上限',
@@ -43,6 +48,23 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
 }) {
   const { user, application, interview, guard } = context
   const cache = useQueryClient()
+  const assetsKey = [...analysisKeys.all(user.id), 'assets', application.id, interview.id]
+  const knownAssets = useRef(new Map<string, Asset>())
+  const latestAsset = (id: string) => {
+    let latest = knownAssets.current.get(id)
+    for (const asset of cache.getQueryData<InfiniteData<AssetPage>>(assetsKey)?.pages.flatMap(page => page.items) ?? []) {
+      if (asset.id === id) latest = newestAsset(latest, asset)
+    }
+    return latest
+  }
+  const sourceProblem = (id: string, asset?: Asset) => {
+    const listed = latestAsset(id)
+    if (listed?.delete_requested_at) return new ApiError(404, 'SOURCE_UNAVAILABLE', '素材已进入删除流程，已停止读取并隐藏相关内容。')
+    if (listed && (listed.state !== 'READY' || (asset && asset.version < listed.version))) {
+      return new ApiError(409, 'SOURCE_SNAPSHOT_OUTDATED', '读取到了较旧或失效的来源快照，未作为当前版本采用。请重新核对。')
+    }
+    return null
+  }
   const original = run ? snapshotInput(run.input) : null
   const [selectedContext, setSelectedContext] = useState<ContextChoice | null>(null)
   const [choices, setChoices] = useState<SourceChoice[]>(() => original?.sources.map(source => ({
@@ -62,16 +84,24 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
   })
   const enabled = () => guard.active() && context.commandsAllowed
   const assets = useInfiniteQuery({
-    queryKey: [...analysisKeys.all(user.id), 'assets', application.id, interview.id], enabled, staleTime: 0, initialPageParam: '',
+    queryKey: assetsKey, enabled, staleTime: 0, initialPageParam: '',
     queryFn: async ({ pageParam, signal }) => {
       const page = await assetsApi.list(user.id, application.id, interview.id, pageParam, signal)
       if (page.items.some(item => item.application_id !== application.id || item.interview_id !== interview.id)) {
         throw new ApiError(200, 'INVALID_RESPONSE', '素材归属不匹配，未采用这些来源。')
       }
+      signal.throwIfAborted()
+      for (const asset of page.items) knownAssets.current.set(asset.id, newestAsset(knownAssets.current.get(asset.id), asset))
       return page
     },
     getNextPageParam: page => page.next_cursor ?? undefined,
   })
+  useEffect(() => {
+    // Retain explicit facts across page changes; an omitted item is not a deletion.
+    for (const asset of assets.data?.pages.flatMap(page => page.items) ?? []) {
+      knownAssets.current.set(asset.id, newestAsset(knownAssets.current.get(asset.id), asset))
+    }
+  }, [assets.data])
   const sources = useQueries({ queries: choices.map(choice => ({
     queryKey: [...analysisKeys.all(user.id), 'source', application.id, interview.id, choice.asset_id], enabled, staleTime: 0,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
@@ -80,13 +110,15 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
         throw new ApiError(404, 'SOURCE_UNAVAILABLE', '素材不在当前面试中，或已进入删除流程。')
       }
       if (asset.state !== 'READY') throw new ApiError(409, 'SOURCE_UNAVAILABLE', '素材尚未可用，请先回素材页完成核验。')
+      knownAssets.current.set(asset.id, newestAsset(knownAssets.current.get(asset.id), asset))
       const { document } = await evidenceApi.get(user.id, asset.id, signal)
       if (document && (document.application_id !== application.id || document.interview_id !== interview.id)) {
         throw new ApiError(200, 'INVALID_RESPONSE', '证据归属不匹配，未采用该来源。')
       }
       const previous = cache.getQueryData<SourceSnapshot>([...analysisKeys.all(user.id), 'source', application.id, interview.id, asset.id])
-      const listed = assets.data?.pages.flatMap(page => page.items).find(item => item.id === asset.id)
-      if (asset.version < Math.max(previous?.asset.version ?? 0, listed?.version ?? 0)
+      const problem = sourceProblem(asset.id, asset)
+      if (problem) throw problem
+      if (asset.version < (previous?.asset.version ?? 0)
         || (document && (!document.revision.current || document.current_version < (previous?.document?.current_version ?? 0)))
         || (!document && previous?.document)) {
         throw new ApiError(409, 'SOURCE_SNAPSHOT_OUTDATED', '读取到了较旧或失效的来源快照，未作为当前版本采用。请重新核对。')
@@ -94,13 +126,17 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
       return { asset, document }
     },
   })) })
+  const sourceProblems = choices.map((choice, index) => sourceProblem(choice.asset_id, sources[index].data?.asset))
   useEffect(() => {
-    const error = unreadableFailure(assets.error) ? assets.error : sources.find(source => unreadableFailure(source.error))?.error
+    const error = unreadableFailure(assets.error) ? assets.error
+      : sourceProblems.find(unreadableFailure) ?? sources.find(source => unreadableFailure(source.error))?.error
     if (error) guard.revoke(error)
-  }, [assets.error, sources, guard])
+  }, [assets.error, sourceProblems, sources, guard])
   const write = useAnalysisCommand<{ input: AnalysisInput; scenario: Analysis['scenario']; version?: number }>(
     user.id, guard, analysisKeys.scope(user.id, application.id, interview.id),
     (value, key, signal) => {
+      const problem = choices.map((choice, index) => sourceProblem(choice.asset_id, sources[index].data?.asset)).find(Boolean)
+      if (problem) throw problem
       if (run) {
         if (value.version === undefined) throw new Error('请明确选择要补充的运行版本。')
         return analysesApi.resume(user.id, run.id, { input: value.input, version: value.version, demo_acknowledged: true }, key, signal)
@@ -118,6 +154,7 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
   const sourceMatches = (choice: SourceChoice, index: number) => {
     const source = sources[index]
     return source.isSuccess && !source.isFetching && choice.revision_id !== undefined
+      && !sourceProblem(choice.asset_id, source.data.asset)
       && source.data.asset.version === choice.asset_version
       && (choice.revision_id === null || (source.data.document?.revision.current
         && choice.revision_id === source.data.document.revision.id && choice.document_version === source.data.document.current_version))
@@ -131,7 +168,7 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
   const refreshSources = () => {
     if (!guard.active()) return
     void cache.invalidateQueries({ queryKey: analysisKeys.scope(user.id, application.id, interview.id) })
-    void cache.invalidateQueries({ queryKey: [...analysisKeys.all(user.id), 'assets', application.id, interview.id] })
+    void cache.invalidateQueries({ queryKey: assetsKey })
     void cache.invalidateQueries({ queryKey: [...analysisKeys.all(user.id), 'source', application.id, interview.id] })
     void refreshRun?.()
   }
@@ -146,7 +183,7 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
     try {
       if (!enabled() || (run && !run.can_resume)) throw new Error('服务端当前未允许此操作，请核对能力与运行状态。')
       if (!selectedContext || !contextMatches || context.checkingContext) throw new Error('请明确确认当前投递、面试和资料版本。')
-      if (assets.isError || choices.some((choice, index) => !sourceMatches(choice, index))) {
+      if (assets.isFetching || assets.isError || choices.some((choice, index) => !sourceMatches(choice, index))) {
         throw new Error('请逐项明确选择当前证据版本，或明确留待补充；读取失败、核对中或旧来源不能提交。')
       }
       const input = analysisInputSchema.parse({
@@ -166,7 +203,8 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
   }
   const from = form.watch('from')
   const to = form.watch('to')
-  const availableAssets = assets.data?.pages.flatMap(page => page.items).filter(item => !item.delete_requested_at) ?? []
+  const availableAssets = assets.data?.pages.flatMap(page => page.items)
+    .map(item => latestAsset(item.id) ?? item).filter(item => !item.delete_requested_at) ?? []
   return <section className="panel analysis-section" aria-labelledby="analysis-input-title">
     <div className="section-heading"><h2 id="analysis-input-title">{run ? '明确补充输入 · 追加新快照' : '选择本次输入'}</h2>
       <button className="button button--small button--plain" disabled={frozen || assets.isFetching || sources.some(source => source.isFetching)}
@@ -204,17 +242,18 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
             onClick={() => { void assets.fetchNextPage() }}>加载更早的素材</button>}
           {choices.map((choice, index) => {
             const source = sources[index]
-            const document = source.isSuccess ? source.data.document : null
+            const current = source.isSuccess && !sourceProblems[index] ? source.data : null
+            const document = current?.document
             return <div className="analysis-source-choice" key={choice.asset_id}>
-              <div className="section-heading"><h4>{source.data?.asset.file_name ?? `素材 ${choice.asset_id}`}</h4>
+              <div className="section-heading"><h4>{current?.asset.file_name ?? `素材 ${choice.asset_id}`}</h4>
                 <button className="text-button" type="button" onClick={() => setChoices(previous => previous.filter(item => item.asset_id !== choice.asset_id))}>移除此项选择</button></div>
-              <AnalysisError error={source.error} retry={() => { void source.refetch() }} />
+              <AnalysisError error={sourceProblems[index] ?? source.error} retry={refreshSources} />
               {source.isPending && <Loading text="正在读取可选证据版本…" />}
-              {source.isSuccess && <>
-                <label>证据版本 · {source.data.asset.file_name}<select value={choice.revision_id === undefined ? '' : choice.revision_id ?? 'missing'}
+              {current && <>
+                <label>证据版本 · {current.asset.file_name}<select value={choice.revision_id === undefined ? '' : choice.revision_id ?? 'missing'}
                   disabled={source.isFetching} onChange={event => {
                     updateSource(index, { revision_id: event.target.value === 'missing' ? null : event.target.value || undefined,
-                      asset_version: source.data.asset.version, document_version: document?.current_version })
+                      asset_version: current.asset.version, document_version: document?.current_version })
                   }}>
                   <option value="">请选择当前版本，或明确留待补充</option>
                   {document && <option value={document.revision.id}>版本 {document.revision.version} · 读取时的当前版 · {document.revision.id}</option>}
@@ -248,7 +287,8 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
           我确认这是确定性模拟，无真实模型或识别质量保证，无真实费用，也不会写入正式任务、日程或提醒。</label>
         <FieldError message={form.formState.errors.acknowledged?.message} />
         <div className="form-actions"><button className="button" type="submit"
-          disabled={conflict || context.checkingContext || assets.isPending || assets.isError || sources.some(source => source.isFetching || source.isError)}>
+          disabled={conflict || context.checkingContext || assets.isPending || assets.isFetching || assets.isError
+            || sourceProblems.some(Boolean) || sources.some(source => source.isFetching || source.isError)}>
           {write.isPending ? '正在提交持久请求…' : run ? '提交补充输入' : '创建持久模拟复盘'}</button>
           {close && <button className="text-button" type="button" onClick={close}>暂不补充</button>}</div>
       </fieldset>

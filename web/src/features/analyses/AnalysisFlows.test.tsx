@@ -30,9 +30,10 @@ function SessionLayout() {
   const session = useSession()
   return session.data ? <Outlet context={session.data} /> : <p>合成登录边界</p>
 }
-function mount(path = `${fixtureBase}/${fixtureRunId}`) {
+function mount(path = `${fixtureBase}/${fixtureRunId}`, nextPath?: string) {
   return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[path]}>
     <Link to="/away">离开复盘</Link>
+    {nextPath && <Link to={nextPath}>进入另一面试上下文</Link>}
     <Routes><Route element={<SessionLayout />}>
       <Route path="/applications/:id/interviews/:interview/analyses" element={<InterviewAnalysesPage />} />
       <Route path="/applications/:id/interviews/:interview/analyses/new" element={<CreateAnalysisPage />} />
@@ -443,7 +444,7 @@ describe('persistent simulated analyses', () => {
     await events.click(screen.getByRole('button', { name: '刷新运行快照' }))
     await screen.findByText('读取到了较旧的运行快照，未覆盖较新内容。请重新核对。')
     expect(screen.queryByRole('heading', { name: '正在模拟复盘' })).not.toBeInTheDocument()
-    const cached = queryClient.getQueryData<Analysis>([...analysisKeys.run(fixtureUser.id, fixtureRunId), 'snapshot'])
+    const cached = queryClient.getQueryData<Analysis>([...analysisKeys.run(fixtureUser.id, application.id, fixtureInterview.id, fixtureRunId), 'snapshot'])
     expect(cached?.version).toBe(24)
   })
 
@@ -506,6 +507,147 @@ describe('persistent simulated analyses', () => {
     expect(screen.getByRole('button', { name: '创建持久模拟复盘' })).toBeDisabled()
     expect(writes()).toHaveLength(0)
   })
+
+  it.each([
+    ['create', 'list-first', 'newer'],
+    ['create', 'source-first', 'newer'],
+    ['resume', 'list-first', 'newer'],
+    ['resume', 'source-first', 'newer'],
+    ['create', 'list-first', 'deleting'],
+    ['create', 'source-first', 'deleting'],
+    ['resume', 'list-first', 'deleting'],
+    ['resume', 'source-first', 'deleting'],
+  ] as const)('rejects selected v4 after a separate list reports v5: %s / %s / %s', async (mode, order, fact) => {
+    if (mode === 'resume') run = fixtureRun({ state: 'WAITING_INPUT' })
+    let refreshing = false
+    let releaseList!: (response: Response) => void
+    let releaseEvidence!: (response: Response) => void
+    fetcher((path, init) => {
+      if (init?.method === 'POST') return Response.json(run, { status: 202 })
+      if (!refreshing) return null
+      if (path.startsWith('/api/assets?')) return new Promise<Response>(resolve => { releaseList = resolve })
+      if (path.endsWith(`/${fixtureAsset.id}/evidence`)) return new Promise<Response>(resolve => { releaseEvidence = resolve })
+      return null
+    })
+    const events = userEvent.setup()
+    mount(mode === 'create' ? `${fixtureBase}/new` : undefined)
+    if (mode === 'resume') await events.click(await screen.findByRole('button', { name: '明确补充输入' }))
+    await selectInputs(events); await events.click(consent())
+    const form = screen.getByLabelText('复盘目标').closest('form')!
+    const submitName = mode === 'create' ? '创建持久模拟复盘' : '提交补充输入'
+    expect(screen.getByLabelText(`证据版本 · ${fixtureAsset.file_name}`)).toHaveValue(fixtureEvidence.revision.id)
+    refreshing = true
+    await events.click(screen.getByRole('button', { name: '核对最新输入版本' }))
+    await waitFor(() => { expect(releaseList).toBeDefined(); expect(releaseEvidence).toBeDefined() })
+    expect(requests.filter(item => item.path === `/api/assets/${fixtureAsset.id}`)).toHaveLength(2)
+    const listed = { ...fixtureAsset, version: 5, ...(fact === 'deleting' ? {
+      state: 'DELETING', delete_requested_at: '2026-12-03T07:00:00Z', can_download: false,
+      deletion: { original_erased: false, derived_purged: false, derived_purged_at: null },
+    } : {}) }
+    const fetching = (part: string) => queryClient.getQueryCache().getAll()
+      .some(query => query.queryKey[0] === 'analyses' && query.queryKey[2] === part && query.state.fetchStatus === 'fetching')
+    if (order === 'list-first') {
+      await act(async () => releaseList(Response.json({ items: [listed], next_cursor: null })))
+      await waitFor(() => expect(fetching('assets')).toBe(false))
+      await act(async () => releaseEvidence(Response.json({ document: fixtureEvidence })))
+    } else {
+      await act(async () => releaseEvidence(Response.json({ document: fixtureEvidence })))
+      await waitFor(() => expect(fetching('source')).toBe(false))
+      await act(async () => releaseList(Response.json({ items: [listed], next_cursor: null })))
+    }
+    await waitFor(() => expect(queryClient.isFetching({ queryKey: analysisKeys.all(fixtureUser.id) })).toBe(0))
+    expect.soft(screen.queryByLabelText(`证据版本 · ${fixtureAsset.file_name}`)).not.toBeInTheDocument()
+    const submit = screen.queryByRole('button', { name: submitName })
+    if (submit) expect.soft(submit).toBeDisabled()
+    await act(async () => fireEvent.submit(form))
+    expect.soft(writes()).toHaveLength(0)
+    if (fact === 'deleting') {
+      expect.soft(screen.queryByText(fixtureInput.goal)).not.toBeInTheDocument()
+      expect.soft(queryClient.getQueryCache().getAll().filter(query => query.queryKey[0] === 'analyses')).toHaveLength(0)
+    }
+  })
+
+  it('does not treat absence from an asset page as a deletion of a selected source', async () => {
+    let omit = false
+    fetcher((path, init) => {
+      if (omit && path.startsWith('/api/assets?')) return Response.json({ items: [], next_cursor: 'synthetic-next-page' })
+      if (path === '/api/analyses' && init?.method === 'POST') return Response.json(run, { status: 202 })
+      return null
+    })
+    const events = userEvent.setup()
+    mount(`${fixtureBase}/new`)
+    await selectInputs(events); await events.click(consent())
+    omit = true
+    await events.click(screen.getByRole('button', { name: '核对最新输入版本' }))
+    await waitFor(() => expect(queryClient.isFetching({ queryKey: analysisKeys.all(fixtureUser.id) })).toBe(0))
+    expect(screen.getByLabelText(`证据版本 · ${fixtureAsset.file_name}`)).toHaveValue(fixtureEvidence.revision.id)
+    await events.click(screen.getByRole('button', { name: '创建持久模拟复盘' }))
+    await screen.findByRole('article', { name: '结构化模拟报告' })
+    expect(writes()).toHaveLength(1)
+  })
+
+  it('retains a known newer list version when a later page omits that selected source', async () => {
+    let listVersion = 4
+    fetcher((path, init) => {
+      if (path.startsWith('/api/assets?')) return Response.json({
+        items: listVersion ? [{ ...fixtureAsset, version: listVersion }] : [], next_cursor: null,
+      })
+      if (init?.method === 'POST') return Response.json(run, { status: 202 })
+      return null
+    })
+    const events = userEvent.setup()
+    mount(`${fixtureBase}/new`)
+    await selectInputs(events); await events.click(consent())
+    listVersion = 5
+    await events.click(screen.getByRole('button', { name: '核对最新输入版本' }))
+    await waitFor(() => expect(queryClient.isFetching({ queryKey: analysisKeys.all(fixtureUser.id) })).toBe(0))
+    listVersion = 0
+    await events.click(screen.getByRole('button', { name: '核对最新输入版本' }))
+    await waitFor(() => expect(queryClient.isFetching({ queryKey: analysisKeys.all(fixtureUser.id) })).toBe(0))
+    expect.soft(screen.queryByLabelText(`证据版本 · ${fixtureAsset.file_name}`)).not.toBeInTheDocument()
+    expect.soft(screen.getByRole('button', { name: '创建持久模拟复盘' })).toBeDisabled()
+    await act(async () => fireEvent.submit(screen.getByLabelText('复盘目标').closest('form')!))
+    expect.soft(writes()).toHaveLength(0)
+  })
+
+  it.each(['interview', 'application-and-interview'] as const)(
+    'does not render a warm run in a mismatched %s route while its GET is pending', async kind => {
+      const otherApplication = { ...fixtureApplication,
+        id: kind === 'interview' ? fixtureApplication.id : '22222222-2222-4222-8222-222222222223' }
+      const otherInterview = { ...fixtureInterview, id: '44444444-4444-4444-8444-444444444445', round_name: '合成另一轮面试' }
+      const otherBase = `/applications/${otherApplication.id}/interviews/${otherInterview.id}/analyses`
+      let hold = false
+      let release!: (response: Response) => void
+      fetcher(path => {
+        if (path === `/api/applications/${otherApplication.id}`) return Response.json(otherApplication)
+        if (path === `/api/applications/${otherApplication.id}/interviews/${otherInterview.id}`) return Response.json(otherInterview)
+        if (hold && path === `/api/analyses/${fixtureRunId}`) return new Promise<Response>(resolve => { release = resolve })
+        return null
+      })
+      const events = userEvent.setup()
+      mount(undefined, `${otherBase}/${fixtureRunId}`)
+      await screen.findByRole('article', { name: '结构化模拟报告' })
+      await events.click(screen.getByRole('button', { name: '读取步骤 6 的公开记录' }))
+      await screen.findByRole('region', { name: '只读候选排程' })
+      await events.click(screen.getByRole('button', { name: '读取执行历史' }))
+      await screen.findByText('执行 1 · 输入第 1 版 · 读取时的当前输入')
+      hold = true
+      await events.click(screen.getByRole('link', { name: '进入另一面试上下文' }))
+      await screen.findByText(/合成另一轮面试/)
+      await waitFor(() => expect(release).toBeDefined())
+      expect.soft(screen.queryByRole('article', { name: '结构化模拟报告' })).not.toBeInTheDocument()
+      expect.soft(screen.queryByText(fixtureInput.goal)).not.toBeInTheDocument()
+      expect.soft(screen.queryByText(run.actions[0].summary!)).not.toBeInTheDocument()
+      expect.soft(screen.queryByRole('button', { name: '读取执行历史' })).not.toBeInTheDocument()
+      expect.soft(screen.queryByRole('button', { name: '读取步骤 6 的公开记录' })).not.toBeInTheDocument()
+      expect.soft(document.querySelector(`a[href^="${otherBase.replace('/analyses', '/evidence')}?"]`)).toBeNull()
+      expect(writes()).toHaveLength(0)
+      await act(async () => release(Response.json(run)))
+      await screen.findByText('响应格式不符合接口约定，请重试。')
+      expect(screen.queryByText(fixtureReport.observations[0].text)).not.toBeInTheDocument()
+      expect(writes()).toHaveLength(0)
+    },
+  )
 
   it('clears command receipts and rejects a late retry after a private-namespace purge', async () => {
     run = fixtureRun({ state: 'CANCELLED' })

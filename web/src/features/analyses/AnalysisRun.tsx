@@ -15,7 +15,8 @@ type Command = { action: 'retry' | 'cancel'; version: number }
 export function AnalysisRun({ context, id }: { context: AnalysisContext; id: string }) {
   const { user, application, interview, guard } = context
   const cache = useQueryClient()
-  const key = [...analysisKeys.run(user.id, id), 'snapshot']
+  const runKey = analysisKeys.run(user.id, application.id, interview.id, id)
+  const key = [...runKey, 'snapshot']
   const [autoUntil, setAutoUntil] = useState(0)
   const [intent, setIntent] = useState<Command | null>(null)
   const [supplying, setSupplying] = useState(false)
@@ -36,13 +37,13 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
   })
   const command = useAnalysisCommand<Command>(user.id, guard, analysisKeys.scope(user.id, application.id, interview.id),
     async (value, commandKey, signal) => {
-      await cache.cancelQueries({ queryKey: analysisKeys.run(user.id, id) })
+      await cache.cancelQueries({ queryKey: runKey })
       signal.throwIfAborted()
       return value.action === 'retry' ? analysesApi.retry(user.id, id, value.version, commandKey, signal)
         : analysesApi.cancel(user.id, id, value.version, signal)
     }, () => {
       setIntent(null)
-      void cache.invalidateQueries({ queryKey: analysisKeys.run(user.id, id) })
+      void cache.invalidateQueries({ queryKey: runKey })
       void cache.invalidateQueries({ queryKey: analysisKeys.list(user.id, application.id, interview.id) })
     })
   useEffect(() => {
@@ -56,7 +57,7 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
   }, [autoUntil])
   const refresh = async () => {
     if (!guard.active()) return
-    await cache.invalidateQueries({ queryKey: analysisKeys.run(user.id, id), refetchType: 'none' })
+    await cache.invalidateQueries({ queryKey: runKey, refetchType: 'none' })
     return snapshot.refetch()
   }
   const reconsider = async () => {

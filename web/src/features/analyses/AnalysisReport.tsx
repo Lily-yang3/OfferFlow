@@ -98,7 +98,7 @@ const actionStates: Record<AnalysisAction['state'], string> = {
 export function ActionRecord({ context, run, action }: { context: AnalysisContext; run: Analysis; action: AnalysisAction }) {
   const [open, setOpen] = useState(false)
   const detail = useQuery({
-    queryKey: [...analysisKeys.run(context.user.id, run.id), 'action', action.id, run.version, action.state],
+    queryKey: [...analysisKeys.run(context.user.id, context.application.id, context.interview.id, run.id), 'action', action.id, run.version, action.state],
     enabled: () => context.guard.active() && open, staleTime: 0, gcTime: 0,
     queryFn: ({ signal }) => analysesApi.action(context.user.id, run.id, action.id, action.input_id, signal),
   })
@@ -132,7 +132,8 @@ export function ActionRecord({ context, run, action }: { context: AnalysisContex
 export function AnalysisHistory({ context, run }: { context: AnalysisContext; run: Analysis }) {
   const [open, setOpen] = useState(false)
   const history = useQuery({
-    queryKey: [...analysisKeys.run(context.user.id, run.id), 'history', run.version], enabled: () => context.guard.active() && open,
+    queryKey: [...analysisKeys.run(context.user.id, context.application.id, context.interview.id, run.id), 'history', run.version],
+    enabled: () => context.guard.active() && open,
     staleTime: 0, gcTime: 0, queryFn: ({ signal }) => analysesApi.history(context.user.id, run.id, signal),
   })
   useEffect(() => { if (unreadableFailure(history.error)) context.guard.revoke(history.error) }, [history.error, context.guard])

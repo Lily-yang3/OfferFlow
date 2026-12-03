@@ -8,7 +8,8 @@ import { isCurrentUser } from '../../session'
 export const analysisKeys = {
   all: (owner: string) => ['analyses', owner] as const,
   scope: (owner: string, application: string, interview: string) => ['analyses', owner, 'scope', application, interview] as const,
-  run: (owner: string, id: string) => ['analyses', owner, 'run', id] as const,
+  run: (owner: string, application: string, interview: string, id: string) =>
+    ['analyses', owner, 'run', application, interview, id] as const,
   list: (owner: string, application: string, interview: string) => ['analyses', owner, 'list', application, interview] as const,
 }
 
