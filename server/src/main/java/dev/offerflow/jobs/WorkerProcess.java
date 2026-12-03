@@ -8,6 +8,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnNotWebApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -21,7 +22,6 @@ public final class WorkerProcess {
 	@org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
 	@ConditionalOnNotWebApplication
 	@EnableAutoConfiguration
-	@EnableConfigurationProperties(RabbitSettings.class)
 	@MapperScan(basePackages = {"dev.offerflow.jobs", "dev.offerflow.common", "dev.offerflow.assets",
 		"dev.offerflow.calendar", "dev.offerflow.applications", "dev.offerflow.reminders", "dev.offerflow.parsing",
 		"dev.offerflow.evidence", "dev.offerflow.learning", "dev.offerflow.agents", "dev.offerflow.plans"}, annotationClass = Mapper.class)
@@ -37,13 +37,19 @@ public final class WorkerProcess {
 		dev.offerflow.agents.AgentCleanup.class, dev.offerflow.plans.PlanCleanup.class,
 		dev.offerflow.agents.AgentReadAccess.class, dev.offerflow.agents.AnalysisEvents.class,
 		dev.offerflow.recovery.RecoveryJournal.class, dev.offerflow.recovery.RecoveryAdmin.class,
-		dev.offerflow.recovery.RecoveryReplay.class, dev.offerflow.recovery.RecoveryObjects.class})
+		dev.offerflow.recovery.RecoveryReplay.class, dev.offerflow.recovery.RecoveryObjects.class, RuntimeConfiguration.class})
 	public static class Configuration {
 		@Bean
 		UserDetailsService noInteractiveAuthentication() {
 			return username -> { throw new UsernameNotFoundException("Worker has no interactive authentication"); };
 		}
+	}
 
+	@org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+	@ConditionalOnNotWebApplication
+	@ConditionalOnProperty(name = "offerflow.recovery.command", havingValue = "false", matchIfMissing = true)
+	@EnableConfigurationProperties(RabbitSettings.class)
+	static class RuntimeConfiguration {
 		@Bean
 		RabbitJobRuntime jobRuntime(RabbitSettings settings, JobService jobs, OutboxService outbox,
 				ListableBeanFactory beans, JsonMapper json, dev.offerflow.recovery.RecoveryJournal journal) {

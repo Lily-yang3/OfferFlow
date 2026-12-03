@@ -1990,3 +1990,5 @@ T-19 生产冻结 `6546cc9`；`9058957` 仅修正一个测试文件的浏览器 
 候选首先冻结为 `a9261fc`。随后直接自审发现：未指定端口的 JDBC URL 会被 Node 按 33077 检查而被 JDBC 按默认端口连接，已改为必须显式端口；journal 在外层已有 REPEATABLE READ 快照时不能把最新锁定水位与旧 binding/旧记录混读，已统一为事务内当前锁定读取，并把并发用例改成两方先真正建立旧快照再放行。正常素材服务原本使用 READ COMMITTED，此处不宣称已观察到普通删除丢失。脚本夹具也先记录自有 PID 再断言，以确保失败时仍能确认退出。上述仍是审查修订，正式执行与结果尚待记录。
 
 `bb48ab8` 已按复查记录执行首轮：Node 启停/恢复共 23 项通过，生成类型的 `tsc -b` 通过。后端私有副本的 135 个生产源编译通过，但 `RecoveryFilterTest` 把并非 AutoCloseable 的 `SimpleMeterRegistry` 放进 try-with-resources，72 个测试源编译在此失败，JUnit 尚未执行。保留 `backend-unit-v1` 原始日志，按既有 `RequestIdsTest` 改为 finally 显式 close 后重新冻结复查；不把编译失败记成已跑单元。三轮均保存 378 个原 Git 来源、实际依赖及旧展示前后摘要，全部未改变；TypeScript 自身 `.cache` build-info 明确不作安装依赖统计。
+
+`d8ac489` 复查后七个后端单元类实际执行 36 项全通过。准备独占管理命令验收时另发现配置依赖：复用 Worker 服务上下文会无条件校验 Rabbit 设置，即使管理命令不使用 broker。已把普通 Rabbit runtime/设置限制到非 Web、非管理命令上下文；不通过填假凭据或借用共享 broker 绕过。普通原件存储初始化也显式依赖 READY 检查。升级用例移除 Rabbit 环境，分别核对缺 PROCESS / 其他账号连接的实际拒绝原因及前后 DDL；这些新修订须另行冻结复查，不以先前 36 项替代其执行。

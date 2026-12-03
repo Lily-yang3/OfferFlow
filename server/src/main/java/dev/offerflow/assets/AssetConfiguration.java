@@ -36,9 +36,13 @@ public class AssetConfiguration {
 	}
 	@Bean
 	OriginalStore originalStore(S3Client originalS3, AssetSettings settings, AssetSpool spool,
-			@org.springframework.beans.factory.annotation.Value("${offerflow.recovery.command:false}") boolean recovery) {
+			@org.springframework.beans.factory.annotation.Value("${offerflow.recovery.command:false}") boolean recovery,
+			dev.offerflow.recovery.RecoveryJournal journal) {
 		var store = new OriginalStore(originalS3, settings.bucket(), spool);
-		if (!recovery) store.checkBucket();
+		if (!recovery) {
+			journal.assertReady();
+			store.checkBucket();
+		}
 		return store;
 	}
 	@Bean

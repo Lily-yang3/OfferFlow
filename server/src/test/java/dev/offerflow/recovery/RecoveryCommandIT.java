@@ -54,6 +54,7 @@ class RecoveryCommandIT {
 		var before = snapshot();
 		write(directory, "migration-before.json", before);
 		assertThat(run(directory, "no-process", app, appPassword)).isNotZero();
+		assertThat(Files.readString(directory.resolve("no-process.log"))).contains("direct global PROCESS grant");
 		var rejectedPermission = snapshot();
 		write(directory, "migration-after-no-process.json", rejectedPermission);
 		assertThat(rejectedPermission).isEqualTo(before);
@@ -61,6 +62,7 @@ class RecoveryCommandIT {
 		try (var other = new DriverManagerDataSource(url, app, appPassword).getConnection()) {
 			assertThat(other.getMetaData().getUserName()).doesNotStartWith(manager + "@");
 			assertThat(run(directory, "other-account-connected", manager, managerPassword)).isNotZero();
+			assertThat(Files.readString(directory.resolve("other-account-connected.log"))).contains("other clients before a recovery command");
 			var rejectedClient = snapshot();
 			write(directory, "migration-after-other-account.json", rejectedClient);
 			assertThat(rejectedClient).isEqualTo(before);
@@ -81,7 +83,7 @@ class RecoveryCommandIT {
 			"-cp", System.getProperty("java.class.path"), "dev.offerflow.OfferFlowApplication", "--recovery", "migrate"));
 		var builder = new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(log.toFile());
 		var environment = builder.environment();
-		environment.keySet().removeIf(key -> key.startsWith("SPRING_"));
+		environment.keySet().removeIf(key -> key.startsWith("SPRING_") || key.startsWith("OFFERFLOW_RABBIT_"));
 		environment.put("OFFERFLOW_DB_USER", user);
 		environment.put("OFFERFLOW_DB_PASSWORD", password);
 		environment.put("OFFERFLOW_RECOVERY_EXPECTED_DATABASE", database);
