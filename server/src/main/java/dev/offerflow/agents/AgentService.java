@@ -358,7 +358,7 @@ public class AgentService {
 
 	private boolean rejected(Problem problem) {
 		log.atWarn().addKeyValue("event", "agent_publication_rejected").addKeyValue("error_code", problem)
-			.log("Agent proposal rejected; current job completion will expire instead of publishing");
+			.log("Agent proposal rejected; this completion must not publish a result");
 		return false;
 	}
 	private Working identity(JobModels.Lease lease) {

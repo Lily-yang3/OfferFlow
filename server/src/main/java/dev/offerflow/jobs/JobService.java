@@ -195,6 +195,7 @@ public class JobService {
 		var job = locked.job();
 		var step = step(job, lease.event().stepId());
 		if (step.state() == StepState.COMPLETED && step.generation() == lease.generation()) {
+			if (!publishable || !locked.input().available() || locked.input().revision() != job.inputRevision()) return FinishStatus.STALE;
 			if (!step.resultJson().equals(result)) throw conflict("JOB_RESULT_CONFLICT", "已保存的阶段结果不会被覆盖。");
 			return FinishStatus.DUPLICATE;
 		}
