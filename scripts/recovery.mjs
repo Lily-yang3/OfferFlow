@@ -271,8 +271,9 @@ async function containerReceipt(lockPath, owner, containerId) {
 async function confirmContainerStopped(lockPath, owner, containerId) {
   const receipt = await containerReceipt(lockPath, owner, containerId)
   if (!receipt) return false
+  // An unreadable stat file is an observation failure, not proof that its process exited.
   const { stdout } = await exec('docker', [...dockerPrefix, 'exec', containerId, 'sh', '-c',
-    'IFS= read -r boot < /proc/sys/kernel/random/boot_id || exit 125; printf "%s\\n" "$boot"; if [ -r "/proc/$1/stat" ]; then cat "/proc/$1/stat"; else printf "ABSENT\\n"; fi',
+    'IFS= read -r boot < /proc/sys/kernel/random/boot_id || exit 125; printf "%s\\n" "$boot"; if [ -d "/proc/$1" ]; then cat "/proc/$1/stat"; else printf "ABSENT\\n"; fi',
     'inspect-recorded-recovery-process', String(receipt.process.pid)], { timeout: 5000, maxBuffer: 8192 })
   const lines = stdout.trim().split('\n')
   if (lines.length !== 2) throw new Error('The container process observation was incomplete.')
