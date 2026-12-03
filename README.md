@@ -26,14 +26,14 @@ T-11 后端冻结 `604cef1`、最后两处能力文案修正 `0dbd02b` 已更新
 
 **T-12 模拟解析已完成本机专项验收、发布及协调者直接交接复核。** 最终生产冻结为 `489ec68`；后端定向单元 33、前端 31、真实核心/升级 20、耦合回归 99、真实存储/队列/生产 Worker 5 项通过，最终 Chrome 为 22 项断言、11 张截图，发布只读检查另 5 项。新面板明确不读取原件内容、不做 ASR/OCR、不调用外部服务；用于演示持久结果、有限重试和模拟用量。本批没有新增下载；冻结、自审、失败修正与证据边界见 task.md 第 27 节，最终复核见 §27.8，不把重跑累计成新覆盖或模型质量成绩。
 
-**T-13 正在开发，尚未验收或更新展示。** 本批接续稳定证据身份、来源版本、追加式纠错、旧版提示和当前面试检索；模拟来源不会因人工编辑变成真实原件证据，没有可靠定位就明确不可定位。用户已要求持续完成既定首版主线，普通开发不再逐批等待确认，但下载、真实供应商/费用/资料与公网发布仍分别受原关卡约束，进度见 task.md §28。
+**T-13 已完成本机实现、专项验证和发布，最终协调者直接交接复核待完成。** 稳定证据身份、来源版本、追加式纠错、旧版提示和当前面试检索已可操作；模拟来源不会因人工编辑变成真实原件证据，没有可靠定位就明确不可定位。源码冻结 `476ab66`，后端定向单元 49、组合前端 66、组合核心/升级 31、耦合回归 99、真实存储/队列/Worker 6 项；Chrome 最终 24 断言/11 图，发布只读检查另 8 项。组合结果、保留失败、首屏分包图谱和关闭诊断见 task.md §28，不把不同轮次相加成一次全套。用户已要求持续完成既定首版主线，普通开发不再逐批等待确认，但下载、真实供应商/费用/资料与公网发布仍分别受原关卡约束。
 
 ## 文档与目录
 
 | 路径 | 用途 |
 |---|---|
 | [prd.md](prd.md)、[design.md](design.md)、[task.md](task.md) | 需求、设计、任务与真实验收记录 |
-| `api/openapi.yaml` | 投递、日历、学习、总览、任务、素材、提醒/通知及模拟解析 API；生成 `web/src/api/schema.d.ts` |
+| `api/openapi.yaml` | 投递、日历、学习、总览、任务、素材、提醒/通知、模拟解析和版本化证据 API；生成 `web/src/api/schema.d.ts` |
 | `web/` | React、TypeScript、React Router、TanStack Query、RHF/Zod |
 | `server/` | Java 25 开发/编译/运行、Spring Boot、Security、MyBatis-Plus、Flyway |
 | `compose.yaml` | 独立、固定摘要的 MySQL 8.4 LTS，仅绑定本机 |
@@ -218,7 +218,13 @@ node scripts/assets.mjs status
 
 普通配置默认关闭，`local` profile 默认开启；可在 API 与 Worker 的环境中一致设置 `OFFERFLOW_PARSING_DEMO_ENABLED=false` 关闭。不能只改一端配置或以 Web 健康替代 Worker 就绪。结果与用量保存在 MySQL，刷新不会新建任务；每轮最多三次自动尝试，显式重试新增任务，但整组共享六次调用/600 模拟额度。账号和全实例还分别受 UTC 日 1,000/10,000 额度与 200/2,000 调用限制。
 
-已结算、处理中预留、用量未知分开显示；未知仍占额度，不假装免费。取消不发布迟到正文，也不抹去已发生的模拟用量。删除原件立即阻止新的解析读取，包括已完成正文；历史解析与账本的物理清理仍属于 T-14。真实识别、证据引用与转写修订没有因此完成。
+已结算、处理中预留、用量未知分开显示；未知仍占额度，不假装免费。取消不发布迟到正文，也不抹去已发生的模拟用量。删除原件立即阻止新的解析读取，包括已完成正文；历史派生内容的物理清理仍属于 T-14，不能抹去已发生的用量。真实识别仍未接入；下节的模拟证据引用与人工纠错不是对真实转写的验证。
+
+## 版本化证据与人工纠错
+
+进入某轮面试的证据页面，选择已核验原件及有效完成的解析，明确确认模拟说明后“采用为当前模拟证据”。读取不会自动创建证据。可逐片编辑文字或标记无法确认，填写原因后“保存为新版本”；旧正文和片段身份保留，不覆盖历史。当前面试内可按关键词查找当前有效版本。
+
+引用绑定片段和确切版本。已知存在新版时，迟到旧响应不能把旧版标成当前；并发冲突或服务错误保留草稿，不自动重基。错误片段链接明确拒绝，不悄悄展示其他片段或整篇正文。删除原件后，当前、历史、精确引用和搜索均不可继续读取该正文；完整派生清理接续 T-14。所有人工编辑仍标记 `demo-v1`/模拟，不能通过编辑制造真实来源或可用时间/区域定位。
 
 ## 先审查，再逐单元验证
 
@@ -232,7 +238,8 @@ npm --prefix web run test:unit -- src/components/BackendHealth.test.tsx \
   src/features/calendar/time.test.ts src/features/calendar/CalendarFlows.test.tsx \
   src/features/learning/LearningFlows.test.tsx src/features/OverviewPage.test.tsx \
   src/features/assets/InterviewAssets.test.tsx src/features/notifications/NotificationFlows.test.tsx \
-  src/features/parsing/MaterialParsing.test.tsx
+  src/features/parsing/MaterialParsing.test.tsx \
+  src/features/evidence/InterviewEvidence.test.tsx src/App.test.tsx
 node --test scripts/local.test.mjs
 ```
 
@@ -254,7 +261,7 @@ node --test scripts/local.test.mjs
   -Dmaven.repo.local="$PWD/../.cache/m2" verify
 ```
 
-Surefire 负责 `*Test`，Failsafe 默认排除 `RabbitBrokerIT`、`AssetStorageIT`、`ReminderDeliveryIT` 及 `ParsingCoreIT`、`ParsingMigrationIT`、`ParsingDeliveryIT`；这些需要显式选择和各自独立的环境，没有执行不计通过。普通 MySQL 集成不要求 broker；真实 broker 套件使用另一个预先准备的 `offerflow_jobs_test_*` 合成库，不能指向日常库或普通集成库。集成验证实际 HTTP、owner/CSRF/CAS、并发与回滚；升级核对旧数据、历史派发状态及已应用校验和。HTTP 测试显式启用与生产相同的 JMX。不会自动拉取 Testcontainers/Ryuk。
+Surefire 负责 `*Test`，Failsafe 默认排除 `RabbitBrokerIT`、`AssetStorageIT`、`ReminderDeliveryIT`、`ParsingCoreIT`、`ParsingMigrationIT`、`ParsingDeliveryIT` 和 `EvidenceMigrationIT`；这些需要显式选择和各自独立的环境，没有执行不计通过。普通 MySQL 集成不要求 broker；真实 broker 套件使用另一个预先准备的 `offerflow_jobs_test_*` 合成库，不能指向日常库或普通集成库。集成验证实际 HTTP、owner/CSRF/CAS、并发与回滚；升级核对旧数据、历史派发状态及已应用校验和。HTTP 测试显式启用与生产相同的 JMX。不会自动拉取 Testcontainers/Ryuk。
 
 broker 套件需将私有 `.env.jobs` 中的 `OFFERFLOW_RABBIT_*` 值安全传入进程环境，并指定 `OFFERFLOW_TEST_DB_URL`、`OFFERFLOW_TEST_WORKSPACE_ID` 和 `OFFERFLOW_TEST_RABBIT_CONTAINER`。测试会核对工作区/Compose 归属，且会停止/重启该专用 broker；不能连接其他环境。编译及单元通过后运行：
 
@@ -271,6 +278,8 @@ T-10 的 `AssetStorageIT` 需要真实私有存储、固定 Inspector、RabbitMQ
 T-11 的 `ReminderDeliveryIT` 显式使用新建 `offerflow_upgrade_reminderlive_<12位十六进制>` 库、随机队列和生产子 JVM；`OFFERFLOW_ASSETS_ENABLED=false` 隔离素材。该套件不停止共享 broker，而只删除自己的随机队列注入依赖故障。第 26 节列出本工作区命令和各层证据；关闭 Quartz 的三个显式扫描 case 不能算自动调度验收，其余五次执行默认开启真实 JDBC 调度。
 
 T-12 的 `ParsingCoreIT`/`ParsingMigrationIT` 使用新的 `offerflow_upgrade_parsingcore_*` 库；核心中的媒体事实 fixture 不冒充真实文件核验。`ParsingDeliveryIT` 另用 `offerflow_upgrade_parsinglive_*` 库、独立 bucket/队列/spool，真正上传并核验合成 WAV/PNG/PDF，再经生产 Worker 调用明确模拟的 Provider。它只停止自己创建的子进程，不停共享 broker/存储。命令、失败原始记录、时间加速与浏览器正常退避的区别见第 27 节。
+
+T-13 继续用独占的 `ParsingCoreIT`/`ParsingDeliveryIT`，并显式运行 `EvidenceMigrationIT` 的 V10→V11 升级。真实 Chrome 另外使用新 schema/bucket/路由与 4197/8097，不写入展示数据。首屏图谱来自实际 CDP 响应体：本版完整登录 JS 为 451,308 decoded bytes，登录前认证业务路由 chunk 为 0；不是压缩传输量、时延或其他版本的比较成绩。14 个旧/新路由与显式加载失败恢复的结果见第 28 节。
 
 报告分别在 `server/target/surefire-reports/`、`server/target/failsafe-reports/`；前端构建在 `web/dist/`。实际执行结果、审查摘要及浏览器证据统一登记在 `task.md`，这些命令本身不是通过证据。
 
