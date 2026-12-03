@@ -49,7 +49,7 @@ export function CalendarPage() {
     queryFn: ({ signal }) => learningApi.task(user.id, taskId!, signal),
   })
   const requestedEvent = useQuery({
-    queryKey: ['calendar-event', user.id, eventId],
+    queryKey: ['calendar-event', user.id, eventId], staleTime: 0,
     enabled: () => isCurrentUser(user.id) && Boolean(eventId && z.uuid().safeParse(eventId).success),
     queryFn: ({ signal }) => calendarApi.event(user.id, eventId!, signal),
   })
@@ -62,11 +62,11 @@ export function CalendarPage() {
     setParams({}, { replace: true })
   }, [requestedTask.data, taskId, eventId, settings.data, setParams])
   useEffect(() => {
-    if (!requestedEvent.data || !eventId) return
+    if (!eventId || !requestedEvent.isSuccess || requestedEvent.fetchStatus !== 'idle') return
     setEditor({ kind: 'event', record: requestedEvent.data })
     setSelectedDay(localDate(requestedEvent.data.starts_at, zone))
     setParams({}, { replace: true })
-  }, [requestedEvent.data, eventId, zone, setParams])
+  }, [requestedEvent.data, requestedEvent.isSuccess, requestedEvent.fetchStatus, eventId, zone, setParams])
   useEffect(() => {
     const applicationId = params.get('application')
     const interviewId = params.get('interview')
@@ -116,7 +116,7 @@ export function CalendarPage() {
       onClose={() => { setSettingsEditor(null); settingsAction.current?.focus() }} onReload={setSettingsEditor} />}
     {saved && <p className="success-notice" role="status">{saved}</p>}
     {invalidLink && <ErrorNotice error={new Error('日历链接中的记录编号无效，请从投递详情或日历重新进入。')} />}
-    {eventId && !invalidLink && requestedEvent.isPending && <Loading text="正在读取预约…" />}
+    {eventId && !invalidLink && (requestedEvent.isPending || requestedEvent.fetchStatus !== 'idle') && <Loading text="正在读取预约…" />}
     <ErrorNotice error={requestedEvent.error} onRetry={() => { void requestedEvent.refetch() }} />
     {taskId && !invalidLink && requestedTask.isPending && <Loading text="正在读取待安排的学习任务…" />}
     <ErrorNotice error={requestedTask.error} onRetry={() => { void requestedTask.refetch() }} />
