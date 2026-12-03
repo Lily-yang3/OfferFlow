@@ -121,6 +121,46 @@ public final class TranscriptAssembler {
 		if (media.format().kind() == AssetModels.Kind.PDF && pages.size() != media.pages()) throw new ParsingFailure(Problem.MISSING_CHUNKS);
 	}
 
+	public static List<Segment> unlocated(ProviderResult response) {
+		if (response == null || response.audio() == null || !response.audio().isEmpty() || response.fragments() == null
+				|| response.fragments().size() != 1 || response.fragments().getFirst() == null
+				|| response.fragments().getFirst().page() != null) throw invalid();
+		var fragment = response.fragments().getFirst();
+		var text = fragment.text();
+		if (text == null || text.length() > 8000) throw invalid();
+		var result = new ArrayList<Segment>();
+		if (fragment.unrecognized()) result.add(new Segment("s1", null, null, null, text, true));
+		else {
+			for (int offset = 0; offset < text.length();) {
+				int end = Math.min(offset + 1000, text.length());
+				if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))) end--;
+				result.add(new Segment("s" + (result.size() + 1), null, null, null, text.substring(offset, end), false));
+				offset = end;
+			}
+		}
+		validateUnlocated(result);
+		return List.copyOf(result);
+	}
+
+	static void validateUnlocated(List<Segment> segments) {
+		// Preserving surrogate pairs can require a ninth part without increasing the 8000-character total.
+		if (segments == null || segments.isEmpty() || segments.size() > 9) throw invalid();
+		int total = 0;
+		boolean recognized = false;
+		for (int index = 0; index < segments.size(); index++) {
+			var part = segments.get(index);
+			if (part == null || !("s" + (index + 1)).equals(part.id()) || part.startMillis() != null || part.endMillis() != null
+					|| part.page() != null || part.text() == null || part.text().length() > 1000
+					|| (part.unrecognized() && (!part.text().isEmpty() || segments.size() != 1))
+					|| part.text().codePoints().anyMatch(value -> (value >= 0xd800 && value <= 0xdfff)
+						|| (Character.isISOControl(value) && value != '\n' && value != '\t'))) throw invalid();
+			total += part.text().length();
+			recognized |= part.text().codePoints().anyMatch(value ->
+				!Character.isWhitespace(value) && !Character.isSpaceChar(value) && value != 0xfeff);
+		}
+		if (total > 8000 || !recognized && !segments.getFirst().unrecognized()) throw invalid();
+	}
+
 	private static void text(String text, boolean unrecognized) {
 		if (text == null || text.length() > MAX_TEXT || text.codePoints().anyMatch(Character::isISOControl)
 				|| (unrecognized ? !text.isEmpty() : text.isBlank())) throw invalid();

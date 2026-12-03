@@ -15,9 +15,9 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
 import javax.imageio.ImageIO;
 
-final class SyntheticAssets {
+public final class SyntheticAssets {
 	private SyntheticAssets() {}
-	static byte[] image(String format, int width, int height) throws Exception {
+	public static byte[] image(String format, int width, int height) throws Exception {
 		var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
 		var graphics = image.createGraphics();
 		graphics.setColor(new java.awt.Color(38, 98, 70)); graphics.fillRect(0, 0, width, height); graphics.dispose();
@@ -26,7 +26,7 @@ final class SyntheticAssets {
 			return output.toByteArray();
 		}
 	}
-	static byte[] wav() {
+	public static byte[] wav() {
 		var data = ByteBuffer.allocate(16_044).order(ByteOrder.LITTLE_ENDIAN);
 		data.put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(16_036)
 			.put("WAVEfmt ".getBytes(StandardCharsets.US_ASCII)).putInt(16).putShort((short) 1).putShort((short) 1)
@@ -74,8 +74,8 @@ final class SyntheticAssets {
 		var crc = new java.util.zip.CRC32(); crc.update(type); crc.update(data);
 		output.writeInt(data.length); output.write(type); output.write(data); output.writeInt((int) crc.getValue());
 	}
-	static String sha256(byte[] bytes) throws Exception { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
-	static byte[] pdf(int pages, boolean encrypted, int drawings) throws Exception {
+	public static String sha256(byte[] bytes) throws Exception { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
+	public static byte[] pdf(int pages, boolean encrypted, int drawings) throws Exception {
 		var objects = new ArrayList<byte[]>();
 		objects.add(ascii("<< /Type /Catalog /Pages 2 0 R >>"));
 		var kids = new StringBuilder();

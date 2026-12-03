@@ -119,7 +119,7 @@ public class AgentTools {
 			var matches = document.items().stream().filter(item -> !item.unrecognized() && item.text().toLowerCase(Locale.ROOT).contains(query)).toList();
 			total += matches.size();
 			for (var item : matches.stream().limit(limit).toList()) {
-				result.add(new SearchHit(item.id(), source.revisionId(), source.assetId(), item.text(), true));
+				result.add(new SearchHit(item.id(), source.revisionId(), source.assetId(), item.text(), document.revision().simulated()));
 			}
 		}
 		return new SearchResult(List.copyOf(result), total, total > result.size());

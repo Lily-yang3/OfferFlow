@@ -18,6 +18,8 @@ import dev.offerflow.common.ListQuery.Page;
 import dev.offerflow.evidence.EvidenceModels.*;
 import dev.offerflow.jobs.*;
 import dev.offerflow.parsing.*;
+import dev.offerflow.providers.OpenAiSettings;
+import dev.offerflow.providers.ProviderChoice;
 
 @Service
 @Validated
@@ -50,6 +52,10 @@ public class EvidenceService {
 		var original = lockedOriginal(owner, asset);
 		if (original.version() != input.assetVersion()) throw AppException.conflict();
 		var source = lockedSource(owner, original, input.parseId());
+		if (!ProviderChoice.acknowledged(DemoProvider.VERSION.equals(source.processorVersion()) ? ProviderChoice.DEMO : ProviderChoice.OPENAI,
+				input.demoAcknowledged(), input.sourceAcknowledged())) {
+			throw new AppException(HttpStatus.BAD_REQUEST, "SOURCE_ACKNOWLEDGEMENT_REQUIRED", "请明确确认所选解析来源与定位限制。");
+		}
 		if (source.job().version() != input.parseJobVersion()) throw AppException.conflict();
 		var document = mapper.lock(owner, asset);
 		if ((document == null ? 0 : document.version()) != input.documentVersion()) throw AppException.conflict();
@@ -64,9 +70,10 @@ public class EvidenceService {
 			mapper.insertDocument(document);
 		}
 		var fragments = mapper.fragments(owner, document.id(), source.id());
+		var segments = evidenceSegments(source);
 		if (fragments.isEmpty()) {
 			var created = new ArrayList<FragmentRow>();
-			for (var segment : source.result().segments()) {
+			for (var segment : segments) {
 				var fragment = new FragmentRow(UUID.randomUUID(), owner, document.id(), asset, source.id(),
 					segment.id(), created.size() + 1, segment.startMillis(), segment.endMillis(), segment.page());
 				mapper.insertFragment(fragment); created.add(fragment);
@@ -81,12 +88,15 @@ public class EvidenceService {
 		}
 		var bodies = new ArrayList<Body>();
 		for (int index = 0; index < fragments.size(); index++) {
-			var segment = source.result().segments().get(index);
+			var segment = segments.get(index);
 			var fragment = fragments.get(index);
 			bodies.add(new Body(fragment.id(), fragment.position(), segment.text(), segment.unrecognized()));
 		}
-		return append(original, document, current, candidate, source, bodies, ChangeKind.PARSE_IMPORT,
-			"明确采用已完成的模拟解析；不代表原件内容识别或验证。");
+		var reason = DemoProvider.VERSION.equals(source.processorVersion()) ? "明确采用已完成的模拟解析；不代表原件内容识别或验证。"
+				: source.simulated() ? "明确采用本机协议桩的响应；不是外部识别结果，也没有可靠位置。"
+				: "明确采用模型解析结果；文字仍需核对，不具有可靠时间或页码定位。";
+		if (segments.size() != source.result().segments().size()) reason += "纯空白分段不生成证据条目，完整返回文本仍保留在解析记录。";
+		return append(original, document, current, candidate, source, bodies, ChangeKind.PARSE_IMPORT, reason);
 	}
 
 	public Document edit(@NotNull UUID owner, @NotNull UUID evidence, @NotNull UUID key, @NotNull @Valid Edit input) {
@@ -174,7 +184,7 @@ public class EvidenceService {
 		var now = jobMapper.now();
 		var row = new RevisionRow(id, document.ownerId(), document.id(), original.id(), source.id(),
 			Math.addExact(document.version(), 1), previous == null ? null : previous.id(),
-			source.sourceVersion(), source.sourceSha256(), source.processorVersion(), true,
+			source.sourceVersion(), source.sourceSha256(), source.processorVersion(), source.simulated(),
 			RequestHash.of(json, source.result()), RequestHash.of(json, bodies), kind, reason, now);
 		mapper.insertRevision(row);
 		for (var body : bodies) mapper.insertBody(row, body);
@@ -184,7 +194,7 @@ public class EvidenceService {
 
 	private Document view(AssetModels.Row original, DocumentRow document, RevisionRow row) {
 		var source = source(original.ownerId(), original, row.parseId(), "EVIDENCE_SOURCE_UNAVAILABLE");
-		if (!row.simulated() || row.sourceVersion() != source.sourceVersion()
+		if (row.simulated() != source.simulated() || row.sourceVersion() != source.sourceVersion()
 				|| !row.sourceSha256().equals(source.sourceSha256()) || !row.processorVersion().equals(source.processorVersion())
 				|| !row.checkpointSha256().equals(RequestHash.of(json, source.result()))) {
 			throw new IllegalStateException("Evidence revision source binding changed");
@@ -201,7 +211,7 @@ public class EvidenceService {
 			if (!fragments.get(index).id().equals(bodies.get(index).id())) throw new IllegalStateException("Evidence identity changed");
 		}
 		var items = bodies.stream().map(body -> new Fragment(body.id(), body.position(), body.text(), body.unrecognized(),
-			new Locator(false, "SIMULATED_SOURCE"))).toList();
+			new Locator(false, row.simulated() ? "SIMULATED_SOURCE" : "PROVIDER_NO_LOCATOR"))).toList();
 		return new Document(document.id(), original.id(), original.applicationId(), original.interviewId(),
 			original.fileName(), original.kind(), document.version(), revision(row, document.version()), items);
 	}
@@ -222,14 +232,15 @@ public class EvidenceService {
 				|| !Objects.equals(source.sourceSha256(), original.sha256())) {
 			throw conflict(unavailable, "解析来源尚未有效完成或已失效，不能返回或建立这份证据正文。");
 		}
-		if (!source.simulated() || !source.result().simulated() || !DemoProvider.VERSION.equals(source.processorVersion())) {
+		if (source.simulated() != source.result().simulated() || !(DemoProvider.VERSION.equals(source.processorVersion()) && source.simulated()
+				|| OpenAiSettings.PARSE_VERSION.equals(source.processorVersion()))) {
 			throw new IllegalStateException("Unsupported evidence provenance");
 		}
 		return source;
 	}
 
 	private static void verifyFragments(ParsingModels.View source, List<FragmentRow> fragments) {
-		var segments = source.result().segments();
+		var segments = evidenceSegments(source);
 		if (fragments.size() != segments.size()) throw new IllegalStateException("Evidence source fragments changed");
 		for (int index = 0; index < segments.size(); index++) {
 			var segment = segments.get(index);
@@ -238,6 +249,11 @@ public class EvidenceService {
 					|| !Objects.equals(fragment.startMillis(), segment.startMillis())
 					|| !Objects.equals(fragment.endMillis(), segment.endMillis()) || !Objects.equals(fragment.page(), segment.page())) {
 				throw new IllegalStateException("Evidence source locator changed");
+			}
+			private static List<ParsingModels.Segment> evidenceSegments(ParsingModels.View source) {
+				var segments = source.result().segments();
+				return OpenAiSettings.PARSE_VERSION.equals(source.processorVersion())
+					? segments.stream().filter(part -> part.unrecognized() || !EvidenceRules.blank(part.text())).toList() : segments;
 			}
 		}
 	}

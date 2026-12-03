@@ -267,7 +267,7 @@ describe('plan review, confirmation and owned request boundaries', () => {
     capabilities.demo_enabled = false
     fetcher(); mount()
     await screen.findByText(/缺少明确可用窗口/)
-    expect(screen.getByText(/当前部署未开启模拟能力/)).toBeVisible()
+    expect(screen.getByText(/当前部署未开启此来源的处理方式/)).toBeVisible()
     expect(screen.getByRole('button', { name: '编辑任务与安排' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '获取服务端确认（尚不执行）' })).toBeDisabled()
     expect(writes()).toHaveLength(0)

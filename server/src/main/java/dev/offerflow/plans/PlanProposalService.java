@@ -46,7 +46,10 @@ public class PlanProposalService {
 				slot, List.of()));
 		}
 		return new Draft(List.copyOf(items), List.of(
-			"DETERMINISTIC_JAVA_STUB / DEMO_CREDIT: suggestions are not model-quality evidence.",
+			dev.offerflow.agents.AgentRules.VERSION.equals(report.modelVersion())
+				? "DETERMINISTIC_JAVA_STUB / DEMO_CREDIT: suggestions are not model-quality evidence."
+				: report.simulated() ? "OPENAI_PROTOCOL_LOOPBACK: protocol validation is not evidence of model quality or provider billing."
+				: "OPENAI_PROTOCOL: review every citation and suggestion; configured USD estimates are not provider invoices.",
 			"Duration and deadline come from the selected read-only proposal; neither is a completion or mastery fact.",
 			"No explicit availability means no schedulable time. Only an authenticated version-bound confirmation creates resources."), report);
 	}

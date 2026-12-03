@@ -8,7 +8,7 @@ import { Loading } from '../../components/Feedback'
 import { validZone } from '../calendar/time'
 import type { AnalysisContext } from './AnalysisPages'
 import { analysisKeys, unreadableFailure } from './state'
-import { AnalysisError, analysisProblems, reasonText, recordedTime, toolNames } from './presentation'
+import { AnalysisError, analysisProblems, modelName, reasonText, recordedTime, toolNames } from './presentation'
 
 function evidencePath(context: AnalysisContext, asset: string, revision: string, evidence?: string) {
   const search = new URLSearchParams({ asset, revision })
@@ -50,10 +50,13 @@ function CitationLinks({ context, input, items }: { context: AnalysisContext; in
 }
 
 export function ReviewReport({ context, input, report }: { context: AnalysisContext; input: AnalysisInputSnapshot; report: StructuredReview }) {
-  return <article className="analysis-report" aria-label="结构化模拟报告">
-    <h2>结构化模拟报告</h2><p className="muted">{report.model_version} · schema {report.schema_version} · 模拟，不是质量保证</p>
+  const demo = report.model_version === 'demo-agent-v1'
+  const title = demo ? '结构化模拟报告' : '结构化协议报告'
+  return <article className="analysis-report" aria-label={title}>
+    <h2>{title}</h2><p className="muted">{report.model_version} · schema {report.schema_version} · {demo ? '模拟，不是质量保证'
+      : report.simulated ? '本机协议桩，不是实际模型结论' : '外部模型响应，仍须人工核对'}</p>
     {([
-      ['observations', '观察 · 仅限所选模拟证据'],
+      ['observations', demo ? '观察 · 仅限所选模拟证据' : '观察 · 仅限所选来源，不代表事实保证'],
       ['inferences', '推断 · 不等同于事实'],
       ['recommendations', '建议 / 候选练习 · 不自动创建正式任务'],
     ] as const).map(([field, title]) => <section key={field} className="analysis-report-group"><h3>{title}</h3>
@@ -62,7 +65,7 @@ export function ReviewReport({ context, input, report }: { context: AnalysisCont
       </div>)}</section>)}
     <section className="analysis-report-group"><h3>证据不足与限制</h3>
       {report.missing_information.length ? <ul>{report.missing_information.map((reason, index) => <li key={index}>{reasonText(reason)}</li>)}</ul>
-        : <p>服务端未列出额外缺失项；这不代表真实证据充分，也不代表模拟内容可信。</p>}</section>
+        : <p>服务端未列出额外缺失项；这不代表真实证据充分，也不代表输出内容可信。</p>}</section>
     <details className="analysis-snapshot"><summary>报告的全部版本化引用</summary><CitationLinks context={context} input={input} items={report.sources} /></details>
     <p className="analysis-warning">报告建议与只读候选本身不是正式任务。需在计划审核页逐项审阅、获取版本确认并明确提交；本页不会直接写入任务、日程或提醒。</p>
     <Link className="back-link" to={`${context.base}/${input.run_id}/plans`}>查看这次分析的计划草稿与审核 →</Link>
@@ -105,7 +108,7 @@ export function ActionRecord({ context, run, action }: { context: AnalysisContex
   })
   useEffect(() => { if (unreadableFailure(detail.error)) context.guard.revoke(detail.error) }, [detail.error, context.guard])
   return <article className="analysis-action">
-    <h3>步骤 {action.sequence} · {action.kind === 'MODEL' ? '确定性模拟模型' : toolNames[action.name] ?? action.name}</h3>
+    <h3>步骤 {action.sequence} · {action.kind === 'MODEL' ? modelName(run) : toolNames[action.name] ?? action.name}</h3>
     <p className="muted">{actionStates[action.state]} · {action.input_id === run.input.id ? '本次输入' : '历史输入步骤'}
       {' · '}{recordedTime(action.started_at, context.user.time_zone)} · {action.elapsed_millis === null ? '耗时未确认' : `${action.elapsed_millis} ms`}</p>
     {action.summary && <p className="preserve-lines">{action.summary}</p>}

@@ -2,11 +2,25 @@ package dev.offerflow.parsing;
 
 import java.time.Instant;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 public final class UsageModels {
 	private UsageModels() {}
 	public enum State { RESERVED, SETTLED, UNKNOWN }
-	public record Quote(String currency, String priceVersion, Long unitPriceMicros, long maximumUnits) {}
+	public record Limits(long requestMicros, long ownerDailyMicros, long globalDailyMicros) {}
+	public record Quote(String currency, String priceVersion, Long unitPriceMicros, long maximumUnits,
+		@JsonInclude(JsonInclude.Include.NON_NULL) Limits limits,
+		@JsonInclude(JsonInclude.Include.NON_NULL) String policyJson,
+		@JsonInclude(JsonInclude.Include.NON_NULL) String scope) {
+		public Quote(String currency, String priceVersion, Long unitPriceMicros, long maximumUnits) {
+			this(currency, priceVersion, unitPriceMicros, maximumUnits, null, null, null);
+		}
+		public boolean simulated() {
+			if ("DEMO_CREDIT".equals(currency) || "openai-loopback".equals(scope)) return true;
+			if ("USD".equals(currency) && "openai".equals(scope)) return false;
+			throw new IllegalStateException("Unsupported usage provenance");
+		}
+	}
 	public record Budget(String budgetKey, UUID ownerId, long limitMicros, long heldMicros, long settledMicros,
 		int callLimit, int calls) {}
 	public record Reservation(UUID id, UUID ownerId, UUID parseId, UUID jobId, UUID stepId, long generation,

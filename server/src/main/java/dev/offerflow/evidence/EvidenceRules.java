@@ -47,7 +47,7 @@ public final class EvidenceRules {
 
 	private static boolean invalidSurrogate(int value) { return value >= 0xd800 && value <= 0xdfff; }
 
-	private static boolean blank(String value) {
+	static boolean blank(String value) {
 		// Include browser trim's non-breaking spaces and BOM without trimming stored evidence.
 		return value.codePoints().allMatch(point -> Character.isWhitespace(point) || Character.isSpaceChar(point) || point == 0xfeff);
 	}

@@ -76,17 +76,19 @@ function PlanContent({ scope, id, user, guard }: { scope: PlanScope; id?: string
   if (context.isPending) return <main className="page narrow-page"><Loading text="正在核对计划来源与账号…" /></main>
   if (!context.data) return <main className="page narrow-page"><PlanError error={context.error} retry={() => { void context.refetch() }} /></main>
   const value: PlanContext = { scope, guard, user, ...context.data, base,
-    commandsAllowed: context.isSuccess && capability.isSuccess && !capability.isFetching && capability.data.demo_enabled,
+    commandsAllowed: context.isSuccess && capability.isSuccess && !capability.isFetching && (context.data.analysis.model_version === 'demo-agent-v1'
+      ? capability.data.demo_enabled : capability.data.real_provider_enabled),
     checking: context.isFetching, readError: context.error, reload: () => { void context.refetch() } }
   return <main className="page narrow-page plans-page">
     <Link className="back-link" to={id ? base : base.slice(0, -6)}>← {id ? '返回这次分析的计划列表' : '返回复盘报告'}</Link>
     {!context.isError && <div className="page-heading"><div><span className="section-label">明确来源 · 逐项审核 · 版本确认</span>
       <h1>{id ? '审核准备计划' : '这次分析的计划草稿'}</h1>
       <p className="detail-job">{value.application.company_name} · {value.interview.round_name}</p></div></div>}
-    <PlanBoundary />
+    <PlanBoundary analysis={value.analysis} />
     <PlanError error={capability.error} retry={() => { void capability.refetch() }} />
-    {capability.isPending && <Loading text="正在读取模拟能力…" />}
-    {capability.isSuccess && !capability.data.demo_enabled && <p className="plan-warning">当前部署未开启模拟能力，新增草稿、确认和正式提交入口不可用。已有记录可只读核对。</p>}
+    {capability.isPending && <Loading text="正在读取处理能力…" />}
+    {capability.isSuccess && !(value.analysis.model_version === 'demo-agent-v1' ? capability.data.demo_enabled : capability.data.real_provider_enabled)
+      && <p className="plan-warning">当前部署未开启此来源的处理方式，新增草稿、确认和正式提交入口不可用。已有记录可只读核对。</p>}
     {id ? <PlanDetail context={value} id={id} /> : <PlanList context={value} />}
   </main>
 }
@@ -146,12 +148,14 @@ function PlanList({ context }: { context: PlanContext }) {
         <label className="plan-check"><input type="checkbox" checked={reviewed === fingerprint} disabled={!current}
           onChange={event => setReviewed(event.target.checked ? fingerprint : null)} />明确采用显示的输入、提案和日历版本</label>
         <label className="plan-check"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-          我理解这些是模拟建议；创建草稿不会写入正式任务、日程或提醒</label>
+          {analysis.model_version === 'demo-agent-v1' ? '我理解这些是模拟建议；创建草稿不会写入正式任务、日程或提醒'
+            : '我已核对协议报告及其来源限制；建议不是事实保证，创建草稿不写入正式任务、日程或提醒'}</label>
         <button className="button" disabled={!current || reviewed !== fingerprint || !acknowledged}
           onClick={() => {
             if (current && reviewed === fingerprint && acknowledged && calendar.data) create.mutate({
               analysis_id: analysis.id, analysis_version: analysis.version, input_id: analysis.input.id,
-              proposal_action_id: proposal, calendar_revision: calendar.data.revision, demo_acknowledged: true,
+              proposal_action_id: proposal, calendar_revision: calendar.data.revision,
+              ...(analysis.model_version === 'demo-agent-v1' ? { demo_acknowledged: true } : { source_acknowledged: true }),
             })
           }}>创建计划草稿（不执行）</button>
       </fieldset>
@@ -169,7 +173,8 @@ function PlanList({ context }: { context: PlanContext }) {
       {!records.isError && !listProblem && records.data?.pages.every(page => !page.items.length) && <p className="empty-panel">这次分析还没有可读计划；不会把建议当作已创建任务。</p>}
       {!records.isError && !listProblem && records.data?.pages.flatMap(page => page.items).map(plan => <article className="panel plan-list-item" key={plan.id}>
         <h3><Link to={`${context.base}/${plan.id}`}>{plan.items[0].title}</Link></h3>
-        <p>{planStates[plan.state]} · 版本 {plan.revision} · {plan.items.length} 项 · 模拟来源</p>
+        <p>{planStates[plan.state]} · 版本 {plan.revision} · {plan.items.length} 项 · {analysis.model_version === 'demo-agent-v1'
+          ? '模拟来源' : plan.simulated ? '本机协议桩来源' : '协议响应来源'}</p>
         {!!plan.outdated_reasons.length && <p className="plan-warning">来源或日历已变化，需重新核对。</p>}
         <Link className="back-link" to={`${context.base}/${plan.id}`}>查看来源、编辑与版本审核 →</Link>
       </article>)}

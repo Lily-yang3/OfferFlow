@@ -85,6 +85,33 @@ class TranscriptAssemblerTest {
 			new Segment("s1", 0L, 1001L, null, "outside source", false))), Problem.INVALID_RESPONSE);
 	}
 
+	@Test void protocolTextAtTheUtf16LimitIsLosslessWithoutSplittingSurrogatePairsOrInventingLocations() {
+		var original = "a" + "\uD83D\uDE00".repeat(3999) + "b";
+		assertThat(original.length()).isEqualTo(8000);
+		var result = TranscriptAssembler.unlocated(new ProviderResult(null, List.of(), List.of(new Fragment(null, original, false))));
+		assertThat(result).hasSize(9).allSatisfy(part -> {
+			assertThat(part.text().length()).isBetween(1, 1000);
+			assertThat(part.text().codePoints().anyMatch(value -> value >= 0xd800 && value <= 0xdfff)).isFalse();
+			assertThat(part.startMillis()).isNull(); assertThat(part.endMillis()).isNull(); assertThat(part.page()).isNull();
+		});
+		assertThat(result.stream().map(Segment::text).collect(java.util.stream.Collectors.joining())).isEqualTo(original);
+		assertProblem(() -> TranscriptAssembler.unlocated(new ProviderResult(null, List.of(), List.of(new Fragment(null, original + "x", false)))),
+			Problem.INVALID_RESPONSE);
+		assertProblem(() -> TranscriptAssembler.validateUnlocated(java.util.stream.IntStream.rangeClosed(1, 9)
+			.mapToObj(index -> new Segment("s" + index, null, null, null, "x".repeat(1000), false)).toList()), Problem.INVALID_RESPONSE);
+		assertProblem(() -> TranscriptAssembler.unlocated(new ProviderResult(null, List.of(), List.of(new Fragment(null, "unpaired \uD800", false)))),
+			Problem.INVALID_RESPONSE);
+	}
+
+	@Test void protocolWhitespaceAcrossChunkBoundariesIsPreservedButEntirelyBlankSuccessIsRejected() {
+		var original = "x" + " ".repeat(7999);
+		var result = TranscriptAssembler.unlocated(new ProviderResult(60L, List.of(), List.of(new Fragment(null, original, false))));
+		assertThat(result).hasSize(8);
+		assertThat(result.stream().map(Segment::text).collect(java.util.stream.Collectors.joining())).isEqualTo(original);
+		assertProblem(() -> TranscriptAssembler.unlocated(new ProviderResult(60L, List.of(),
+			List.of(new Fragment(null, " \t\n\u00a0\ufeff", false)))), Problem.INVALID_RESPONSE);
+	}
+
 	private static Media audio(long duration) { return new Media(Format.WAV, "a".repeat(64), 100, duration, null, null, null); }
 	private static void assertProblem(Runnable action, Problem problem) {
 		assertThatExceptionOfType(ParsingFailure.class).isThrownBy(action::run).satisfies(error -> assertThat(error.problem()).isEqualTo(problem));

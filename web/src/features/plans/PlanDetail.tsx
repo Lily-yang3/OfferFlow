@@ -62,7 +62,7 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
       const entry = history.find(item => item.input.id === plan.binding.input_id)
       const selected = entry && snapshotInput(entry.input)
       const report = entry?.outcome?.report
-      if (!entry || entry.input.content_sha256 !== plan.binding.input_sha256 || !selected || !report
+      if (!entry || entry.input.content_sha256 !== plan.binding.input_sha256 || !selected || !report || report.simulated !== plan.simulated
         || plan.assessments.some(assessment => assessment.sources.some(reference =>
           !selected.sources.some(source => source.revision_id === reference.revision_id)
           || !report.sources.some(source => source.evidence_id === reference.evidence_id && source.revision_id === reference.revision_id)))) {
@@ -194,7 +194,8 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
   return <>
     <PlanError error={recoveryProblem} />
     <section className="panel plan-section">
-      <div className="section-heading"><div><h2>{planStates[plan.state]}</h2><p>计划版本 {plan.revision} · 模拟来源标记保留</p></div>
+      <div className="section-heading"><div><h2>{planStates[plan.state]}</h2><p>计划版本 {plan.revision} · {context.analysis.model_version === 'demo-agent-v1'
+        ? '模拟来源标记保留' : plan.simulated ? '本机协议桩来源标记保留' : '协议来源标记保留'}</p></div>
         <button className="button button--plain" disabled={!idle} onClick={() => { void refresh() }}>刷新审核快照</button></div>
       {(!sourceCurrent || plan.outdated_reasons.length > 0) && <div className="plan-warning">
         <strong>来源或日历已变化，不能沿用旧确认</strong>

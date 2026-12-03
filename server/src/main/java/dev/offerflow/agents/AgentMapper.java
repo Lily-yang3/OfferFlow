@@ -11,14 +11,14 @@ import dev.offerflow.common.PageCursor;
 public interface AgentMapper {
 	String RUN = """
 		id,owner_id,application_id,interview_id,model_version,scenario,version,input_revision,execution_sequence,
-		action_sequence,tool_calls,active_millis,held_millis,unknown_millis,problem,cancelled_at,redacted_at,created_at,updated_at
+		action_sequence,tool_calls,active_millis,held_millis,unknown_millis,problem,cancelled_at,redacted_at,created_at,updated_at,quote_json
 		""";
 	String INPUT = "id,owner_id,run_id,revision,content_json,content_sha256,created_at";
 	String SOURCE = "owner_id,run_id,input_id,asset_id,asset_version,document_id,revision_id,required_source";
 	String EXECUTION = "id,owner_id,run_id,input_id,sequence,job_id,created_at";
 	String ACTION = """
 		id,owner_id,run_id,execution_id,input_id,sequence,kind,name,parent_id,tool_index,step_id,generation,worker_id,
-		reservation_id,state,request_json,response_json,summary,problem,allowance_millis,elapsed_millis,started_at,finished_at
+		reservation_id,state,request_json,response_json,summary,problem,allowance_millis,elapsed_millis,started_at,finished_at,provider_state_json
 		""";
 
 	@Select("SELECT " + RUN + " FROM agent_runs WHERE owner_id=#{owner} AND id=#{id}")
@@ -26,10 +26,10 @@ public interface AgentMapper {
 	@Select("SELECT " + RUN + " FROM agent_runs WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
 	Row lock(@Param("owner") UUID owner, @Param("id") UUID id);
 	@Insert("""
-		INSERT INTO agent_runs (id,owner_id,application_id,interview_id,model_version,scenario,created_at,updated_at)
-		VALUES (#{id},#{owner},#{request.applicationId},#{request.interviewId},'demo-agent-v1',#{request.scenario},#{now},#{now})
+		INSERT INTO agent_runs (id,owner_id,application_id,interview_id,model_version,scenario,created_at,updated_at,quote_json)
+		VALUES (#{id},#{ownerId},#{applicationId},#{interviewId},#{modelVersion},#{scenario},#{createdAt},#{updatedAt},#{quoteJson})
 		""")
-	void insert(@Param("owner") UUID owner, @Param("id") UUID id, @Param("request") Create request, @Param("now") Instant now);
+	void insert(Row row);
 
 	@Insert("""
 		INSERT INTO agent_inputs (id,owner_id,run_id,revision,content_json,content_sha256,created_at)
@@ -85,10 +85,12 @@ public interface AgentMapper {
 	int reserveAction(@Param("row") Row row, @Param("tools") int tools, @Param("allowance") long allowance, @Param("now") Instant now);
 	@Update("""
 		UPDATE agent_actions SET state=#{state},response_json=#{response},summary=#{summary},problem=#{problem},
-			elapsed_millis=#{elapsed},finished_at=#{now} WHERE owner_id=#{row.ownerId} AND id=#{row.id} AND state='STARTED'
+			elapsed_millis=#{elapsed},finished_at=#{now},provider_state_json=#{providerState}
+		WHERE owner_id=#{row.ownerId} AND id=#{row.id} AND state='STARTED'
 		""")
 	int finishAction(@Param("row") Action row, @Param("state") ActionState state, @Param("response") String response,
-		@Param("summary") String summary, @Param("problem") Problem problem, @Param("elapsed") long elapsed, @Param("now") Instant now);
+		@Param("summary") String summary, @Param("problem") Problem problem, @Param("elapsed") long elapsed, @Param("now") Instant now,
+		@Param("providerState") String providerState);
 	@Update("""
 		UPDATE agent_runs SET version=version+1,active_millis=active_millis+#{elapsed},
 			held_millis=held_millis-#{allowance},unknown_millis=unknown_millis+#{unknown},updated_at=#{now}
@@ -97,7 +99,7 @@ public interface AgentMapper {
 	int account(@Param("owner") UUID owner, @Param("run") UUID run, @Param("allowance") long allowance,
 		@Param("elapsed") long elapsed, @Param("unknown") long unknown, @Param("now") Instant now);
 	@Update("""
-		UPDATE agent_actions SET state='REJECTED',problem=#{problem},summary=#{summary}
+		UPDATE agent_actions SET state='REJECTED',problem=#{problem},summary=#{summary},provider_state_json=NULL
 		WHERE owner_id=#{owner} AND id=#{id} AND state='COMPLETED'
 		""")
 	int reject(@Param("owner") UUID owner, @Param("id") UUID id, @Param("problem") Problem problem, @Param("summary") String summary);
@@ -133,7 +135,7 @@ public interface AgentMapper {
 	int redactRun(@Param("owner") UUID owner, @Param("run") UUID run, @Param("now") Instant now);
 	@Update("UPDATE agent_inputs SET content_json=NULL WHERE owner_id=#{owner} AND run_id=#{run}")
 	void redactInputs(@Param("owner") UUID owner, @Param("run") UUID run);
-	@Update("UPDATE agent_actions SET request_json=NULL,response_json=NULL,summary=NULL WHERE owner_id=#{owner} AND run_id=#{run}")
+	@Update("UPDATE agent_actions SET request_json=NULL,response_json=NULL,summary=NULL,provider_state_json=NULL WHERE owner_id=#{owner} AND run_id=#{run}")
 	void redactActions(@Param("owner") UUID owner, @Param("run") UUID run);
 	@Update("UPDATE agent_sources SET document_id=NULL,revision_id=NULL WHERE owner_id=#{owner} AND run_id=#{run}")
 	void unlinkRevisions(@Param("owner") UUID owner, @Param("run") UUID run);

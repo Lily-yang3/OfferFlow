@@ -38,7 +38,7 @@ const plan = z.object({
     item_id: uuid, sources: z.array(z.object({ evidence_id: uuid, revision_id: uuid })),
     issues: z.array(z.object({ item_id: uuid, code: z.string(), message: z.string() })),
   })),
-  assumptions: z.array(z.string()), simulated: z.literal(true), outdated_reasons: z.array(z.string()),
+  assumptions: z.array(z.string()), simulated: z.boolean(), outdated_reasons: z.array(z.string()),
   can_confirm: z.boolean(), created_at: time, updated_at: time,
 }).refine(value => value.revision === value.binding.plan_revision
   && value.assessments.length === value.items.length

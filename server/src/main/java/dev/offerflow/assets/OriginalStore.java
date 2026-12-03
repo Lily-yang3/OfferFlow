@@ -4,6 +4,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
+import java.time.Duration;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
@@ -56,18 +60,46 @@ public final class OriginalStore {
 	}
 
 	public AssetSpool.File verified(Row row) throws IOException {
-		try (var input = s3.getObject(b -> b.bucket(bucket).key(row.objectKey()))) {
-			if (input.response().contentLength() != row.expectedBytes()
-					|| !row.sha256().equals(input.response().metadata().get("sha256"))) {
+		return verified(row, null);
+	}
+
+	public AssetSpool.File verified(Row row, Duration maximumTime) throws IOException {
+		if (maximumTime != null && (maximumTime.isNegative() || maximumTime.isZero() || maximumTime.compareTo(Duration.ofSeconds(30)) > 0)) {
+			throw new IllegalArgumentException("Invalid bounded original read");
+		}
+		var reader = Thread.currentThread();
+		var started = System.nanoTime();
+		try (var input = s3.getObject(b -> {
+			b.bucket(bucket).key(row.objectKey());
+			if (maximumTime != null) b.overrideConfiguration(c -> c.apiCallTimeout(maximumTime).apiCallAttemptTimeout(maximumTime));
+		}); var watcher = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("offerflow-original-bound").factory())) {
+			var expired = new AtomicBoolean();
+			var deadline = maximumTime == null ? null : watcher.scheduleWithFixedDelay(() -> {
+				if (reader.isInterrupted() || System.nanoTime() - started >= maximumTime.toNanos()) {
+					expired.set(true);
+					input.abort();
+				}
+			}, 0, 50, TimeUnit.MILLISECONDS);
+			try {
+				if (input.response().contentLength() != row.expectedBytes()
+						|| !row.sha256().equals(input.response().metadata().get("sha256"))) {
+					input.abort();
+					throw new ChangedOriginal();
+				}
+				var file = spool.receive(input, row.expectedBytes());
+				if (expired.get() || maximumTime != null && (reader.isInterrupted() || System.nanoTime() - started >= maximumTime.toNanos())) {
+					file.close();
+					throw new AssetSpool.TransferTimeout();
+				}
+				if (!file.digest().sha256().equals(row.sha256())) {
+					file.close();
+					throw new ChangedOriginal();
+				}
+				return file;
+			} catch (IOException | RuntimeException rejected) {
 				input.abort();
-				throw new ChangedOriginal();
-			}
-			var file = spool.receive(input, row.expectedBytes());
-			if (!file.digest().sha256().equals(row.sha256())) {
-				file.close();
-				throw new ChangedOriginal();
-			}
-			return file;
+				throw rejected;
+			} finally { if (deadline != null) deadline.cancel(false); }
 		} catch (NoSuchKeyException missing) {
 			throw new ChangedOriginal();
 		} catch (AssetSpool.LengthMismatch changed) {

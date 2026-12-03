@@ -120,7 +120,7 @@ class ParsingAdmissionTest {
 			when(provider.quote(media)).thenReturn(QUOTE);
 			var usage = new UsageBudgetService(ledger, jobMapper, mock(LocalUsageProcess.class));
 			var service = new ParsingService(parses, assetMapper, assets, jobMapper, jobs, ledger, usage,
-				mock(IdempotencyMapper.class), new ParsingSettings(true), provider, json);
+				mock(IdempotencyMapper.class), new ParsingSettings(true), provider, json, mock(dev.offerflow.providers.OpenAiSettings.class));
 			handler = new ParsingHandler(service, usage, provider, json);
 		}
 

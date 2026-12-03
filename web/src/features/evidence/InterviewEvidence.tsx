@@ -7,11 +7,14 @@ import type { User } from '../../api/client'
 import { assetsApi } from '../../api/assets'
 import { parsingApi } from '../../api/parsing'
 import { evidenceApi } from '../../api/evidence'
-import type { EditEvidence, EvidenceDocument, ImportEvidence } from '../../api/evidence'
+import type { EditEvidence, EvidenceDocument, EvidenceRevision, ImportEvidence } from '../../api/evidence'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
 import { recordedAt } from '../learning/shared'
 import { AssetPreview } from '../assets/AssetPreview'
+
+const sourceName = (source: Pick<EvidenceRevision, 'processor_version' | 'simulated'>) => source.processor_version === 'demo-v1'
+  ? '模拟来源' : source.simulated ? '本机协议桩来源' : '协议解析来源'
 
 function useEvidenceWrite<T>(owner: string, submit: (input: T, key: string) => Promise<EvidenceDocument>,
   saved: (document: EvidenceDocument) => void) {
@@ -89,9 +92,9 @@ function InterviewEvidence({ applicationId, interviewId }: { applicationId: stri
   return <main className="page narrow-page evidence-page">
     <Link className="back-link" to={materials}>← {application.data.company_name} · 面试素材</Link>
     <div className="page-heading"><div><span className="section-label">保留来源，也保留每一次修订</span><h1>这轮的证据与修订</h1>
-      <p className="detail-job">{application.data.job_title} · {interview.data.round_name}</p></div><span className="stage-pill">模拟来源</span></div>
+      <p className="detail-job">{application.data.job_title} · {interview.data.round_name}</p></div><span className="stage-pill">来源独立保留</span></div>
     <div className="asset-scope-note"><strong>文字可整理，来源不能被改写</strong>
-      <p>当前文字来自模拟解析，不是原件识别。人工修订仍是模拟来源；没有可靠时间或区域，不能据此定位原件内容。选中证据后可手动回听或查看绑定原件，二者不等同。</p></div>
+      <p>每个版本保留模拟、协议桩或协议解析标记，人工修订不会改变来源性质。没有可靠时间或区域，不能据此定位原件内容。选中证据后可手动回听或查看绑定原件，二者不等同。</p></div>
     <section className="panel evidence-search" aria-labelledby="evidence-search-title">
       <h2 id="evidence-search-title">在当前面试内查找</h2>
       <form className="form-stack" onSubmit={event => { event.preventDefault(); setSearch(text.trim()) }}>
@@ -107,7 +110,7 @@ function InterviewEvidence({ applicationId, interviewId }: { applicationId: stri
       {!results.isError && <div className="evidence-hits">{hits.map(hit => <article className="evidence-hit" key={`${hit.revision.id}:${hit.id}`}>
         <Link className="back-link" to={`?${new URLSearchParams({ asset: hit.asset_id, revision: hit.revision.id, evidence: hit.id })}`}>
           {hit.file_name} · 版本 {hit.revision.version} · 片段 {hit.item.position}</Link>
-        <p>{hit.item.text}</p><span className="field-hint">模拟来源 · 不可定位到原件内容</span>
+        <p>{hit.item.text}</p><span className="field-hint">{sourceName(hit.revision)} · 不可定位到原件内容</span>
       </article>)}</div>}
       {!results.isError && results.hasNextPage && <button className="text-button" disabled={results.isFetchingNextPage}
         onClick={() => { void results.fetchNextPage() }}>加载更多匹配</button>}
@@ -160,11 +163,11 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
     getNextPageParam: page => page.next_cursor ?? undefined,
   })
   const adopt = useEvidenceWrite<ImportEvidence>(owner, (input, key) => evidenceApi.import(owner, assetId, input, key), result => {
-    setMessage(`请求已保存为模拟证据版本 ${result.revision.version}；正在读取当前版本。`)
+    setMessage(`请求已保存为证据版本 ${result.revision.version}（${sourceName(result.revision)}）；正在读取当前版本。`)
     setAcknowledged(false); setParams({ asset: assetId })
   })
   const edit = useEvidenceWrite<EditEvidence & { id: string }>(owner, ({ id, ...input }, key) => evidenceApi.edit(owner, id, input, key), result => {
-    setMessage(`修订已保存为版本 ${result.revision.version}，原文与旧版本保留；模拟来源不变。`)
+    setMessage(`修订已保存为版本 ${result.revision.version}，原文与旧版本保留；${sourceName(result.revision)}不变。`)
     setDraft(null); setParams({ asset: assetId })
   })
   const document = selected ? old.data : current.data?.document
@@ -207,59 +210,64 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
       <div className="asset-card-heading"><h3>证据版本 {document.revision.version}</h3>
         <span className="asset-status">{checking ? '上次读取 · 核对中' : latest ? '当前版本' : '旧版本 · 仅供追溯'}</span></div>
       {!latest && <p className="evidence-outdated" role="status">当前已是版本 {latestVersion}。本页旧内容不能作为最新分析依据，也不能直接修改。</p>}
-      <p className="muted">{document.revision.change_kind === 'MANUAL_EDIT' ? '人工修订 · 模拟来源未变' : '采用模拟解析'} · {recordedAt(document.revision.created_at, timeZone)}</p>
+      <p className="muted">{document.revision.change_kind === 'MANUAL_EDIT' ? '人工修订 · 来源未变' : '采用解析'} · {sourceName(document.revision)} · {recordedAt(document.revision.created_at, timeZone)}</p>
       <p className="evidence-reason">{document.revision.reason}</p>
       <details className="evidence-source"><summary>查看来源与版本标识</summary>
-        <dl><dt>原件版本</dt><dd>{document.revision.source_version}</dd><dt>处理版本</dt><dd>{document.revision.processor_version} · 模拟</dd>
+        <dl><dt>原件版本</dt><dd>{document.revision.source_version}</dd><dt>处理版本</dt><dd>{document.revision.processor_version} · {sourceName(document.revision)}</dd>
           <dt>解析编号</dt><dd>{document.revision.parse_id}</dd><dt>本次版本编号</dt><dd>{document.revision.id}</dd>
           <dt>原件 SHA-256</dt><dd>{document.revision.source_sha256}</dd><dt>当前正文 SHA-256</dt><dd>{document.revision.content_sha256}</dd></dl>
       </details>
       <div className="evidence-fragments">{document.items.map(item => <article key={item.id} className="evidence-fragment"
         ref={focusId === item.id ? focused : undefined} tabIndex={-1} aria-label={`证据片段 ${item.position}`}>
-        <div className="asset-card-heading"><h3>片段 {item.position}</h3><span className="field-hint">模拟内容 · 不能定位原件</span></div>
+        <div className="asset-card-heading"><h3>片段 {item.position}</h3><span className="field-hint">{document.revision.processor_version === 'demo-v1'
+          ? '模拟内容 · 不能定位原件' : `${sourceName(document.revision)} · 无可靠原件定位`}</span></div>
         <p className={item.unrecognized ? 'muted' : 'evidence-text'}>{item.unrecognized ? '无法确认 · 保持留空，不补写猜测' : item.text}</p>
         <small className="evidence-id">证据编号：{item.id}</small>
         {writable && <button className="text-button" disabled={Boolean(draft) || adopt.isPending}
           onClick={() => { edit.resetIntent(); setDraft({ id: item.id, document_version: document.revision.version, text: item.text, unrecognized: item.unrecognized, reason: '' }) }}>修订片段 {item.position}</button>}
       </article>)}</div>
     </div></div>}
-    {!bodyError && current.isSuccess && !current.data.document && !selected && <p className="empty-panel">尚未整理证据。下方选择一个有效完成的模拟解析，再明确采用。</p>}
+    {!bodyError && current.isSuccess && !current.data.document && !selected && <p className="empty-panel">尚未整理证据。下方选择一个有效完成的解析，再明确采用。</p>}
     {draft && <EvidenceEditor draft={draft} change={setDraft} error={edit.error} busy={edit.isPending}
       allowed={Boolean(writable && draft.document_version === document?.revision.version)}
       save={() => { edit.mutate({ ...draft, text: draft.unrecognized ? '' : draft.text }) }} cancel={() => { setDraft(null); edit.reset() }} />}
     <section className="panel evidence-import" aria-labelledby="evidence-import-title">
       <h3 id="evidence-import-title">采用已完成解析作为来源</h3>
-      <p className="muted">不同来源会建立新版本。重新选择历史来源将从那次解析的原始模拟文字开始；已有修订仍留在历史，不会覆盖原件。</p>
+      <p className="muted">不同来源会建立新版本。重新选择历史来源将从那次解析的原始文字开始；已有修订仍留在历史，不会覆盖原件或改变来源标记。</p>
       <ErrorNotice error={parses.error} onRetry={() => { void parses.refetch() }} />
       {parses.isPending && <Loading />}
       {!parses.isError && <form className="form-stack" onSubmit={event => {
         event.preventDefault()
         if (source && current.isSuccess && acknowledged) adopt.mutate({
           parse_id: source.id, parse_job_version: source.job.version, asset_version: asset.data.version,
-          document_version: current.data.document?.current_version ?? 0, demo_acknowledged: true,
+          document_version: current.data.document?.current_version ?? 0,
+          ...(source.processor_version === 'demo-v1' ? { demo_acknowledged: true } : { source_acknowledged: true }),
         })
       }}>
         <fieldset className="form-stack" disabled={adopt.isPending || Boolean(draft) || !ready || Boolean(bodyError) || checking || parses.isFetching}>
           <label>解析来源<select value={parseId} onChange={event => { setParseId(event.target.value); setAcknowledged(false) }}>
             <option value="">请选择已完成解析</option>
             {choices.map(item => <option key={item.id} value={item.id} disabled={!item.result}>
-              {recordedAt(item.created_at, timeZone)} · {item.result ? '模拟解析已完成' : '尚无有效结果'} · {item.id.slice(0, 8)}
+              {recordedAt(item.created_at, timeZone)} · {item.result ? item.processor_version === 'demo-v1' ? '模拟解析已完成'
+                : `${sourceName(item)}已完成` : '尚无有效结果'} · {item.id.slice(0, 8)}
             </option>)}</select></label>
           <label className="evidence-check"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-            我确认这是模拟文字，整理或修订后仍不代表原件证据。</label>
+            {!source || source.processor_version === 'demo-v1' ? '我确认这是模拟文字，整理或修订后仍不代表原件证据。'
+              : '我已核对协议来源及内容；采用或修订不保证内容真实，也不会产生可靠原件定位。'}</label>
           <button className="button" type="submit" disabled={!acknowledged || !source?.result || current.isPending
-            || source.id === current.data?.document?.revision.parse_id}>{adopt.isPending ? '正在建立版本…' : '采用为当前模拟证据'}</button>
+            || source.id === current.data?.document?.revision.parse_id}>{adopt.isPending ? '正在建立版本…'
+              : !source || source.processor_version === 'demo-v1' ? '采用为当前模拟证据' : '采用为当前证据'}</button>
           {source && source.id === current.data?.document?.revision.parse_id && <p className="field-hint">已是当前来源，已有人工修订不会被重置。</p>}
         </fieldset>
       </form>}
-      {!ready && <p className="asset-problem">原件尚未可用。请回素材页完成核验及模拟解析。</p>}
+      {!ready && <p className="asset-problem">原件尚未可用。请回素材页完成核验及所选解析。</p>}
       {!parses.isError && parses.hasNextPage && <button className="text-button" disabled={parses.isFetchingNextPage}
         onClick={() => { void parses.fetchNextPage() }}>加载更早的解析</button>}
       <ErrorNotice error={adopt.error} />
       {adopt.isError && current.isSuccess && !checking && <button className="text-button" onClick={() => {
         adopt.resetIntent(); setAcknowledged(false)
       }}>已核对当前版本，重新确认提交</button>}
-      <Link className="back-link" to={materials}>返回素材页查看原件或运行解析演示 →</Link>
+      <Link className="back-link" to={materials}>返回素材页查看原件或选择解析方式 →</Link>
     </section>
     <section className="panel evidence-history" aria-labelledby="evidence-history-title">
       <div className="section-heading"><h3 id="evidence-history-title">不可覆盖的修订历史</h3>
@@ -268,7 +276,7 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
       {history.isPending && <Loading />}
       {!history.isError && <ol>{revisions.map(item => <li key={item.id}><Link to={`?${new URLSearchParams({ asset: assetId, revision: item.id })}`}>
         版本 {item.version} · {item.change_kind === 'MANUAL_EDIT' ? '人工修订' : '来源选择'}{item.current && item.version === latestVersion ? ' · 当前' : ' · 旧版'}</Link>
-        <p>{item.reason}</p><small>{recordedAt(item.created_at, timeZone)} · 模拟来源</small></li>)}</ol>}
+        <p>{item.reason}</p><small>{recordedAt(item.created_at, timeZone)} · {sourceName(item)}</small></li>)}</ol>}
       {!history.isError && history.hasNextPage && <button className="text-button" disabled={history.isFetchingNextPage}
         onClick={() => { void history.fetchNextPage() }}>加载更早的版本</button>}
     </section>
@@ -281,7 +289,7 @@ function EvidenceEditor({ draft, change, allowed, busy, error, save, cancel }: {
 }) {
   return <section className="panel evidence-editor" aria-labelledby="evidence-editor-title">
     <h3 id="evidence-editor-title">修订草稿 · 基于版本 {draft.document_version}</h3>
-    <p className="muted">只追加新版本，不覆盖原文。这里是未保存的草稿，不代表当前服务端内容；人工编辑不会洗去模拟来源。</p>
+    <p className="muted">只追加新版本，不覆盖原文。这里是未保存的草稿，不代表当前服务端内容；人工编辑不会改变模拟或协议来源标记。</p>
     <form className="form-stack" onSubmit={event => { event.preventDefault(); if (allowed) save() }}>
       <fieldset className="form-stack" disabled={busy}>
         <label>修订文字<textarea rows={6} maxLength={2000} value={draft.unrecognized ? '' : draft.text} disabled={draft.unrecognized}

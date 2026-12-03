@@ -45,7 +45,7 @@ class AgentRulesTest {
 		var start = Instant.parse("2026-12-01T00:00:00Z");
 		var action = new Action(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
 			UUID.randomUUID(), 1, Kind.MODEL, AgentRules.VERSION, null, null, UUID.randomUUID(), 1,
-			UUID.randomUUID(), UUID.randomUUID(), ActionState.STARTED, "{}", null, null, null, 30_000, null, start, null);
+			UUID.randomUUID(), UUID.randomUUID(), ActionState.STARTED, "{}", null, null, null, 30_000, null, start, null, null);
 		assertThat(AgentRules.elapsed(action, start.plusNanos(1))).isEqualTo(1);
 		assertThat(AgentRules.elapsed(action, start.plusMillis(30_000))).isEqualTo(30_000);
 		assertThat(AgentRules.elapsed(action, start.plusSeconds(35))).isEqualTo(30_000);

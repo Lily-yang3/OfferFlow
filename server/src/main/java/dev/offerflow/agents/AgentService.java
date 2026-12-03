@@ -17,6 +17,7 @@ import dev.offerflow.common.ListQuery.Page;
 import dev.offerflow.jobs.*;
 import dev.offerflow.parsing.*;
 import dev.offerflow.agents.AgentModels.*;
+import dev.offerflow.providers.*;
 
 @Service
 @Validated
@@ -34,11 +35,14 @@ public class AgentService {
 	private final AgentSettings settings;
 	private final JsonMapper json;
 	private final AnalysisEvents events;
+	private final OpenAiSettings openai;
+	private final OpenAiReview protocol;
 	public AgentService(AgentMapper mapper, AgentSources sources, JobMapper jobMapper, JobService jobs,
 			UsageBudgetService usage, UsageMapper usageMapper, IdempotencyMapper idempotency, AgentSettings settings, JsonMapper json,
-			AnalysisEvents events) {
+			AnalysisEvents events, OpenAiSettings openai, OpenAiReview protocol) {
 		this.mapper = mapper; this.sources = sources; this.jobMapper = jobMapper; this.jobs = jobs; this.usage = usage;
 		this.usageMapper = usageMapper; this.idempotency = idempotency; this.settings = settings; this.json = json; this.events = events;
+		this.openai = openai; this.protocol = protocol;
 	}
 	private record Command(UUID runId, Object input) {}
 	private record Working(Row run, Execution execution, InputRow input, AgentSources.Status sources) {}
@@ -47,21 +51,28 @@ public class AgentService {
 	}
 
 	public Capabilities capabilities() {
-		return new Capabilities(settings.demoEnabled(), false, false, "DETERMINISTIC_JAVA_STUB",
-			AgentRules.VERSION, false, AgentRules.TOOLS, AgentRules.DEFAULTS);
+		return new Capabilities(settings.demoEnabled(), openai.enabled(), false, "DETERMINISTIC_JAVA_STUB",
+			AgentRules.VERSION, openai.enabled(), AgentRules.TOOLS, AgentRules.DEFAULTS,
+			openai.mode().name(), OpenAiSettings.REVIEW_VERSION, OpenAiSettings.MAX_IMAGES, openai.consent(json));
 	}
 
 	public View create(@NotNull UUID owner, @NotNull UUID key, @NotNull @Valid Create request) {
-		enabled();
+		var version = request.provider() == ProviderChoice.OPENAI ? OpenAiSettings.REVIEW_VERSION : AgentRules.VERSION;
+		if (AgentRules.VERSION.equals(version)) enabled(version);
+		if (request.provider() == ProviderChoice.OPENAI && request.scenario() != Scenario.SUCCESS) {
+			throw new AppException(HttpStatus.BAD_REQUEST, "INVALID_PROVIDER_SCENARIO", "协议适配器不接受模拟故障情景。");
+		}
 		var id = UUID.randomUUID();
 		var previous = reserve(owner, "CREATE_AGENT_REVIEW", key, request, id);
 		if (!id.equals(previous)) return get(owner, previous);
+		if (OpenAiSettings.REVIEW_VERSION.equals(version)) { enabled(version); openai.requireConsent(request.providerConsent(), json); }
 		var now = jobMapper.now();
-		var run = new Row(id, owner, request.applicationId(), request.interviewId(), AgentRules.VERSION, request.scenario(),
-			0, 0, 0, 0, 0, 0, 0, 0, null, null, null, now, now);
+		var quote = request.provider() == ProviderChoice.OPENAI ? json.writeValueAsString(openai.reviewQuote(json)) : null;
+		var run = new Row(id, owner, request.applicationId(), request.interviewId(), version, request.scenario(),
+			0, 0, 0, 0, 0, 0, 0, 0, null, null, null, now, now, quote);
 		var input = input(run, request.input());
 		var selected = sources.capture(run, input.id(), request.input());
-		mapper.insert(owner, id, request, now);
+		mapper.insert(run);
 		events.initialize(owner, id);
 		mapper.insertInput(input);
 		selected.forEach(mapper::insertSource);
@@ -70,11 +81,21 @@ public class AgentService {
 	}
 
 	public View resume(@NotNull UUID owner, @NotNull UUID id, @NotNull UUID key, @NotNull @Valid Resume request) {
-		enabled();
 		var candidate = UUID.randomUUID();
 		var previous = reserve(owner, "RESUME_AGENT_REVIEW", key, new Command(id, request), candidate);
 		if (!candidate.equals(previous)) return get(owner, previous);
 		var run = owned(owner, id);
+		enabled(run.modelVersion());
+		if (!ProviderChoice.acknowledged(OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) ? ProviderChoice.OPENAI : ProviderChoice.DEMO,
+				request.demoAcknowledged(), request.realAcknowledged(), request.providerConsent())) {
+			throw new AppException(HttpStatus.BAD_REQUEST, "PROVIDER_ACKNOWLEDGEMENT_REQUIRED", "请明确确认当前任务所使用的处理方式。");
+		}
+		if (OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion())) {
+			openai.requireConsent(request.providerConsent(), json);
+			if (!request.providerConsent().policyId().equals(AgentRules.quote(run, json).priceVersion())) {
+				throw new AppException(HttpStatus.CONFLICT, "PROVIDER_POLICY_CHANGED", "当前配置与该任务的固定策略不同；补充输入不能改变处理方式或报价。");
+			}
+		}
 		sources.readable(run);
 		var input = input(run, request.input());
 		var selected = sources.capture(run, input.id(), request.input());
@@ -95,7 +116,6 @@ public class AgentService {
 	}
 
 	public View retry(@NotNull UUID owner, @NotNull UUID id, @NotNull UUID key, @NotNull @Valid VersionInput request) {
-		enabled();
 		var candidate = UUID.randomUUID();
 		var previous = reserve(owner, "RETRY_AGENT_REVIEW", key, new Command(id, request), candidate);
 		if (!candidate.equals(previous)) return get(owner, previous);
@@ -157,8 +177,9 @@ public class AgentService {
 			: job.failedDispatch() != null ? Problem.DISPATCH_FAILED : run.problem();
 		if (problem == null && state == State.FAILED) problem = Problem.EXECUTION_FAILED;
 		if (problem == null && state == State.EXPIRED) problem = Problem.SOURCE_OUTDATED;
-		var summary = usage.agentSummary(owner, id);
-		var capacity = summary.calls() < AgentRules.MODEL_LIMIT && summary.remainingMicros() >= 1_000_000
+		var quote = AgentRules.quote(run, json);
+		var summary = usage.agentSummary(owner, id, quote);
+		var capacity = summary.calls() < AgentRules.MODEL_LIMIT && summary.remainingMicros() >= Math.multiplyExact(quote.unitPriceMicros(), quote.maximumUnits())
 			&& run.activeMillis() + run.heldMillis() < AgentRules.ACTIVE_LIMIT;
 		var actions = mapper.actions(owner, id);
 		var retryable = (capacity || hasTerminalCheckpoint(actions, input.id())) && job.inputAvailable() && status.outdated().isEmpty()
@@ -166,7 +187,7 @@ public class AgentService {
 		var actionViews = actions.stream().map(this::actionView).toList();
 		var lostTime = actions.stream().filter(action -> action.state() == ActionState.STARTED && effectiveState(action) == ActionState.UNKNOWN)
 			.mapToLong(Action::allowanceMillis).sum();
-		return new View(id, run.applicationId(), run.interviewId(), run.version(), events.cursor(owner, id), state, run.modelVersion(), true, run.scenario(),
+		return new View(id, run.applicationId(), run.interviewId(), run.version(), events.cursor(owner, id), state, run.modelVersion(), quote.simulated(), run.scenario(),
 			input, job, problem, outcome == null ? null : outcome.report(),
 			outcome == null ? status.missing() : outcome.missingInformation(), !status.outdated().isEmpty(), status.outdated(),
 			summary, new Activity(run.toolCalls(), run.activeMillis() - run.unknownMillis(), run.heldMillis() - lostTime, run.unknownMillis() + lostTime),
@@ -207,8 +228,8 @@ public class AgentService {
 	}
 
 	public void start(@NotNull JobModels.Lease lease) {
-		enabled();
 		var work = lock(lease);
+		if (AgentRules.VERSION.equals(work.run().modelVersion())) enabled(work.run().modelVersion());
 		usage.acquire(work.run().ownerId(), lease);
 		for (var action : mapper.actions(work.run().ownerId(), work.run().id())) {
 			if (action.state() != ActionState.STARTED) continue;
@@ -216,7 +237,7 @@ public class AgentService {
 					&& action.workerId().equals(lease.workerId())) throw new IllegalStateException("An action is already executing under this lease");
 			var now = jobMapper.now();
 			changed(mapper.finishAction(action, ActionState.UNKNOWN, null, "Interrupted action; its allowance remains charged.",
-				Problem.EXECUTION_FAILED, action.allowanceMillis(), now));
+				Problem.EXECUTION_FAILED, action.allowanceMillis(), now, null));
 			changed(mapper.account(action.ownerId(), action.runId(), action.allowanceMillis(), action.allowanceMillis(), action.allowanceMillis(), now));
 			events.record(action.ownerId(), action.runId(), AnalysisEvents.Phase.ACTION_UNKNOWN);
 		}
@@ -233,7 +254,7 @@ public class AgentService {
 		}
 		if (last.state() != ActionState.COMPLETED) throw new IllegalStateException("Unfinished model action");
 		var decision = json.readValue(last.responseJson(), Decision.class);
-		AgentRules.decision(decision);
+		AgentRules.decision(decision, work.run().modelVersion(), AgentRules.simulated(work.run(), json));
 		if (decision.kind() == DecisionKind.TOOLS) {
 			for (var index = 0; index < decision.tools().size(); index++) {
 				final int position = index;
@@ -251,32 +272,34 @@ public class AgentService {
 			throw new AgentFailure(Problem.INVALID_STRUCTURE);
 		}
 		var outcome = new Outcome(work.run().id(), work.execution().id(), work.input().id(), last.id(),
-			AgentRules.VERSION, true, decision.kind(), decision.report(),
+			work.run().modelVersion(), AgentRules.simulated(work.run(), json), decision.kind(), decision.report(),
 			decision.kind() == DecisionKind.WAIT ? work.sources().missing() : decision.report().missingInformation());
 		if (json.writeValueAsString(outcome).length() > 20_000) throw new AgentFailure(Problem.INVALID_STRUCTURE);
 		return new Next(null, null, outcome);
 	}
 
 	public Prepared prepare(@NotNull JobModels.Lease lease, UUID parent, Integer index) {
-		enabled();
 		var work = lock(lease);
 		var run = work.run();
 		var kind = parent == null ? Kind.MODEL : Kind.TOOL;
-		var summary = usage.agentSummary(run.ownerId(), run.id());
+		var quote = AgentRules.quote(run, json);
+		var summary = usage.agentSummary(run.ownerId(), run.id(), quote);
 		var allowance = AgentRules.allowance(run.activeMillis(), run.heldMillis(), kind, summary.calls(), run.toolCalls());
-		String name = AgentRules.VERSION;
+		String name = run.modelVersion();
 		String arguments = json.writeValueAsString(Map.of("input_id", work.input().id(), "input_revision", work.input().revision(),
 			"previous_action_ids", inputActions(work).stream().map(Action::id).toList()));
 		UsageModels.Reservation reservation = null;
 		if (kind == Kind.MODEL) {
+			enabled(run.modelVersion());
+			if (OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) && !quote.equals(openai.reviewQuote(json))) throw new AgentFailure(Problem.PRICE_UNKNOWN);
 			reservation = usage.reserveAgent(run.ownerId(), run.id(), work.execution().jobId(), summary.calls() + 1,
-				new UsageModels.Quote("DEMO_CREDIT", "demo-units-v1", 1_000_000L, 1), lease);
+				quote, lease);
 		} else {
 			var decisionAction = mapper.action(run.ownerId(), parent);
 			if (decisionAction == null || !decisionAction.runId().equals(run.id()) || !decisionAction.inputId().equals(work.input().id())
 					|| decisionAction.state() != ActionState.COMPLETED || decisionAction.kind() != Kind.MODEL) throw new AgentFailure(Problem.INPUT_UNAVAILABLE);
 			var decision = json.readValue(decisionAction.responseJson(), Decision.class);
-			AgentRules.decision(decision);
+			AgentRules.decision(decision, run.modelVersion(), quote.simulated());
 			if (decision.kind() != DecisionKind.TOOLS || index == null || index < 0 || index >= decision.tools().size()) {
 				throw new AgentFailure(Problem.INVALID_TOOL_ARGUMENTS);
 			}
@@ -288,7 +311,7 @@ public class AgentService {
 		var now = jobMapper.now();
 		var action = new Action(UUID.randomUUID(), run.ownerId(), run.id(), work.execution().id(), work.input().id(), run.actionSequence() + 1,
 			kind, name, parent, index, lease.event().stepId(), lease.generation(), lease.workerId(),
-			reservation == null ? null : reservation.id(), ActionState.STARTED, arguments, null, null, null, allowance, null, now, null);
+			reservation == null ? null : reservation.id(), ActionState.STARTED, arguments, null, null, null, allowance, null, now, null, null);
 		changed(mapper.reserveAction(run, kind == Kind.TOOL ? 1 : 0, allowance, now));
 		mapper.insertAction(action);
 		events.record(run.ownerId(), run.id(), kind == Kind.MODEL ? AnalysisEvents.Phase.MODEL_STARTED : AnalysisEvents.Phase.TOOL_STARTED);
@@ -298,27 +321,46 @@ public class AgentService {
 	}
 
 	public Problem checkpoint(@NotNull JobModels.Lease lease, @NotNull UUID actionId, String response, String summary, Problem problem) {
+		return checkpoint(lease, actionId, response, summary, problem, null);
+	}
+
+	public Problem checkpoint(@NotNull JobModels.Lease lease, @NotNull UUID actionId, String response, String summary, Problem problem, String providerState) {
 		var work = lock(lease);
 		var action = mapper.action(work.run().ownerId(), actionId);
 		if (action == null || !action.executionId().equals(work.execution().id()) || action.state() != ActionState.STARTED
 				|| action.generation() != lease.generation() || !action.workerId().equals(lease.workerId())) {
 			throw new AgentFailure(Problem.INPUT_UNAVAILABLE);
 		}
-		if (problem == null && action.kind() == Kind.MODEL) settledModel(action);
+		var suppliedProblem = problem;
+		if (problem == null && action.kind() == Kind.MODEL) {
+			try {
+				settledModel(action);
+				if (OpenAiSettings.REVIEW_VERSION.equals(work.run().modelVersion())) protocol.validateState(providerState, json.readValue(response, Decision.class));
+				else if (providerState != null) throw new AgentFailure(Problem.INVALID_STRUCTURE);
+			} catch (AgentFailure invalid) { problem = invalid.problem(); }
+			catch (JacksonException invalid) { problem = Problem.INVALID_STRUCTURE; }
+		} else if (providerState != null) problem = Problem.INVALID_STRUCTURE;
+		if (problem != null && (problem != suppliedProblem || providerState != null)) {
+			response = null; providerState = null;
+			summary = "Action rejected by the local result, accounting or protocol-state gate: " + problem;
+		}
 		var now = jobMapper.now();
 		if (now.isAfter(action.startedAt().plusMillis(action.allowanceMillis()))) {
 			problem = Problem.ACTIVE_TIME_LIMIT;
 			response = null;
+			providerState = null;
 			summary = "Action exceeded its durably reserved active-time allowance.";
 		}
 		var elapsed = AgentRules.elapsed(action, now);
 		changed(mapper.finishAction(action, problem == null ? ActionState.COMPLETED : ActionState.REJECTED,
-			response, summary, problem, elapsed, now));
+			response, summary, problem, elapsed, now, providerState));
 		changed(mapper.account(action.ownerId(), action.runId(), action.allowanceMillis(), elapsed, 0, now));
 		events.record(action.ownerId(), action.runId(), AnalysisEvents.Phase.valueOf(
 			action.kind().name() + (problem == null ? "_COMPLETED" : "_REJECTED")));
 		return problem;
 	}
+
+	public void fence(@NotNull JobModels.Lease lease) { lock(lease); }
 
 	public boolean failure(@NotNull JobModels.Lease lease, Problem problem) {
 		if (!jobs.renew(lease)) return false;
@@ -342,14 +384,14 @@ public class AgentService {
 			AgentSources.current(status);
 			if (run.cancelledAt() != null || run.redactedAt() != null || execution.sequence() != run.executionSequence()) return rejected(Problem.INPUT_UNAVAILABLE);
 			var proposal = json.readValue(result, Outcome.class);
-			binding(execution, proposal);
-				if (proposal.missingInformation() == null) return rejected(Problem.INVALID_STRUCTURE);
+			binding(execution, proposal, run);
+			if (proposal.missingInformation() == null) return rejected(Problem.INVALID_STRUCTURE);
 			var action = mapper.action(job.ownerId(), proposal.finalActionId());
 			if (action == null || !action.inputId().equals(input.id()) || !action.runId().equals(run.id())
 					|| action.kind() != Kind.MODEL || action.state() != ActionState.COMPLETED) return rejected(Problem.INVALID_STRUCTURE);
 			var decision = json.readValue(action.responseJson(), Decision.class);
 			settledModel(action);
-			AgentRules.decision(decision);
+			AgentRules.decision(decision, run.modelVersion(), AgentRules.simulated(run, json));
 			if (decision.kind() != proposal.kind() || !Objects.equals(decision.report(), proposal.report())) return rejected(Problem.INVALID_STRUCTURE);
 			if (proposal.kind() == DecisionKind.REPORT) {
 				sources.validateReport(run, input, proposal.report());
@@ -376,11 +418,12 @@ public class AgentService {
 	}
 	private Working identity(JobModels.Lease lease) {
 		var job = jobMapper.workerJob(lease.event().jobId());
-		if (job == null || !STEP.equals(job.operation()) || !STEP.equals(lease.stepName()) || !AgentRules.VERSION.equals(job.processorVersion())
+		if (job == null || !STEP.equals(job.operation()) || !STEP.equals(lease.stepName())
 				|| !lease.event().equals(jobMapper.envelope(lease.event().eventId()))) throw new AgentFailure(Problem.INPUT_UNAVAILABLE);
 		var execution = mapper.byJob(job.ownerId(), job.id());
 		if (execution == null) throw new AgentFailure(Problem.INPUT_UNAVAILABLE);
 		var run = owned(job.ownerId(), execution.runId());
+		if (!run.modelVersion().equals(job.processorVersion())) throw new AgentFailure(Problem.INPUT_UNAVAILABLE);
 		var input = mapper.input(job.ownerId(), execution.inputId());
 		var snapshot = jobMapper.input(job.ownerId(), job.inputSnapshotId());
 		if (run.redactedAt() != null || snapshot == null || !snapshot.available() || snapshot.content() == null) {
@@ -413,9 +456,15 @@ public class AgentService {
 	}
 	private void settledModel(Action action) {
 		var reservation = usageMapper.row(action.ownerId(), action.reservationId());
+		var run = owned(action.ownerId(), action.runId());
+		var quote = AgentRules.quote(run, json);
 		if (reservation == null || !action.runId().equals(reservation.agentRunId()) || !action.stepId().equals(reservation.stepId())
 				|| action.generation() != reservation.generation() || !action.workerId().equals(reservation.workerId())
-				|| reservation.state() != UsageModels.State.SETTLED || reservation.problem() != null) {
+				|| !quote.currency().equals(reservation.currency()) || !quote.priceVersion().equals(reservation.priceVersion())
+				|| quote.unitPriceMicros() != reservation.unitPriceMicros() || quote.maximumUnits() != reservation.maximumUnits()
+				|| !(reservation.state() == UsageModels.State.SETTLED && reservation.problem() == null
+					|| OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) && reservation.state() == UsageModels.State.UNKNOWN
+						&& reservation.problem() == ParsingModels.Problem.USAGE_UNAVAILABLE)) {
 			throw new AgentFailure(Problem.TIMEOUT_UNKNOWN);
 		}
 	}
@@ -424,7 +473,7 @@ public class AgentService {
 			action.summary(), action.problem(), action.reservationId(), action.elapsedMillis(), action.startedAt());
 	}
 	private static boolean retryableProblem(Problem problem) {
-		return problem == Problem.EXECUTION_FAILED || problem == Problem.TIMEOUT_UNKNOWN || problem == Problem.CONCURRENCY_LIMIT;
+		return problem == Problem.EXECUTION_FAILED || problem == Problem.TIMEOUT_UNKNOWN || problem == Problem.CONCURRENCY_LIMIT || problem == Problem.RATE_LIMITED;
 	}
 	private ActionState effectiveState(Action action) {
 		if (action.state() != ActionState.STARTED) return action.state();
@@ -436,21 +485,22 @@ public class AgentService {
 	}
 	private Outcome outcome(Execution execution, JobModels.JobView job) {
 		if (job.state() != JobModels.JobState.COMPLETED || !job.inputAvailable()) return null;
+		var run = owned(execution.ownerId(), execution.runId());
 		var step = jobMapper.steps(execution.ownerId(), job.id()).getFirst();
-		if (!STEP.equals(job.operation()) || !AgentRules.VERSION.equals(job.processorVersion()) || job.steps().size() != 1
+		if (!STEP.equals(job.operation()) || !run.modelVersion().equals(job.processorVersion()) || job.steps().size() != 1
 				|| step.state() != JobModels.StepState.COMPLETED) throw new IllegalStateException("Invalid agent completion checkpoint");
 		var result = json.readValue(step.resultJson(), Outcome.class);
-		binding(execution, result);
-		if (result.kind() == DecisionKind.REPORT) AgentRules.report(result.report());
+		binding(execution, result, run);
+		if (result.kind() == DecisionKind.REPORT) AgentRules.report(result.report(), run.modelVersion(), AgentRules.simulated(run, json));
 		else if (result.kind() != DecisionKind.WAIT || result.report() != null || result.missingInformation() == null || result.missingInformation().isEmpty()) {
 			throw new IllegalStateException("Invalid waiting checkpoint");
 		}
 		return result;
 	}
-	private static void binding(Execution execution, Outcome result) {
+	private void binding(Execution execution, Outcome result, Row run) {
 		if (result == null || !execution.runId().equals(result.runId()) || !execution.id().equals(result.executionId())
 				|| !execution.inputId().equals(result.inputId()) || result.finalActionId() == null
-				|| !AgentRules.VERSION.equals(result.modelVersion()) || !result.simulated()) throw new AgentFailure(Problem.INVALID_STRUCTURE);
+				|| !run.modelVersion().equals(result.modelVersion()) || result.simulated() != AgentRules.simulated(run, json)) throw new AgentFailure(Problem.INVALID_STRUCTURE);
 	}
 	private InputRow input(Row run, InputRequest request) {
 		return new InputRow(UUID.randomUUID(), run.ownerId(), run.id(), run.inputRevision() + 1,
@@ -458,15 +508,18 @@ public class AgentService {
 	}
 	private void newExecution(Row run, InputRow input) {
 		var id = UUID.randomUUID();
-		var job = jobs.submit(run.ownerId(), id, new JobModels.Spec(STEP, AgentRules.VERSION,
+		var job = jobs.submit(run.ownerId(), id, new JobModels.Spec(STEP, run.modelVersion(),
 			json.writeValueAsString(new JobInput(run.id(), id, input.id(), input.revision())), List.of(STEP), 3));
 		mapper.insertExecution(new Execution(id, run.ownerId(), run.id(), input.id(), run.executionSequence() + 1, job.id(), jobMapper.now()));
 		changed(mapper.advance(run, input.revision(), jobMapper.now()));
 		events.record(run.ownerId(), run.id(), AnalysisEvents.Phase.EXECUTION_QUEUED);
 	}
 	private void canSpend(Row run) {
-		var summary = usage.agentSummary(run.ownerId(), run.id());
-		if (summary.calls() >= AgentRules.MODEL_LIMIT || summary.remainingMicros() < 1_000_000
+		enabled(run.modelVersion());
+		var quote = AgentRules.quote(run, json);
+		if (OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) && !quote.equals(openai.reviewQuote(json))) throw conflict("PROVIDER_POLICY_CHANGED");
+		var summary = usage.agentSummary(run.ownerId(), run.id(), quote);
+		if (summary.calls() >= AgentRules.MODEL_LIMIT || summary.remainingMicros() < Math.multiplyExact(quote.unitPriceMicros(), quote.maximumUnits())
 				|| run.activeMillis() + run.heldMillis() >= AgentRules.ACTIVE_LIMIT) throw conflict("AGENT_LIMIT_REACHED");
 	}
 	private Row owned(UUID owner, UUID id) {
@@ -479,9 +532,13 @@ public class AgentService {
 		if (!hash.equals(existing.requestHash())) throw conflict("IDEMPOTENCY_CONFLICT");
 		return existing.resultId();
 	}
-	private void enabled() {
-		if (!settings.demoEnabled()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_AGENT_DISABLED",
-			"Deterministic agent simulation is disabled; no external model will be substituted.");
+	private void enabled(String version) {
+		if (OpenAiSettings.REVIEW_VERSION.equals(version)) {
+			if (!openai.enabled()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "REAL_PROVIDER_DISABLED", "协议适配器尚未启用；不会退回模拟结果。");
+		} else if (!AgentRules.VERSION.equals(version) || !settings.demoEnabled()) {
+			throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_AGENT_DISABLED",
+				"Deterministic agent simulation is disabled; no external model will be substituted.");
+		}
 	}
 	private static AppException conflict(String code) { return new AppException(HttpStatus.CONFLICT, code, "Analysis state or shared allowance does not permit this operation."); }
 	private static void changed(int count) { if (count != 1) throw new IllegalStateException("Agent write did not affect its fenced row"); }

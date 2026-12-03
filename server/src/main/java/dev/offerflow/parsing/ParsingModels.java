@@ -4,8 +4,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import jakarta.validation.constraints.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.offerflow.assets.AssetModels;
 import dev.offerflow.jobs.JobModels;
+import dev.offerflow.providers.ProviderChoice;
+import dev.offerflow.providers.ProviderConsent;
 
 public final class ParsingModels {
 	private ParsingModels() {}
@@ -13,10 +17,19 @@ public final class ParsingModels {
 	public enum Scenario { SUCCESS, RATE_LIMIT_ONCE, TIMEOUT_UNKNOWN, INVALID_RESPONSE }
 	public enum Problem {
 		RATE_LIMITED, TIMEOUT_UNKNOWN, INVALID_RESPONSE, MISSING_CHUNKS, BUDGET_EXCEEDED,
-		PRICE_UNKNOWN, SOURCE_UNAVAILABLE, DISPATCH_FAILED, EXECUTION_FAILED, INPUT_UNAVAILABLE
+		PRICE_UNKNOWN, SOURCE_UNAVAILABLE, DISPATCH_FAILED, EXECUTION_FAILED, INPUT_UNAVAILABLE,
+		PROVIDER_DISABLED, REFUSED, REJECTED, INPUT_TOO_LARGE, UNSUPPORTED_MEDIA, USAGE_UNAVAILABLE
 	}
 	public record Create(@NotNull @Min(0) Long assetVersion, @NotNull Scenario scenario,
-		@NotNull @AssertTrue Boolean demoAcknowledged) {}
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean demoAcknowledged,
+		@JsonInclude(JsonInclude.Include.NON_NULL) ProviderChoice provider,
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean realAcknowledged,
+		@JsonInclude(JsonInclude.Include.NON_NULL) @jakarta.validation.Valid ProviderConsent providerConsent) {
+		public Create(Long assetVersion, Scenario scenario, Boolean demoAcknowledged) {
+			this(assetVersion, scenario, demoAcknowledged, null, null, null);
+		}
+		@JsonIgnore @AssertTrue public boolean isProviderAcknowledged() { return ProviderChoice.acknowledged(provider, demoAcknowledged, realAcknowledged, providerConsent); }
+	}
 	public record Row(UUID id, UUID ownerId, UUID assetId, UUID rootId, UUID previousId, UUID jobId,
 		long sourceVersion, String sourceSha256, String mediaJson, Scenario scenario, String processorVersion,
 		String quoteJson, Problem problem, Instant createdAt) {}
@@ -37,5 +50,6 @@ public final class ParsingModels {
 	public record View(UUID id, UUID assetId, UUID rootId, UUID previousId, long sourceVersion,
 		String sourceSha256, String processorVersion, boolean simulated, Scenario scenario, Instant createdAt,
 		JobModels.JobView job, Problem problem, Result result, UsageModels.Summary usage, boolean canRetry) {}
-	public record Capabilities(boolean demoEnabled, boolean realProviderEnabled, String processorVersion) {}
+	public record Capabilities(boolean demoEnabled, boolean realProviderEnabled, String processorVersion,
+		String providerMode, String realProcessorVersion, List<String> realMedia, boolean audioTimestampsSupported, ProviderConsent providerPolicy) {}
 }

@@ -5,9 +5,13 @@ import java.util.List;
 import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.databind.JsonNode;
 import dev.offerflow.jobs.JobModels;
 import dev.offerflow.parsing.UsageModels;
+import dev.offerflow.providers.ProviderChoice;
+import dev.offerflow.providers.ProviderConsent;
 
 public final class AgentModels {
 	private AgentModels() {}
@@ -21,7 +25,7 @@ public final class AgentModels {
 		MODEL_LIMIT, TOOL_LIMIT, ACTIVE_TIME_LIMIT, BUDGET_EXCEEDED, CONCURRENCY_LIMIT,
 		PRICE_UNKNOWN, TIMEOUT_UNKNOWN, INVALID_STRUCTURE, INVALID_CITATION, TOOL_NOT_ALLOWED,
 		INVALID_TOOL_ARGUMENTS, UNSUPPORTED_CAPABILITY, SOURCE_OUTDATED, SOURCE_UNAVAILABLE,
-		INPUT_UNAVAILABLE, EXECUTION_FAILED, DISPATCH_FAILED
+		INPUT_UNAVAILABLE, EXECUTION_FAILED, DISPATCH_FAILED, PROVIDER_DISABLED, REFUSED, REJECTED, INPUT_TOO_LARGE, RATE_LIMITED
 	}
 
 	public record Selection(@NotNull UUID assetId, UUID revisionId, @NotNull Boolean required) {}
@@ -35,14 +39,31 @@ public final class AgentModels {
 		public InputRequest { if (sources != null) sources = List.copyOf(sources); }
 	}
 	public record Create(@NotNull UUID applicationId, @NotNull UUID interviewId,
-		@NotNull @Valid InputRequest input, @NotNull Scenario scenario, @NotNull @AssertTrue Boolean demoAcknowledged) {}
+		@NotNull @Valid InputRequest input, @NotNull Scenario scenario,
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean demoAcknowledged,
+		@JsonInclude(JsonInclude.Include.NON_NULL) ProviderChoice provider,
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean realAcknowledged,
+		@JsonInclude(JsonInclude.Include.NON_NULL) @Valid ProviderConsent providerConsent) {
+		public Create(UUID applicationId, UUID interviewId, InputRequest input, Scenario scenario, Boolean demoAcknowledged) {
+			this(applicationId, interviewId, input, scenario, demoAcknowledged, null, null, null);
+		}
+		@JsonIgnore @AssertTrue public boolean isProviderAcknowledged() { return ProviderChoice.acknowledged(provider, demoAcknowledged, realAcknowledged, providerConsent); }
+	}
 	public record Resume(@NotNull @Min(0) Long version, @NotNull @Valid InputRequest input,
-		@NotNull @AssertTrue Boolean demoAcknowledged) {}
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean demoAcknowledged,
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean realAcknowledged,
+		@JsonInclude(JsonInclude.Include.NON_NULL) @Valid ProviderConsent providerConsent) {
+		public Resume(Long version, InputRequest input, Boolean demoAcknowledged) { this(version, input, demoAcknowledged, null, null); }
+		@JsonIgnore @AssertTrue public boolean isProviderAcknowledged() {
+			return ProviderChoice.acknowledged(null, demoAcknowledged, realAcknowledged, providerConsent)
+				|| ProviderChoice.acknowledged(ProviderChoice.OPENAI, demoAcknowledged, realAcknowledged, providerConsent);
+		}
+	}
 	public record VersionInput(@NotNull @Min(0) Long version) {}
 	public record Row(UUID id, UUID ownerId, UUID applicationId, UUID interviewId, String modelVersion,
 		Scenario scenario, long version, int inputRevision, int executionSequence, int actionSequence, int toolCalls,
 		long activeMillis, long heldMillis, long unknownMillis, Problem problem, Instant cancelledAt,
-		Instant redactedAt, Instant createdAt, Instant updatedAt) {}
+		Instant redactedAt, Instant createdAt, Instant updatedAt, String quoteJson) {}
 	public record InputRow(UUID id, UUID ownerId, UUID runId, int revision, String contentJson,
 		String contentSha256, Instant createdAt) {}
 	public record SourceRow(UUID ownerId, UUID runId, UUID inputId, UUID assetId, long assetVersion,
@@ -52,7 +73,7 @@ public final class AgentModels {
 	public record Action(UUID id, UUID ownerId, UUID runId, UUID executionId, UUID inputId, int sequence,
 		Kind kind, String name, UUID parentId, Integer toolIndex, UUID stepId, long generation, UUID workerId,
 		UUID reservationId, ActionState state, String requestJson, String responseJson, String summary, Problem problem,
-		long allowanceMillis, Long elapsedMillis, Instant startedAt, Instant finishedAt) {}
+		long allowanceMillis, Long elapsedMillis, Instant startedAt, Instant finishedAt, String providerStateJson) {}
 
 	public record Citation(UUID evidenceId, UUID revisionId) {}
 	public record Statement(String text, List<Citation> citations) {
@@ -64,7 +85,9 @@ public final class AgentModels {
 	public record ToolRequest(String name, JsonNode arguments) {}
 	public record Decision(DecisionKind kind, List<ToolRequest> tools, Report report,
 		List<String> missingInformation, String summary) {}
-	public record ModelResponse(Long units, String content) {}
+	public record ModelResponse(Long units, String content, String providerState) {
+		public ModelResponse(Long units, String content) { this(units, content, null); }
+	}
 	public record ModelContext(Row run, InputRequest input, List<SourceRow> sources,
 		List<String> missingInformation, List<String> limitations, List<Action> actions) {}
 	public record Prepared(Row run, Execution execution, InputRow input, Action action,
@@ -81,7 +104,8 @@ public final class AgentModels {
 		Problem problem, Report report, List<String> missingInformation, boolean outdated, List<String> outdatedReasons,
 		UsageModels.Summary usage, Activity activity, Limits limits, List<ActionView> actions, boolean canRetry, boolean canResume) {}
 	public record Capabilities(boolean demoEnabled, boolean realProviderEnabled, boolean springAiIntegrated,
-		String adapter, String modelVersion, boolean imageInspectionSupported, List<String> tools, Limits defaults) {}
+		String adapter, String modelVersion, boolean imageInspectionSupported, List<String> tools, Limits defaults,
+		String providerMode, String realModelVersion, int realImageLimit, ProviderConsent providerPolicy) {}
 	public record HistoryItem(UUID id, int sequence, InputRow input, JobModels.JobView job, Outcome outcome,
 		boolean outdated, List<String> outdatedReasons) {}
 	public record DerivedReference(UUID runId, UUID inputId, UUID jobId, UUID jobInputId, long jobInputRevision) {}

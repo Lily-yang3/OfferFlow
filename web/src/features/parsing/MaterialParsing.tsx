@@ -2,7 +2,9 @@ import { useId, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { parsingApi } from '../../api/parsing'
-import type { MaterialParse, ParsingScenario } from '../../api/parsing'
+import type { CreateMaterialParse, MaterialParse, ParsingScenario } from '../../api/parsing'
+import { ApiError } from '../../api/client'
+import { consentIdentity } from '../../api/providers'
 import type { Asset } from '../../api/assets'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
@@ -17,17 +19,27 @@ const states: Record<MaterialParse['job']['state'], string> = {
   QUEUED: '等待解析演示', RUNNING: '正在模拟处理', RETRY_WAIT: '等待有限重试',
   COMPLETED: '模拟结果已保存', FAILED: '解析演示失败', CANCELLED: '解析演示已取消', EXPIRED: '输入已失效',
 }
+const protocolStates: typeof states = {
+  QUEUED: '等待解析', RUNNING: '正在处理原件', RETRY_WAIT: '等待有限重试',
+  COMPLETED: '协议结果已保存', FAILED: '解析失败', CANCELLED: '解析已取消', EXPIRED: '输入已失效',
+}
 const problems: Record<NonNullable<MaterialParse['problem']>, string> = {
-  RATE_LIMITED: '模拟服务本次返回限流；只由后台任务按有限次数重试，不会叠加另一层自动重试。',
-  TIMEOUT_UNKNOWN: '模拟调用超时，用量未确认。对应预留仍占用额度，没有按零用量结算。',
-  INVALID_RESPONSE: '模拟返回值不符合解析契约，未发布正文。已知用量仍如实保留。',
+  RATE_LIMITED: '服务本次返回限流；只由后台任务按有限次数重试，不会叠加另一层自动重试。',
+  TIMEOUT_UNKNOWN: '调用超时；已发送生成请求的用量未确认时仍保留预留，不能视为免费。',
+  INVALID_RESPONSE: '返回值不符合解析契约，未发布正文。已知用量仍按固定规则保留。',
   MISSING_CHUNKS: '返回的分片或页面不完整，未用缺失的材料拼出成功结果。',
-  BUDGET_EXCEEDED: '模拟额度或调用次数已达上限，本次没有再调用服务。新一天不会重置本组演示的共享上限。',
+  BUDGET_EXCEEDED: '额度或调用次数已达上限，本次没有再调用服务。新一天不会重置本组的共享上限。',
   PRICE_UNKNOWN: '没有有效的价格版本，已拒绝调用；不会把未知价格当作免费。',
   SOURCE_UNAVAILABLE: '原件已不可用，不能继续处理。',
   DISPATCH_FAILED: '派发次数已用尽。恢复后可按允许的动作追加有限派发窗口，原次数不清零。',
   EXECUTION_FAILED: '任务未完成。请检查独立 Worker；允许重试时，历史调用和用量仍保留。',
   INPUT_UNAVAILABLE: '任务输入已失效，旧结果不会继续作为有效正文返回。',
+  PROVIDER_DISABLED: '所选协议未启用，未自动切换到模拟内容或其他服务。',
+  REFUSED: '服务拒绝生成该内容，没有发布占位正文。',
+  REJECTED: '服务拒绝了协议请求，请核对配置；未显示供应商原始错误内容。',
+  INPUT_TOO_LARGE: '原件、上下文或返回内容超过当前协议的有界限制，请缩小处理范围。',
+  UNSUPPORTED_MEDIA: '此原件不符合当前有界音频、图片或 PDF 协议；不会退回模拟解析。',
+  USAGE_UNAVAILABLE: '响应的用量或计价信息不完整，保留全部预留，不视为免费。',
 }
 const active = (record: MaterialParse) => ['QUEUED', 'RUNNING', 'RETRY_WAIT'].includes(record.job.state) && record.job.input_available
 const credits = (micros: number) => (micros / 1_000_000).toLocaleString('zh-CN', { maximumFractionDigits: 6 })
@@ -48,54 +60,90 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
     refetchInterval: query => query.state.status !== 'error' && query.state.data?.pages.some(page => page.items.some(active)) ? 2000 : false,
   })
   const [scenario, setScenario] = useState<ParsingScenario>('SUCCESS')
-  const [acknowledged, setAcknowledged] = useState(false)
-  const attempt = useRef<{ scenario: ParsingScenario; version: number; key: string } | null>(null)
+  const [provider, setProvider] = useState<'DEMO' | 'OPENAI'>('DEMO')
+  const [acknowledgedPolicy, setAcknowledgedPolicy] = useState<string | null>(null)
+  const [uncertain, setUncertain] = useState(false)
+  const policyIdentity = provider === 'DEMO' ? 'DEMO' : consentIdentity(capability.data?.provider_policy)
+  const acknowledged = policyIdentity !== null && acknowledgedPolicy === policyIdentity
+  const attempt = useRef<{ input: CreateMaterialParse; key: string } | null>(null)
   const refresh = async () => { if (isCurrentUser(owner)) await cache.invalidateQueries({ queryKey: listKey }) }
   const create = useMutation({
     mutationKey: ['create-material-parse', owner, asset.id],
-    mutationFn: () => {
-      if (!acknowledged) throw new Error('请先确认这是模拟解析，不会识别原件。')
-      if (!attempt.current || attempt.current.scenario !== scenario || attempt.current.version !== asset.version) {
-        attempt.current = { scenario, version: asset.version, key: crypto.randomUUID() }
+    mutationFn: (replay: boolean) => {
+      if (replay) {
+        if (!attempt.current) throw new Error('没有可重发的原请求。')
+        return parsingApi.create(owner, asset.id, attempt.current.input, attempt.current.key)
       }
-      return parsingApi.create(owner, asset.id, { asset_version: asset.version, scenario, demo_acknowledged: true }, attempt.current.key)
+      if (uncertain) throw new Error('上次请求尚未核对，不能用新意图替换。')
+      if (!acknowledged) throw new Error('请先确认所选处理方式与内容边界。')
+      const policy = capability.data?.provider_policy
+      if (provider === 'OPENAI' && !policy) throw new Error('所选协议没有可确认的配置身份。')
+      const input: CreateMaterialParse = provider === 'OPENAI' && policy
+        ? { asset_version: asset.version, scenario: 'SUCCESS', provider: 'OPENAI', real_acknowledged: true, provider_consent: policy }
+        : { asset_version: asset.version, scenario, demo_acknowledged: true }
+      if (!attempt.current || JSON.stringify(attempt.current.input) !== JSON.stringify(input)) {
+        attempt.current = { input, key: crypto.randomUUID() }
+      }
+      return parsingApi.create(owner, asset.id, attempt.current.input, attempt.current.key)
     },
-    onSuccess: () => { if (isCurrentUser(owner)) attempt.current = null },
+    onError: error => {
+      if (error instanceof ApiError) setUncertain(error.status === 0 || error.status >= 500 || error.code === 'INVALID_RESPONSE')
+    },
+    onSuccess: () => { if (isCurrentUser(owner)) { attempt.current = null; setUncertain(false) } },
     onSettled: refresh,
   })
   const items = records.data?.pages.flatMap(page => page.items) ?? []
   const busy = items.some(active)
-  const enabled = capability.data?.demo_enabled === true && !capability.isError
+  const enabled = !capability.isError && (provider === 'DEMO' ? capability.data?.demo_enabled === true
+    : capability.data?.real_provider_enabled === true && capability.data.real_media.includes(asset.kind))
   return <section className="parsing-panel" aria-labelledby={heading}>
-    <div className="section-heading"><div><span className="section-label">处理链路演示 · 不产生真实费用</span>
-      <h3 id={heading}>模拟解析</h3></div>
+    <div className="section-heading"><div><span className="section-label">明确选择处理方式 · 不自动回退</span>
+      <h3 id={heading}>{provider === 'DEMO' ? '模拟解析' : '协议解析'}</h3></div>
       <button className="button button--small button--plain" disabled={records.isFetching}
         onClick={() => { void records.refetch(); void capability.refetch() }}>刷新解析状态</button></div>
     <div className="parsing-boundary" role="note">
-      <strong>这里不是语音转写或文字识别</strong>
-      <p>文本、时间段和页码来自固定模拟规则，与原件内容无关，不能作为面试证据或复盘结论。原件不会发给外部服务。</p>
+      <strong>{provider === 'DEMO' ? '这里不是语音转写或文字识别' : capability.data?.provider_mode === 'LOOPBACK'
+        ? '本机协议桩 · 不是实际识别质量验证' : '外部协议处理 · 内容仍须人工核对'}</strong>
+      <p>{provider === 'DEMO' ? '文本、时间段和页码来自固定模拟规则，与原件内容无关，不能作为面试证据或复盘结论。原件不会发给外部服务。'
+        : '将读取并核验这份原件，再发送到明确配置的端点。音频最多 25 MB，图片和 PDF 最多 10 MB，PDF 最多 20 页。返回文字没有可靠时间或页码定位，不会伪造定位。'}</p>
     </div>
     <ErrorNotice error={capability.error} onRetry={() => { void capability.refetch() }} />
     {capability.isPending && <Loading />}
-    {!capability.isPending && !capability.isError && !enabled && <p className="asset-problem">当前服务没有启用模拟解析；不会自动切换到真实服务。</p>}
-    <form className="form-stack parsing-form" onSubmit={event => { event.preventDefault(); create.mutate() }}>
-      <fieldset className="form-stack" disabled={!enabled || create.isPending || records.isPending || records.isError || busy}>
-        <label>演示场景<select value={scenario}
+    {!capability.isPending && !capability.isError && !enabled && <p className="asset-problem">{provider === 'DEMO'
+      ? '当前服务没有启用模拟解析；不会自动切换到真实服务。' : '协议适配器尚未启用，或该原件格式不受支持；不会切换成模拟结果。'}</p>}
+    <form className="form-stack parsing-form" onSubmit={event => { event.preventDefault(); create.mutate(false) }}>
+      <label>处理方式<select value={provider} disabled={uncertain || create.isPending || busy || !capability.isSuccess || capability.isFetching}
+        onChange={event => {
+          setProvider(z.enum(['DEMO', 'OPENAI']).parse(event.target.value)); setAcknowledgedPolicy(null); setScenario('SUCCESS'); create.reset()
+        }}>
+        <option value="DEMO">确定性模拟（不读取原件内容）</option>
+        <option value="OPENAI" disabled={!capability.data?.real_provider_enabled}>OpenAI 协议（{capability.data?.provider_mode === 'LOOPBACK' ? '本机桩' : capability.data?.provider_mode === 'EXTERNAL' ? '外部服务' : '未启用'}）</option>
+      </select></label>
+      {provider === 'OPENAI' && capability.data?.provider_policy && <p className="field-hint" style={{ overflowWrap: 'anywhere' }}>
+        已显示配置：{capability.data.provider_policy.mode} · {capability.data.provider_policy.policy_id}。模式或策略变化后必须重新确认。</p>}
+      <fieldset className="form-stack" disabled={!enabled || uncertain || capability.isFetching || create.isPending || records.isPending || records.isError || busy}>
+        {provider === 'DEMO' && <label>演示场景<select value={scenario}
           onChange={event => { setScenario(z.enum(['SUCCESS', 'RATE_LIMIT_ONCE', 'TIMEOUT_UNKNOWN', 'INVALID_RESPONSE']).parse(event.target.value)); create.reset() }}>
-          {scenarios.map(option => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>
-        <label className="parsing-consent"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-          <span>我知道结果是模拟内容，不是这份原件的识别结果。</span></label>
-        <button className="button button--small" type="submit" disabled={!acknowledged}>{create.isPending ? '正在提交演示…' : '开始模拟解析'}</button>
+          {scenarios.map(option => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>}
+        <label className="parsing-consent"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledgedPolicy(event.target.checked ? policyIdentity : null)} />
+          <span>{provider === 'DEMO' ? '我知道结果是模拟内容，不是这份原件的识别结果。'
+            : capability.data?.provider_mode === 'LOOPBACK' ? '我同意将原件发送到本机协议桩；结果和美元估算仅用于本机流程验证。'
+              : '我明确同意将这份原件发送到已配置的 OpenAI 服务，并接受可能产生的费用；结果仍须核对。'}</span></label>
+        <button className="button button--small" type="submit" disabled={!acknowledged}>{create.isPending ? '正在提交…' : provider === 'DEMO' ? '开始模拟解析' : '开始协议解析'}</button>
       </fieldset>
-      <p className="field-hint">每份原件同时只运行一项解析；每轮最多 3 次自动尝试。手动重试共享本组最多 6 次调用和 600 模拟额度，不清除未知用量。</p>
+      <p className="field-hint">每份原件同时只运行一项解析；每轮最多 3 次自动尝试。手动重试共享本组最多 6 次调用和固定预算（模拟模式为 600 额度），不清除未知用量。</p>
     </form>
     {busy && <p className="muted" role="status">任务由独立 Worker 处理，可以刷新或离开页面，不会因刷新重新创建。</p>}
     <ErrorNotice error={create.error} />
+    {uncertain && <div className="asset-problem" role="status"><p>原解析请求与配置同意已冻结；不能把本机同意升级成当前外部配置。</p>
+      <button className="button button--plain" disabled={create.isPending} onClick={() => create.mutate(true)}>重发同一解析请求</button></div>}
     <ErrorNotice error={records.error} onRetry={() => { void records.refetch() }} />
     {records.isPending && <Loading />}
     {!records.isPending && !records.isError && !items.length && <p className="parsing-empty">还没有解析演示。确认模拟边界后，可选择一个场景查看完整处理过程。</p>}
     {!records.isError && <div className="parsing-records">{items.map(record =>
-      <ParseRecord key={record.id} record={record} owner={owner} timeZone={timeZone} enabled={enabled} refresh={refresh} />)}</div>}
+      <ParseRecord key={record.id} record={record} owner={owner} timeZone={timeZone}
+        enabled={!capability.isError && (record.processor_version === 'demo-v1' ? capability.data?.demo_enabled === true : capability.data?.real_provider_enabled === true)}
+        refresh={refresh} />)}</div>}
     {!records.isError && records.hasNextPage && <button className="button button--small button--plain" disabled={records.isFetchingNextPage}
       onClick={() => { void records.fetchNextPage() }}>更早的解析记录</button>}
   </section>
@@ -104,6 +152,7 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
 function ParseRecord({ record, owner, timeZone, enabled, refresh }: {
   record: MaterialParse; owner: string; timeZone: string; enabled: boolean; refresh: () => Promise<void>
 }) {
+  const demo = record.processor_version === 'demo-v1'
   const retryKey = useRef<{ version: number; key: string } | null>(null)
   const mutation = useMutation({
     mutationKey: ['material-parse-command', owner, record.id],
@@ -117,32 +166,34 @@ function ParseRecord({ record, owner, timeZone, enabled, refresh }: {
     onSettled: refresh,
   })
   return <section className="parsing-record" aria-label="解析演示记录">
-    <div className="parsing-record-heading"><h4>{record.problem === 'INPUT_UNAVAILABLE' ? '输入已失效' : states[record.job.state]}</h4>
-      <span className="parsing-demo-badge">模拟 · 非原件内容</span></div>
+    <div className="parsing-record-heading"><h4>{record.problem === 'INPUT_UNAVAILABLE' ? '输入已失效' : (demo ? states : protocolStates)[record.job.state]}</h4>
+      <span className="parsing-demo-badge">{demo ? '模拟 · 非原件内容' : record.simulated ? '本机协议桩 · 非真实识别' : '协议响应 · 待核对'}</span></div>
     <p className="muted">{new Date(record.created_at).toLocaleString('zh-CN', { timeZone })} · 原件版本 {record.source_version} · {record.processor_version}</p>
-    <p className="muted">{scenarios.find(item => item.value === record.scenario)?.label} · 本轮执行 {record.job.steps[0]?.attempt ?? 0} / 3 次</p>
+    <p className="muted">{demo ? scenarios.find(item => item.value === record.scenario)?.label : '有界原件处理'} · 本轮执行 {record.job.steps[0]?.attempt ?? 0} / 3 次</p>
     {record.problem && <p className="asset-problem">{problems[record.problem]}</p>}
-    <dl className="parsing-usage" aria-label="模拟用量账本">
+    <dl className="parsing-usage" aria-label={demo ? '模拟用量账本' : '协议用量估算'}>
       <div><dt>已结算</dt><dd>{credits(record.usage.settled_micros)}</dd></div>
       <div><dt>处理中预留</dt><dd>{credits(record.usage.reserved_micros)}</dd></div>
       <div><dt>用量未知 · 仍占额度</dt><dd>{credits(record.usage.unknown_micros)}</dd></div>
       <div><dt>本组调用次数</dt><dd>{record.usage.calls} / {record.usage.call_limit}</dd></div>
     </dl>
-    <p className="field-hint">单位为模拟额度，不是人民币或真实账单。{record.previous_id ? '这是显式重试，' : ''}本组剩余额度 {credits(record.usage.remaining_micros)}；另受 UTC 日额度限制。</p>
-    {record.result && <div className="parsing-result"><h4>模拟文本（非原件内容）</h4>
+    <p className="field-hint">{demo ? '单位为模拟额度，不是人民币或真实账单。'
+      : record.simulated ? '单位 USD，本机协议桩的测试估算，不是实际费用。' : '单位 USD，按冻结费率和回执用量估算，不是供应商账单。'}
+      {record.previous_id ? '这是显式重试，' : ''}本组剩余额度 {credits(record.usage.remaining_micros)}；另受 UTC 日额度限制。未知用量继续占用全部预留。</p>
+    {record.result && <div className="parsing-result"><h4>{demo ? '模拟文本（非原件内容）' : record.simulated ? '协议桩文本（非真实识别）' : '解析文本（待核对）'}</h4>
       <ol>{record.result.segments.map(segment => <li key={segment.id}>
         <span className="parsing-locator">{segment.start_millis !== null && segment.end_millis !== null
           ? `模拟时间 ${time(segment.start_millis)}–${time(segment.end_millis)}`
-          : segment.page !== null ? `模拟第 ${segment.page} 页` : '模拟图片片段'}</span>
+          : segment.page !== null ? `模拟第 ${segment.page} 页` : demo ? '模拟图片片段' : '无可靠时间 / 页码定位'}</span>
         <p>{segment.unrecognized ? '此片段标记为无法识别，未编造文字。' : segment.text}</p>
       </li>)}</ol>
     </div>}
     <div className="form-actions">
       {record.can_retry && <button className="button button--small button--plain" disabled={!enabled || mutation.isPending}
-        onClick={() => mutation.mutate('retry')}>重试解析演示</button>}
+        onClick={() => mutation.mutate('retry')}>{demo ? '重试解析演示' : '重试协议解析'}</button>}
       {active(record) && <button className="text-button" disabled={mutation.isPending} onClick={() => mutation.mutate('cancel')}>取消解析</button>}
     </div>
-    {active(record) && <p className="field-hint">取消后不会发布迟到正文；已经开始的模拟调用仍会记录用量。</p>}
+    {active(record) && <p className="field-hint">取消后不会发布迟到正文；已经开始的调用仍会记录用量，不能撤回对方已收到的数据。</p>}
     <ErrorNotice error={mutation.error} />
   </section>
 }

@@ -54,12 +54,13 @@ public class UsageBudgetService {
 		var amount = UsageBudgetRules.reserve(quote);
 		var now = jobs.now();
 		var day = now.atOffset(ZoneOffset.UTC).toLocalDate();
-		var globalKey = "demo:global:" + day;
-		var ownerKey = "demo:owner:" + owner + ":" + day;
-		var requestKey = (agent == null ? "demo:request:" : "demo:agent:") + root;
-		budget(globalKey, null, UsageBudgetRules.GLOBAL_LIMIT, 2000, amount);
-		budget(ownerKey, owner, UsageBudgetRules.OWNER_LIMIT, 200, amount);
-		budget(requestKey, owner, limit, calls, amount);
+		var prefix = quote.limits() == null ? "demo" : quote.scope();
+		var globalKey = prefix + ":global:" + day;
+		var ownerKey = prefix + ":owner:" + owner + ":" + day;
+		var requestKey = prefix + (agent == null ? ":request:" : ":agent:") + root;
+		budget(globalKey, null, quote.limits() == null ? UsageBudgetRules.GLOBAL_LIMIT : quote.limits().globalDailyMicros(), 2000, amount);
+		budget(ownerKey, owner, quote.limits() == null ? UsageBudgetRules.OWNER_LIMIT : quote.limits().ownerDailyMicros(), 200, amount);
+		budget(requestKey, owner, quote.limits() == null ? limit : quote.limits().requestMicros(), calls, amount);
 		if (agent == null && mapper.execution(owner, lease.event().stepId(), lease.generation()) != 0) {
 			throw new ParsingFailure(Problem.EXECUTION_FAILED);
 		}
@@ -93,7 +94,7 @@ public class UsageBudgetService {
 
 	public void release(Lease lease) { mapper.releaseSlot(lease); }
 
-	// Usage is a fact of the invocation even when its job lease or source is no longer valid.
+	// Usage survives an invalidated lease/source. USD values use frozen rates, not provider invoices.
 	public void settle(Reservation receipt, long actualUnits, Problem problem) {
 		var amount = UsageBudgetRules.settle(receipt, actualUnits);
 		var row = locked(receipt);
@@ -117,33 +118,46 @@ public class UsageBudgetService {
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public Summary summary(UUID owner, UUID root) {
+		return summary(owner, root, new Quote(UsageBudgetRules.CURRENCY, UsageBudgetRules.PRICE_VERSION, UsageBudgetRules.UNIT_PRICE, 1));
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public Summary summary(UUID owner, UUID root, Quote quote) {
+		UsageBudgetRules.reserve(quote);
 		var totals = mapper.totals(owner, root);
-		var remaining = UsageBudgetRules.REQUEST_LIMIT - totals.settledMicros() - totals.reservedMicros() - totals.unknownMicros();
+		var limit = quote.limits() == null ? UsageBudgetRules.REQUEST_LIMIT : quote.limits().requestMicros();
+		var remaining = limit - totals.settledMicros() - totals.reservedMicros() - totals.unknownMicros();
 		if (remaining < 0 || totals.calls() > UsageBudgetRules.REQUEST_CALLS) throw new IllegalStateException("Usage budget invariant failed");
-		return new Summary(UsageBudgetRules.CURRENCY, UsageBudgetRules.REQUEST_LIMIT, totals.settledMicros(),
+		return new Summary(quote.currency(), limit, totals.settledMicros(),
 			totals.reservedMicros(), totals.unknownMicros(), totals.calls(), UsageBudgetRules.REQUEST_CALLS, remaining);
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public Summary agentSummary(UUID owner, UUID run) {
+		return agentSummary(owner, run, new Quote(UsageBudgetRules.CURRENCY, UsageBudgetRules.PRICE_VERSION, UsageBudgetRules.UNIT_PRICE, 1));
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public Summary agentSummary(UUID owner, UUID run, Quote quote) {
+		UsageBudgetRules.reserve(quote);
 		var totals = mapper.agentTotals(owner, run);
-		var remaining = AGENT_LIMIT - totals.settledMicros() - totals.reservedMicros() - totals.unknownMicros();
+		var limit = quote.limits() == null ? AGENT_LIMIT : quote.limits().requestMicros();
+		var remaining = limit - totals.settledMicros() - totals.reservedMicros() - totals.unknownMicros();
 		if (remaining < 0 || totals.calls() > AGENT_CALLS) throw new IllegalStateException("Agent usage invariant failed");
-		return new Summary(UsageBudgetRules.CURRENCY, AGENT_LIMIT, totals.settledMicros(), totals.reservedMicros(),
+		return new Summary(quote.currency(), limit, totals.settledMicros(), totals.reservedMicros(),
 			totals.unknownMicros(), totals.calls(), AGENT_CALLS, remaining);
 	}
 
 	private void scope(String key, int limit) {
 		mapper.ensureScope(key, limit);
-		if (mapper.lockScope(key) != limit) throw new IllegalStateException("Persistent concurrency policy differs from demo defaults");
+		if (mapper.lockScope(key) != limit) throw new IllegalStateException("Persistent concurrency policy differs from the shared limits");
 	}
 
 	private void budget(String key, UUID owner, long limit, int calls, long amount) {
 		mapper.ensure(key, owner, limit, calls);
 		var row = mapper.lockBudget(key);
-		if (!Objects.equals(row.ownerId(), owner) || row.limitMicros() != limit || row.callLimit() != calls) {
-			throw new IllegalStateException("Persistent usage policy differs from its fixed demo version");
-		}
+		if (!Objects.equals(row.ownerId(), owner)) throw new IllegalStateException("Persistent usage owner changed");
+		if (row.limitMicros() != limit || row.callLimit() != calls) throw new ParsingFailure(Problem.PRICE_UNKNOWN);
 		UsageBudgetRules.admit(row, amount);
 	}
 	private Reservation locked(Reservation receipt) {

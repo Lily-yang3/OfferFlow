@@ -10,7 +10,7 @@ import { AnalysisForm } from './AnalysisForm'
 import { useAnalysisStream } from './useAnalysisStream'
 import { ActionRecord, AnalysisHistory, InputSnapshot, ReviewReport } from './AnalysisReport'
 import { analysisKeys, canCancelAnalysis, isActiveAnalysis, uncertainFailure, unreadableFailure, useAnalysisCommand } from './state'
-import { AnalysisError, analysisProblems, analysisStates, reasonText, recordedTime, SourceLinks, toolNames, UsageSummary } from './presentation'
+import { AnalysisError, analysisProblems, analysisState, modelName, reasonText, recordedTime, SourceLinks, toolNames, UsageSummary } from './presentation'
 
 type Command = { action: 'retry' | 'cancel'; version: number }
 export function AnalysisRun({ context, id }: { context: AnalysisContext; id: string }) {
@@ -75,9 +75,11 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
     if (result?.isSuccess && guard.active()) { command.resetIntent(); setIntent(null) }
   }
   const run = snapshot.data
+  const commandsAllowed = context.commandsAllowed && (run?.model_version === 'demo-agent-v1'
+    ? context.capability?.demo_enabled : context.capability?.real_provider_enabled)
   const begin = (action: Command['action']) => {
     if (!run || snapshot.isFetching || !guard.active() || intent) return
-    if (action === 'retry' && (!run.can_retry || !context.commandsAllowed)) return
+    if (action === 'retry' && (!run.can_retry || !commandsAllowed)) return
     if (action === 'cancel' && !canCancelAnalysis(run)) return
     const selected = { action, version: run.version }
     setIntent(selected); command.mutate(selected)
@@ -97,7 +99,7 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
   const busy = command.isPending || snapshot.isFetching
   return <>
     <section className="panel analysis-section" aria-labelledby="analysis-run-title">
-      <div className="section-heading"><div><h2 id="analysis-run-title">{analysisStates[run.state]}</h2>
+      <div className="section-heading"><div><h2 id="analysis-run-title">{analysisState(run)}</h2>
         <p className="muted">运行数据版本 {run.version} · 输入第 {run.input.revision} 版</p></div>
         <button className="button button--plain" disabled={busy} onClick={() => { void refresh() }}>刷新运行快照</button></div>
       <p className="analysis-read-time">快照读取时间：{recordedTime(new Date(snapshot.dataUpdatedAt).toISOString(), user.time_zone)} · 已确认事件游标 {run.event_cursor}。实时事件只触发权威快照重读，不直接覆盖业务状态。</p>
@@ -114,13 +116,13 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
         <ul>{run.missing_information.map((reason, index) => <li key={index}>{reasonText(reason)}</li>)}</ul>
         {!run.can_resume && <p>服务端当前不允许继续补充；请核对累计额度 / 时间限制，或在明确新输入后另行创建。</p>}
       </div> : <p className="muted" role="status">{latestAction
-        ? `最近持久动作：步骤 ${latestAction.sequence} · ${latestAction.kind === 'MODEL' ? '确定性模拟模型' : toolNames[latestAction.name] ?? latestAction.name}`
+        ? `最近持久动作：步骤 ${latestAction.sequence} · ${latestAction.kind === 'MODEL' ? modelName(run) : toolNames[latestAction.name] ?? latestAction.name}`
         : '尚无持久动作记录；请以服务器任务状态为准。'}</p>}
       <SourceLinks application={application.id} interview={interview.id} />
       <div className="form-actions">
-        {run.can_resume && <button className="button" disabled={busy || Boolean(intent) || supplying || !context.commandsAllowed}
+        {run.can_resume && <button className="button" disabled={busy || Boolean(intent) || supplying || !commandsAllowed}
           onClick={() => setSupplying(true)}>明确补充输入</button>}
-        {run.can_retry && <button className="button button--plain" disabled={busy || Boolean(intent) || supplying || !context.commandsAllowed}
+        {run.can_retry && <button className="button button--plain" disabled={busy || Boolean(intent) || supplying || !commandsAllowed}
           onClick={() => begin('retry')}>重试本次复盘</button>}
         {canCancelAnalysis(run) && <button className="text-button" disabled={busy || Boolean(intent) || supplying}
           onClick={() => begin('cancel')}>取消本次复盘</button>}

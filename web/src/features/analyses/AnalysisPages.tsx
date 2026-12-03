@@ -12,7 +12,7 @@ import { AnalysisForm } from './AnalysisForm'
 import { AnalysisRun } from './AnalysisRun'
 import { analysisKeys, unreadableFailure, useAnalysisGuard } from './state'
 import type { AnalysisGuard } from './state'
-import { AnalysisError, analysisStates, DemoBoundary, recordedTime, SourceLinks } from './presentation'
+import { AnalysisError, analysisState, DemoBoundary, modelName, recordedTime, SourceLinks } from './presentation'
 import './analyses.css'
 
 export type AnalysisContext = {
@@ -79,23 +79,23 @@ function AnalysisContent({ user, applicationId, interviewId, analysisId, mode, g
   if (scope.isPending) return <main className="page narrow-page">{back}<Loading text="正在核对投递与面试归属…" /></main>
   if (scope.isError) return <main className="page narrow-page">{back}<AnalysisError error={scope.error} retry={() => { void scope.refetch() }} /></main>
   const context: AnalysisContext = { user, ...scope.data, capability: capability.data,
-    commandsAllowed: capability.isSuccess && !capability.isFetching && capability.data.demo_enabled,
+    commandsAllowed: capability.isSuccess && !capability.isFetching && (capability.data.demo_enabled || capability.data.real_provider_enabled),
     checkingContext: scope.isFetching, guard, base }
   return <main className="page narrow-page analysis-page">
     {back}
     <div className="page-heading"><div><span className="section-label">来源有版本，复盘可追溯</span>
-      <h1>{mode === 'list' ? '这轮的模拟复盘' : mode === 'create' ? '创建模拟复盘' : '复盘运行与报告'}</h1>
+      <h1>{mode === 'list' ? '这轮的复盘' : mode === 'create' ? '创建复盘' : '复盘运行与报告'}</h1>
       <p className="detail-job">{scope.data.application.company_name} · {scope.data.application.job_title} · {scope.data.interview.round_name}</p>
-    </div><span className="stage-pill">持久模拟 · 非真实评估</span></div>
+    </div><span className="stage-pill">来源与处理方式明确标记</span></div>
     <DemoBoundary capability={context.capability} />
     <AnalysisError error={capability.error} retry={() => { void capability.refetch() }} />
     {capability.isPending && <Loading text="正在读取复盘能力开关…" />}
-    {capability.isSuccess && !capability.data.demo_enabled && <div className="analysis-warning" role="status">
-      当前服务未开启模拟复盘，不能创建、补充或重试；不会自动切换真实服务。已有记录仍可读取，活动运行可取消。
+    {capability.isSuccess && !capability.data.demo_enabled && !capability.data.real_provider_enabled && <div className="analysis-warning" role="status">
+      当前服务未开启复盘处理，不能创建、补充或重试；不会自动切换真实服务。已有记录仍可读取，活动运行可取消。
       <button className="text-button" disabled={capability.isFetching} onClick={() => { void capability.refetch() }}>重新核对能力开关</button>
     </div>}
     {mode === 'list' && <AnalysisList context={context} />}
-    {mode === 'create' && context.capability?.demo_enabled && <CreateForm context={context} />}
+    {mode === 'create' && (context.capability?.demo_enabled || context.capability?.real_provider_enabled) && <CreateForm context={context} />}
     {mode === 'run' && analysisId && <AnalysisRun context={context} id={analysisId} />}
   </main>
 }
@@ -119,8 +119,8 @@ function AnalysisList({ context }: { context: AnalysisContext }) {
       <p className="muted">按创建顺序倒序。来源删除后的运行不再可读，也不会被空白成功报告替代。</p></div>
       <div className="form-actions">
         <button className="button button--plain" disabled={records.isFetching} onClick={() => { void records.refetch() }}>刷新复盘列表</button>
-        {context.commandsAllowed ? <Link className="button" to={`${base}/new`}>＋ 创建模拟复盘</Link>
-          : <button className="button" disabled>创建模拟复盘 · 尚不可用</button>}
+        {context.commandsAllowed ? <Link className="button" to={`${base}/new`}>{context.capability?.real_provider_enabled ? '＋ 创建复盘' : '＋ 创建模拟复盘'}</Link>
+          : <button className="button" disabled>创建复盘 · 尚不可用</button>}
       </div>
     </div>
     <SourceLinks application={application.id} interview={interview.id} />
@@ -129,7 +129,8 @@ function AnalysisList({ context }: { context: AnalysisContext }) {
     {!records.isPending && !records.isError && !items.length && <div className="empty-panel">这轮还没有可读的复盘。创建时请明确选择当前来源与必需输入。</div>}
     {!records.isError && <div className="analysis-list">{items.map(run => <article className="panel analysis-card" key={run.id}>
       <div className="section-heading"><h3><Link to={`${base}/${run.id}`}>{snapshotInput(run.input)?.goal ?? '输入正文不可用'}</Link></h3>
-        <span className="stage-pill">{analysisStates[run.state]}</span></div>
+        <span className="stage-pill">{analysisState(run)}</span></div>
+      <p className="field-hint">{modelName(run)} · 内容须核对</p>
       <p className="muted">当前输入第 {run.input.revision} 版 · 运行数据版本 {run.version} · 输入保存于 {recordedTime(run.input.created_at, user.time_zone)}</p>
       {run.outdated && <p className="analysis-warning">来源已过期：保留的是历史快照，不是当前版本结论。</p>}
       {run.state === 'WAITING_INPUT' && <p className="muted">等待你补充，不占用执行槽，也不会靠刷新自动补齐。</p>}

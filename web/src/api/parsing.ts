@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { capabilityPolicyMatches, providerConsentSchema } from './providers'
 import type { components } from './schema'
 import { json, owned, query } from './client'
 import { processingJobSchema } from './assets'
@@ -10,34 +11,42 @@ export type CreateMaterialParse = Schemas['CreateMaterialParse']
 const uuid = z.uuid()
 const count = z.int().nonnegative()
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
-const version = z.literal('demo-v1')
+const version = z.enum(['demo-v1', 'openai-file-v1'])
 const scenario = z.enum(['SUCCESS', 'RATE_LIMIT_ONCE', 'TIMEOUT_UNKNOWN', 'INVALID_RESPONSE'])
 const result = z.object({
-  parse_id: uuid, asset_id: uuid, source_sha256: digest, processor_version: version, simulated: z.literal(true), reservation_id: uuid,
+  parse_id: uuid, asset_id: uuid, source_sha256: digest, processor_version: version, simulated: z.boolean(), reservation_id: uuid,
   segments: z.array(z.object({
     id: z.string().regex(/^s[1-9][0-9]*$/), start_millis: count.max(3_600_000).nullable(),
     end_millis: z.int().min(1).max(3_600_000).nullable(), page: z.int().min(1).max(100).nullable(),
-    text: z.string().max(120), unrecognized: z.boolean(),
+    text: z.string().max(1000), unrecognized: z.boolean(),
   })).min(1).max(100),
-}) satisfies z.ZodType<Schemas['ParsingResult']>
+}).refine(value => value.processor_version === 'demo-v1' ? value.simulated && value.segments.every(part => part.text.length <= 120)
+  : value.segments.length <= 9 && value.segments.reduce((length, part) => length + part.text.length, 0) <= 8000
+    && value.segments.every(part => part.start_millis === null && part.end_millis === null && part.page === null)) satisfies z.ZodType<Schemas['ParsingResult']>
 const usage = z.object({
-  currency: z.literal('DEMO_CREDIT'), limit_micros: count, settled_micros: count, reserved_micros: count, unknown_micros: count,
+  currency: z.enum(['DEMO_CREDIT', 'USD']), limit_micros: count, settled_micros: count, reserved_micros: count, unknown_micros: count,
   calls: count.max(6), call_limit: z.literal(6), remaining_micros: count,
 }) satisfies z.ZodType<Schemas['ParsingUsage']>
 const parse = z.object({
   id: uuid, asset_id: uuid, root_id: uuid, previous_id: uuid.nullable(), source_version: count,
-  source_sha256: digest, processor_version: version, simulated: z.literal(true), scenario, created_at: z.iso.datetime({ offset: true }),
+  source_sha256: digest, processor_version: version, simulated: z.boolean(), scenario, created_at: z.iso.datetime({ offset: true }),
   job: processingJobSchema,
   problem: z.enum(['RATE_LIMITED', 'TIMEOUT_UNKNOWN', 'INVALID_RESPONSE', 'MISSING_CHUNKS', 'BUDGET_EXCEEDED', 'PRICE_UNKNOWN',
-    'SOURCE_UNAVAILABLE', 'DISPATCH_FAILED', 'EXECUTION_FAILED', 'INPUT_UNAVAILABLE']).nullable(),
+    'SOURCE_UNAVAILABLE', 'DISPATCH_FAILED', 'EXECUTION_FAILED', 'INPUT_UNAVAILABLE',
+    'PROVIDER_DISABLED', 'REFUSED', 'REJECTED', 'INPUT_TOO_LARGE', 'UNSUPPORTED_MEDIA', 'USAGE_UNAVAILABLE']).nullable(),
   result: result.nullable(), usage, can_retry: z.boolean(),
-}).refine(value => !value.result || (value.result.parse_id === value.id && value.result.asset_id === value.asset_id
-  && value.result.source_sha256 === value.source_sha256 && value.job.state === 'COMPLETED' && value.job.input_available),
+}).refine(value => (value.processor_version === 'demo-v1' ? value.simulated && value.usage.currency === 'DEMO_CREDIT' : value.usage.currency === 'USD')
+  && (!value.result || (value.result.parse_id === value.id && value.result.asset_id === value.asset_id
+  && value.result.source_sha256 === value.source_sha256 && value.result.processor_version === value.processor_version
+  && value.result.simulated === value.simulated && value.job.state === 'COMPLETED' && value.job.input_available)),
 { message: '解析结果与任务或原件绑定不一致。' }) satisfies z.ZodType<MaterialParse>
 const page = z.object({ items: z.array(parse), next_cursor: z.string().nullable() }) satisfies z.ZodType<Schemas['MaterialParsePage']>
 const capabilities = z.object({
-  demo_enabled: z.boolean(), real_provider_enabled: z.literal(false), processor_version: version,
-}) satisfies z.ZodType<Schemas['ParsingCapabilities']>
+  demo_enabled: z.boolean(), real_provider_enabled: z.boolean(), processor_version: z.literal('demo-v1'),
+  provider_mode: z.enum(['DISABLED', 'LOOPBACK', 'EXTERNAL']), real_processor_version: z.literal('openai-file-v1'),
+  real_media: z.array(z.enum(['AUDIO', 'IMAGE', 'PDF'])), audio_timestamps_supported: z.literal(false),
+  provider_policy: providerConsentSchema.nullable(),
+}).refine(capabilityPolicyMatches, { message: '协议能力与所显示的配置身份不一致。' }) satisfies z.ZodType<Schemas['ParsingCapabilities']>
 const post = (body: unknown, key: string) => {
   const init = json('POST', body)
   const headers = new Headers(init.headers)

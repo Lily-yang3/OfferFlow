@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { capabilityPolicyMatches, providerConsentSchema } from './providers'
 import type { components } from './schema'
 import { ApiError, json, owned, query } from './client'
 import { processingJobSchema } from './assets'
@@ -18,7 +19,7 @@ export type AnalysisEvent = Schemas['AnalysisEvent']
 const uuid = z.uuid()
 const count = z.int().nonnegative()
 const timestamp = z.iso.datetime({ offset: true })
-const modelVersion = z.literal('demo-agent-v1')
+const modelVersion = z.enum(['demo-agent-v1', 'openai-review-v1'])
 export const eventCursor = z.string().regex(/^(0|[1-9][0-9]{0,18})$/)
   .pipe(z.string().refine(value => BigInt(value) <= 9223372036854775807n))
 export const analysisEvent = z.strictObject({
@@ -40,17 +41,19 @@ const problem = z.enum([
   'MODEL_LIMIT', 'TOOL_LIMIT', 'ACTIVE_TIME_LIMIT', 'BUDGET_EXCEEDED', 'CONCURRENCY_LIMIT', 'PRICE_UNKNOWN',
   'TIMEOUT_UNKNOWN', 'INVALID_STRUCTURE', 'INVALID_CITATION', 'TOOL_NOT_ALLOWED', 'INVALID_TOOL_ARGUMENTS',
   'UNSUPPORTED_CAPABILITY', 'SOURCE_OUTDATED', 'SOURCE_UNAVAILABLE', 'INPUT_UNAVAILABLE', 'EXECUTION_FAILED', 'DISPATCH_FAILED',
+  'PROVIDER_DISABLED', 'REFUSED', 'REJECTED', 'INPUT_TOO_LARGE', 'RATE_LIMITED',
 ]).nullable() satisfies z.ZodType<Schemas['AgentProblem']>
 const limits = z.object({
   model_requests: z.literal(8), tool_calls: z.literal(20), active_millis: z.literal(180000),
   owner_concurrency: z.literal(2), global_concurrency: z.literal(4),
 }) satisfies z.ZodType<Schemas['AgentLimits']>
 const capabilities = z.object({
-  demo_enabled: z.boolean(), real_provider_enabled: z.literal(false), spring_ai_integrated: z.literal(false),
-  adapter: z.literal('DETERMINISTIC_JAVA_STUB'), model_version: modelVersion, image_inspection_supported: z.literal(false),
+  demo_enabled: z.boolean(), real_provider_enabled: z.boolean(), spring_ai_integrated: z.literal(false),
+  adapter: z.literal('DETERMINISTIC_JAVA_STUB'), model_version: z.literal('demo-agent-v1'), image_inspection_supported: z.boolean(),
   tools: z.array(z.enum(['get_case_context', 'search_evidence', 'get_evidence_detail', 'get_calendar', 'propose_slots', 'get_learning_history'])),
-  defaults: limits,
-}) satisfies z.ZodType<AgentCapabilities>
+  defaults: limits, provider_mode: z.enum(['DISABLED', 'LOOPBACK', 'EXTERNAL']), real_model_version: z.literal('openai-review-v1'),
+  real_image_limit: z.literal(4), provider_policy: providerConsentSchema.nullable(),
+}).refine(capabilityPolicyMatches, { message: '协议能力与所显示的配置身份不一致。' }) satisfies z.ZodType<AgentCapabilities>
 
 export const analysisInputSchema = z.object({
   goal: z.string().min(1, '请输入本次复盘目标。').max(2000, '复盘目标最多 2,000 个字符。').refine(value => value.trim().length > 0),
@@ -92,11 +95,12 @@ const distinctCitations = (items: ReviewCitation[]) =>
 const citations = z.array(citation).min(1).max(20).refine(distinctCitations)
 const statement = z.object({ text: z.string().min(1).max(1000), citations })
 const report = z.object({
-  schema_version: z.literal(1), model_version: modelVersion, simulated: z.literal(true),
+  schema_version: z.literal(1), model_version: modelVersion, simulated: z.boolean(),
   observations: z.array(statement).min(1).max(12), inferences: z.array(statement).min(1).max(12),
   recommendations: z.array(statement).min(1).max(12), missing_information: z.array(z.string().min(1).max(500)).max(20),
   sources: citations,
-}).refine(value => [...value.observations, ...value.inferences, ...value.recommendations].every(item =>
+}).refine(value => (value.model_version !== 'demo-agent-v1' || value.simulated)
+  && [...value.observations, ...value.inferences, ...value.recommendations].every(item =>
   item.citations.every(reference => value.sources.some(source => source.evidence_id === reference.evidence_id
     && source.revision_id === reference.revision_id)))) satisfies z.ZodType<StructuredReview>
 const action = z.object({
@@ -105,7 +109,7 @@ const action = z.object({
   reservation_id: uuid.nullable(), elapsed_millis: count.max(30000).nullable(), started_at: timestamp,
 }) satisfies z.ZodType<AnalysisAction>
 const usage = z.object({
-  currency: z.literal('DEMO_CREDIT'), limit_micros: z.literal(8000000), settled_micros: count, reserved_micros: count,
+  currency: z.enum(['DEMO_CREDIT', 'USD']), limit_micros: count.min(1), settled_micros: count, reserved_micros: count,
   unknown_micros: count, calls: count.max(8), call_limit: z.literal(8), remaining_micros: count,
 }).refine(value => value.settled_micros + value.reserved_micros + value.unknown_micros + value.remaining_micros === value.limit_micros) satisfies z.ZodType<Schemas['AgentUsage']>
 
@@ -120,19 +124,24 @@ function boundReport(input: AnalysisInputSnapshot, value: StructuredReview | nul
 const analysis = z.object({
   id: uuid, application_id: uuid, interview_id: uuid, version: count, event_cursor: eventCursor,
   state: z.enum(['QUEUED', 'RUNNING', 'RETRY_WAIT', 'WAITING_INPUT', 'COMPLETED', 'FAILED', 'CANCELLED', 'EXPIRED']),
-  model_version: modelVersion, simulated: z.literal(true), scenario: agentScenarioSchema,
+  model_version: modelVersion, simulated: z.boolean(), scenario: agentScenarioSchema,
   input: snapshot, job: processingJobSchema, problem, report: report.nullable(), missing_information: z.array(z.string()),
   outdated: z.boolean(), outdated_reasons: z.array(z.string()), usage,
   activity: z.object({ tool_calls: count.max(20), active_millis: count.max(180000), held_millis: count.max(180000), unknown_millis: count.max(180000) }),
   limits, actions: z.array(action).max(28), can_retry: z.boolean(), can_resume: z.boolean(),
 }).refine(value => value.input.run_id === value.id && value.job.operation === 'agent.review'
-  && (!value.report || (value.state === 'COMPLETED' && value.job.input_available))
+  && (value.model_version === 'demo-agent-v1' ? value.simulated && value.usage.currency === 'DEMO_CREDIT' && value.usage.limit_micros === 8000000
+    : value.usage.currency === 'USD')
+  && (!value.report || (value.state === 'COMPLETED' && value.job.input_available
+    && value.report.model_version === value.model_version && value.report.simulated === value.simulated))
   && value.activity.active_millis + value.activity.held_millis + value.activity.unknown_millis <= value.limits.active_millis
   && boundReport(value.input, value.report)) satisfies z.ZodType<Analysis>
 const outcome = z.object({
   run_id: uuid, execution_id: uuid, input_id: uuid, final_action_id: uuid, model_version: modelVersion,
-  simulated: z.literal(true), kind: z.enum(['WAIT', 'REPORT']), report: report.nullable(), missing_information: z.array(z.string()),
-}).refine(value => (value.kind === 'REPORT') === (value.report !== null)) satisfies z.ZodType<Schemas['AnalysisOutcome']>
+  simulated: z.boolean(), kind: z.enum(['WAIT', 'REPORT']), report: report.nullable(), missing_information: z.array(z.string()),
+}).refine(value => (value.kind === 'REPORT') === (value.report !== null)
+  && (value.model_version !== 'demo-agent-v1' || value.simulated)
+  && (!value.report || (value.report.model_version === value.model_version && value.report.simulated === value.simulated))) satisfies z.ZodType<Schemas['AnalysisOutcome']>
 const historyItem = z.object({
   id: uuid, sequence: z.int().positive(), input: snapshot, job: processingJobSchema, outcome: outcome.nullable(),
   outdated: z.boolean(), outdated_reasons: z.array(z.string()),
@@ -170,7 +179,7 @@ export const analysesApi = {
     }), { signal }),
   create: (owner: string, input: CreateAnalysis, key: string, signal?: AbortSignal) =>
     owned(owner, '/analyses', analysis.refine(value => scoped(owner, value, input.application_id, input.interview_id)), post(input, key, signal)),
-  resume: (owner: string, id: string, input: { version: number; input: AnalysisInput; demo_acknowledged: true }, key: string, signal?: AbortSignal) =>
+  resume: (owner: string, id: string, input: Schemas['ResumeAnalysis'], key: string, signal?: AbortSignal) =>
     owned(owner, `/analyses/${id}/resume`, analysis.refine(value => value.id === id && scoped(owner, value)), post(input, key, signal)),
   retry: (owner: string, id: string, version: number, key: string, signal?: AbortSignal) =>
     owned(owner, `/analyses/${id}/retry`, analysis.refine(value => value.id === id && scoped(owner, value)), post({ version }, key, signal)),

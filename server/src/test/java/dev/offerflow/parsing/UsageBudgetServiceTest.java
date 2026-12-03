@@ -9,6 +9,20 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class UsageBudgetServiceTest {
+	@Test void usdBoundsAreDistinctFromDemoAndUnknownAmountsStillConsumeTheWholeReservation() throws Exception {
+		try (var stub = new dev.offerflow.providers.OpenAiFixture()) {
+			var quote = stub.settings().reviewQuote(dev.offerflow.providers.OpenAiFixture.JSON);
+			var amount = UsageBudgetRules.reserve(quote);
+			assertThat(amount).isEqualTo(49152);
+			var full = new Budget("openai-loopback:request:synthetic", UUID.randomUUID(), amount, amount, 0, 8, 1);
+			assertThatExceptionOfType(ParsingFailure.class).isThrownBy(() -> UsageBudgetRules.admit(full, 1));
+			var wrongScope = new Quote(quote.currency(), quote.priceVersion(), quote.unitPriceMicros(), amount,
+				quote.limits(), quote.policyJson(), "demo");
+			assertThatExceptionOfType(ParsingFailure.class).isThrownBy(() -> UsageBudgetRules.reserve(wrongScope));
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
 	@Test void unknownPriceCurrencyOrQuoteCannotBeTreatedAsFree() {
 		for (var quote : new Quote[]{
 			null, new Quote("DEMO_CREDIT", "demo-units-v1", null, 1),

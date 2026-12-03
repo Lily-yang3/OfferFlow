@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { ApiError } from '../../api/client'
-import type { AnalysisInputSnapshot } from '../../api/analyses'
+import type { Analysis, AnalysisInputSnapshot } from '../../api/analyses'
 import { snapshotInput } from '../../api/analyses'
 import type { Plan, PlanBinding } from '../../api/plans'
 import { ErrorNotice } from '../../components/Feedback'
@@ -41,9 +41,12 @@ export const planTime = (value: string, zone: string) => validZone(zone)
   ? `${new Date(value).toLocaleString('zh-CN', { timeZone: zone })} (${zone})`
   : `${value}（原时区 ${zone} 不可识别，请修正）`
 
-export function PlanBoundary() {
-  return <aside className="plan-boundary" role="note"><strong>模拟建议，人工审核，最后一步才正式写入</strong>
-    <p>来源是确定性 Java 模拟，没有真实模型、ASR、OCR 或视觉质量保证。DEMO_CREDIT 是模拟额度，不是真实费用。</p>
+export function PlanBoundary({ analysis }: { analysis: Analysis }) {
+  return <aside className="plan-boundary" role="note"><strong>建议须人工审核，最后一步才正式写入</strong>
+    <p>{analysis.model_version === 'demo-agent-v1'
+      ? '来源是确定性 Java 模拟，没有真实模型、ASR、OCR 或视觉质量保证。DEMO_CREDIT 是模拟额度，不是真实费用。'
+      : analysis.simulated ? '来源是本机协议桩，不是实际模型结论；美元数值仅为测试估算。'
+        : '来源是协议模型响应，仍须核对引用与内容；美元数值是冻结费率估算，不是供应商账单。'}</p>
     <p>草稿和服务端确认均不创建资源。只有显式提交成功，才新增待办学习任务、准备日程及所选站内提醒；不记录已完成，也不是掌握证明。</p>
   </aside>
 }

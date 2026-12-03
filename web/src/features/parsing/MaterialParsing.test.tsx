@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MaterialParsing } from './MaterialParsing'
 import type { MaterialParse } from '../../api/parsing'
+import type { ProviderConsent } from '../../api/providers'
 import type { Asset } from '../../api/assets'
 import { apiError, application, user } from '../../test/fixtures'
 import { queryClient, setSession } from '../../session'
@@ -36,14 +37,21 @@ const completed: MaterialParse = { ...queued, job: { ...queued.job, state: 'COMP
     segments: [{ id: 's1', start_millis: null, end_millis: null, page: 1, text: '固定模拟文字，不是文件原文。', unrecognized: false }] },
   usage: { ...queued.usage, calls: 1, settled_micros: 1_000_000, remaining_micros: 599_000_000 } }
 let records: MaterialParse[]
+let protocolEnabled = false
+let protocolPolicy: ProviderConsent
 
-beforeEach(() => { queryClient.clear(); setSession(user); records = [] })
+beforeEach(() => {
+  queryClient.clear(); setSession(user); records = []; protocolEnabled = false
+  protocolPolicy = { mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` }
+})
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
 function mount() {
   return render(<QueryClientProvider client={queryClient}><MaterialParsing asset={asset} owner={user.id} timeZone={user.time_zone} /></QueryClientProvider>)
 }
 function base(path: string) {
-  if (path === '/api/parsing/capabilities') return Response.json({ demo_enabled: true, real_provider_enabled: false, processor_version: 'demo-v1' })
+  if (path === '/api/parsing/capabilities') return Response.json({ demo_enabled: true, real_provider_enabled: protocolEnabled, processor_version: 'demo-v1',
+    provider_mode: protocolEnabled ? protocolPolicy.mode : 'DISABLED', real_processor_version: 'openai-file-v1',
+    real_media: ['AUDIO', 'IMAGE', 'PDF'], audio_timestamps_supported: false, provider_policy: protocolEnabled ? protocolPolicy : null })
   if (path.startsWith(`/api/assets/${id}/parses?`)) return Response.json({ items: records, next_cursor: null })
   if (path === '/api/auth/csrf') return Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
   return null
@@ -94,7 +102,7 @@ describe('explicit synthetic parsing', () => {
     await events.click(screen.getByRole('checkbox'))
     await events.click(screen.getByRole('button', { name: '开始模拟解析' }))
     await screen.findByRole('alert')
-    await events.click(screen.getByRole('button', { name: '开始模拟解析' }))
+    await events.click(screen.getByRole('button', { name: '重发同一解析请求' }))
     await screen.findByRole('heading', { name: '等待解析演示' })
     expect(keys).toHaveLength(2)
     expect(keys[1]).toBe(keys[0])
@@ -141,7 +149,7 @@ describe('explicit synthetic parsing', () => {
     const events = userEvent.setup()
     mount()
     await screen.findByRole('heading', { name: '解析演示失败' })
-    expect(screen.getByText(/没有按零用量结算/)).toBeVisible()
+    expect(screen.getByText(/用量未确认时仍保留预留/)).toBeVisible()
     const unknownLabel = screen.getByText('用量未知 · 仍占额度')
     expect(unknownLabel.parentElement).toHaveTextContent('3')
     await events.click(screen.getByRole('button', { name: '重试解析演示' }))
@@ -207,5 +215,126 @@ describe('explicit synthetic parsing', () => {
     expect(JSON.parse(String(cancellation?.body))).toEqual({ version: 0 })
     await waitFor(() => expect(screen.queryByRole('button', { name: '取消解析' })).not.toBeInTheDocument())
     expect(within(screen.getByRole('region', { name: '解析演示记录' })).getByText('模拟 · 非原件内容')).toBeVisible()
+  })
+
+  it('keeps demo as default and requires fresh, distinct consent before sending a PDF to the enabled loopback protocol', async () => {
+    protocolEnabled = true
+    let request: RequestInit | undefined
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === `/api/assets/${id}/parses` && init?.method === 'POST') {
+        request = init
+        const protocol: MaterialParse = { ...completed, processor_version: 'openai-file-v1', simulated: true,
+          job: { ...completed.job, processor_version: 'openai-file-v1' },
+          result: { ...completed.result!, processor_version: 'openai-file-v1',
+            segments: [{ id: 's1', text: '合成 PDF 协议回执', start_millis: null, end_millis: null, page: null, unrecognized: false }] },
+          usage: { currency: 'USD', limit_micros: 1000000, settled_micros: 60, reserved_micros: 0,
+            unknown_micros: 1000, remaining_micros: 998940, calls: 2, call_limit: 6 } }
+        records = [protocol]
+        return Response.json(protocol, { status: 201 })
+      }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount()
+    await screen.findByText(/还没有解析演示/)
+    expect(screen.getByLabelText('处理方式')).toHaveValue('DEMO')
+    await events.click(screen.getByRole('checkbox'))
+    await events.selectOptions(screen.getByLabelText('处理方式'), 'OPENAI')
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: '开始协议解析' })).toBeDisabled()
+    expect(screen.queryByLabelText('演示场景')).not.toBeInTheDocument()
+    await events.click(screen.getByRole('checkbox', { name: /我同意将原件发送到本机协议桩/ }))
+    await events.click(screen.getByRole('button', { name: '开始协议解析' }))
+    expect(await screen.findByText('合成 PDF 协议回执')).toBeVisible()
+    expect(JSON.parse(String(request?.body))).toEqual({ asset_version: 4, scenario: 'SUCCESS', provider: 'OPENAI',
+      real_acknowledged: true, provider_consent: protocolPolicy })
+    expect(screen.getByText('无可靠时间 / 页码定位')).toBeVisible()
+    expect(screen.getByText(/本机协议桩的测试估算，不是实际费用/)).toBeVisible()
+    expect(screen.queryByText('模拟第 1 页')).not.toBeInTheDocument()
+  })
+
+  it('does not make the protocol selectable when deployment has not enabled it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    mount()
+    await screen.findByText(/还没有解析演示/)
+    expect(screen.getByRole('option', { name: 'OpenAI 协议（未启用）' })).toBeDisabled()
+    expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
+  })
+
+  it('invalidates old loopback consent on a mode or price-policy refresh before a new intent can be sent', async () => {
+    protocolEnabled = true
+    const writes: RequestInit[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && path.endsWith('/parses')) {
+        writes.push(init)
+        return apiError(409, 'PROVIDER_POLICY_CHANGED', '合成配置已更新。')
+      }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount()
+    await screen.findByText(/还没有解析演示/)
+    await events.selectOptions(screen.getByLabelText('处理方式'), 'OPENAI')
+    await events.click(screen.getByRole('checkbox'))
+    protocolPolicy = { mode: 'EXTERNAL', policy_id: `openai-${'b'.repeat(40)}` }
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    await screen.findByText(/已显示配置：EXTERNAL/)
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: '开始协议解析' })).toBeDisabled()
+    expect(writes).toHaveLength(0)
+    await events.click(screen.getByRole('checkbox'))
+    protocolPolicy = { ...protocolPolicy, policy_id: `openai-${'c'.repeat(40)}` }
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked())
+    expect(writes).toHaveLength(0)
+    await events.click(screen.getByRole('checkbox'))
+    await events.click(screen.getByRole('button', { name: '开始协议解析' }))
+    await screen.findByText('合成配置已更新。')
+    expect(JSON.parse(String(writes[0].body)).provider_consent).toEqual(protocolPolicy)
+  })
+
+  it('replays an uncertain protocol request with its original consent and key, never upgrading to refreshed external policy', async () => {
+    protocolEnabled = true
+    const writes: RequestInit[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && path.endsWith('/parses')) {
+        writes.push(init)
+        if (writes.length === 1) throw new TypeError('Synthetic missing receipt')
+        return apiError(409, 'PROVIDER_POLICY_CHANGED', '旧同意不适用于当前配置。')
+      }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount()
+    await screen.findByText(/还没有解析演示/)
+    await events.selectOptions(screen.getByLabelText('处理方式'), 'OPENAI')
+    await events.click(screen.getByRole('checkbox'))
+    await events.click(screen.getByRole('button', { name: '开始协议解析' }))
+    await screen.findByRole('button', { name: '重发同一解析请求' })
+    protocolPolicy = { mode: 'EXTERNAL', policy_id: `openai-${'b'.repeat(40)}` }
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    await screen.findByText(/已显示配置：EXTERNAL/)
+    expect(screen.getByLabelText('处理方式')).toBeDisabled()
+    await events.click(screen.getByRole('button', { name: '重发同一解析请求' }))
+    await screen.findByText('旧同意不适用于当前配置。')
+    expect(writes[1].body).toBe(writes[0].body)
+    expect(new Headers(writes[1].headers).get('Idempotency-Key')).toBe(new Headers(writes[0].headers).get('Idempotency-Key'))
+    expect(JSON.parse(String(writes[1].body)).provider_consent.mode).toBe('LOOPBACK')
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    await events.click(screen.getByRole('checkbox'))
+    await events.click(screen.getByRole('button', { name: '开始协议解析' }))
+    await waitFor(() => expect(writes).toHaveLength(3))
+    expect(JSON.parse(String(writes[2].body)).provider_consent).toEqual(protocolPolicy)
+    expect(new Headers(writes[2].headers).get('Idempotency-Key')).not.toBe(new Headers(writes[0].headers).get('Idempotency-Key'))
   })
 })

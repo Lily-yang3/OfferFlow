@@ -6,7 +6,10 @@ import java.util.List;
 import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.offerflow.agents.AgentModels;
+import dev.offerflow.providers.ProviderChoice;
 
 public final class PlanModels {
 	private PlanModels() {}
@@ -16,7 +19,16 @@ public final class PlanModels {
 	public enum SubmissionState { PROCESSING, COMPLETED, FAILED }
 	public record Create(@NotNull UUID analysisId, @NotNull @Min(0) Long analysisVersion,
 		@NotNull UUID inputId, @NotNull UUID proposalActionId, @NotNull @Min(0) Long calendarRevision,
-		@NotNull @AssertTrue Boolean demoAcknowledged) {}
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean demoAcknowledged,
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean sourceAcknowledged) {
+		public Create(UUID analysisId, Long analysisVersion, UUID inputId, UUID proposalActionId, Long calendarRevision, Boolean demoAcknowledged) {
+			this(analysisId, analysisVersion, inputId, proposalActionId, calendarRevision, demoAcknowledged, null);
+		}
+		@JsonIgnore @AssertTrue public boolean isSourceAcknowledged() {
+			return ProviderChoice.acknowledged(null, demoAcknowledged, sourceAcknowledged)
+				|| ProviderChoice.acknowledged(ProviderChoice.OPENAI, demoAcknowledged, sourceAcknowledged);
+		}
+	}
 	public record Slot(@NotNull OffsetDateTime startsAt, @NotNull OffsetDateTime endsAt,
 		@NotBlank @Size(max = 64) String timeZone) {}
 	public record Item(@NotNull UUID id, @NotBlank @Size(max = 160) String title,

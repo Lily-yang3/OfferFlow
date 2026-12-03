@@ -1705,8 +1705,13 @@ export interface components {
             /** Format: int64 */
             calendar_revision: number;
             /** @constant */
-            demo_acknowledged: true;
-        };
+            demo_acknowledged?: true;
+            /**
+             * @description Required instead of demo_acknowledged for OpenAI-protocol reports; this acknowledges provenance
+             * @constant
+             */
+            source_acknowledged?: true;
+        } & (unknown | unknown);
         /** @description Explicit offset timestamps and IANA timezone; invalid DST offsets/gaps or duration constraints are reported in draft assessment. */
         PlanSlot: {
             /** Format: date-time */
@@ -1783,8 +1788,8 @@ export interface components {
             items: components["schemas"]["PlanItem"][];
             assessments: components["schemas"]["PlanAssessment"][];
             assumptions: string[];
-            /** @constant */
-            simulated: true;
+            /** @description Inherits the bound report provenance; a loopback protocol response remains simulated. */
+            simulated: boolean;
             outdated_reasons: string[];
             can_confirm: boolean;
             /** Format: date-time */
@@ -1876,18 +1881,31 @@ export interface components {
             /** @constant */
             global_concurrency: 4;
         };
+        /** @description Exact non-secret mode and policy identity shown when the user confirms. New commands reject any current-policy mismatch; retries of an already stored idempotent command retain its original identity. */
+        ProviderConsent: {
+            /** @enum {string} */
+            mode: "LOOPBACK" | "EXTERNAL";
+            policy_id: string;
+        };
         AgentCapabilities: {
             demo_enabled: boolean;
-            /** @constant */
-            real_provider_enabled: false;
+            /** @description Protocol adapter is configured; LOOPBACK is a fixture */
+            real_provider_enabled: boolean;
             /** @constant */
             spring_ai_integrated: false;
             /** @constant */
             adapter: "DETERMINISTIC_JAVA_STUB";
             /** @constant */
             model_version: "demo-agent-v1";
+            /** @description Selected verified images can be supplied directly to the configured Responses protocol */
+            image_inspection_supported: boolean;
+            /** @enum {string} */
+            provider_mode: "DISABLED" | "LOOPBACK" | "EXTERNAL";
+            provider_policy: components["schemas"]["ProviderConsent"] | null;
             /** @constant */
-            image_inspection_supported: false;
+            real_model_version: "openai-review-v1";
+            /** @constant */
+            real_image_limit: 4;
             tools: ("get_case_context" | "search_evidence" | "get_evidence_detail" | "get_calendar" | "propose_slots" | "get_learning_history")[];
             defaults: components["schemas"]["AgentLimits"];
         };
@@ -1928,8 +1946,40 @@ export interface components {
             input: components["schemas"]["AnalysisInput"];
             scenario: components["schemas"]["AgentScenario"];
             /** @constant */
-            demo_acknowledged: true;
-        };
+            demo_acknowledged?: true;
+            /**
+             * @description Omission selects DEMO for backward compatibility.
+             * @enum {string}
+             */
+            provider?: "DEMO" | "OPENAI";
+            /**
+             * @description Explicit consent for configured protocol calls with selected text/images; not formal-write authorization.
+             * @constant
+             */
+            real_acknowledged?: true;
+            provider_consent?: components["schemas"]["ProviderConsent"];
+        } & ({
+            /** @constant */
+            provider?: "DEMO";
+        } | {
+            /** @constant */
+            provider: "OPENAI";
+            /** @constant */
+            scenario?: "SUCCESS";
+        });
+        ResumeAnalysis: {
+            /** Format: int64 */
+            version: number;
+            input: components["schemas"]["AnalysisInput"];
+            /** @constant */
+            demo_acknowledged?: true;
+            /**
+             * @description Must match the run's fixed provider; resume cannot change its provider or price policy.
+             * @constant
+             */
+            real_acknowledged?: true;
+            provider_consent?: components["schemas"]["ProviderConsent"];
+        } & (unknown | unknown);
         AnalysisInputSnapshot: {
             /** Format: uuid */
             id: string;
@@ -1958,10 +2008,10 @@ export interface components {
         StructuredReview: {
             /** @constant */
             schema_version: 1;
-            /** @constant */
-            model_version: "demo-agent-v1";
-            /** @constant */
-            simulated: true;
+            /** @enum {string} */
+            model_version: "demo-agent-v1" | "openai-review-v1";
+            /** @description Always true for demo and loopback; false only for an externally configured protocol result */
+            simulated: boolean;
             observations: components["schemas"]["ReviewStatement"][];
             inferences: components["schemas"]["ReviewStatement"][];
             recommendations: components["schemas"]["ReviewStatement"][];
@@ -1969,7 +2019,7 @@ export interface components {
             sources: components["schemas"]["ReviewCitation"][];
         };
         /** @enum {string|null} */
-        AgentProblem: null | "MODEL_LIMIT" | "TOOL_LIMIT" | "ACTIVE_TIME_LIMIT" | "BUDGET_EXCEEDED" | "CONCURRENCY_LIMIT" | "PRICE_UNKNOWN" | "TIMEOUT_UNKNOWN" | "INVALID_STRUCTURE" | "INVALID_CITATION" | "TOOL_NOT_ALLOWED" | "INVALID_TOOL_ARGUMENTS" | "UNSUPPORTED_CAPABILITY" | "SOURCE_OUTDATED" | "SOURCE_UNAVAILABLE" | "INPUT_UNAVAILABLE" | "EXECUTION_FAILED" | "DISPATCH_FAILED";
+        AgentProblem: null | "MODEL_LIMIT" | "TOOL_LIMIT" | "ACTIVE_TIME_LIMIT" | "BUDGET_EXCEEDED" | "CONCURRENCY_LIMIT" | "PRICE_UNKNOWN" | "TIMEOUT_UNKNOWN" | "INVALID_STRUCTURE" | "INVALID_CITATION" | "TOOL_NOT_ALLOWED" | "INVALID_TOOL_ARGUMENTS" | "UNSUPPORTED_CAPABILITY" | "SOURCE_OUTDATED" | "SOURCE_UNAVAILABLE" | "INPUT_UNAVAILABLE" | "EXECUTION_FAILED" | "DISPATCH_FAILED" | "PROVIDER_DISABLED" | "REFUSED" | "REJECTED" | "INPUT_TOO_LARGE" | "RATE_LIMITED";
         AnalysisAction: {
             /** Format: uuid */
             id: string;
@@ -1989,12 +2039,12 @@ export interface components {
             /** Format: date-time */
             started_at: string;
         };
-        /** @description Simulated credit ledger, not external currency spend. Model repair/retry/resume share this run allowance and the existing parsing owner/global daily ledger. UNKNOWN is held, not zero. */
+        /** @description DEMO_CREDIT is simulated credit. USD is observed usage valued at frozen configured rates, including an optional explicit cached-input rate; it is not a provider invoice. Missing or unsupported usage/rates retain UNKNOWN rather than zero. Loopback and external USD budgets have separate stable namespaces, while all providers share execution slots. Model repair/retry/resume share one run allowance and UTC-day owner/global limits; changes of price/configuration cannot reset these limits. */
         AgentUsage: {
-            /** @constant */
-            currency: "DEMO_CREDIT";
-            /** @constant */
-            limit_micros: 8000000;
+            /** @enum {string} */
+            currency: "DEMO_CREDIT" | "USD";
+            /** Format: int64 */
+            limit_micros: number;
             /** Format: int64 */
             settled_micros: number;
             /** Format: int64 */
@@ -2024,10 +2074,9 @@ export interface components {
             event_cursor: components["schemas"]["AnalysisEventCursor"];
             /** @enum {string} */
             state: "QUEUED" | "RUNNING" | "RETRY_WAIT" | "WAITING_INPUT" | "COMPLETED" | "FAILED" | "CANCELLED" | "EXPIRED";
-            /** @constant */
-            model_version: "demo-agent-v1";
-            /** @constant */
-            simulated: true;
+            /** @enum {string} */
+            model_version: "demo-agent-v1" | "openai-review-v1";
+            simulated: boolean;
             scenario: components["schemas"]["AgentScenario"];
             input: components["schemas"]["AnalysisInputSnapshot"];
             job: components["schemas"]["ProcessingJob"];
@@ -2058,10 +2107,9 @@ export interface components {
             input_id: string;
             /** Format: uuid */
             final_action_id: string;
-            /** @constant */
-            model_version: "demo-agent-v1";
-            /** @constant */
-            simulated: true;
+            /** @enum {string} */
+            model_version: "demo-agent-v1" | "openai-review-v1";
+            simulated: boolean;
             /** @enum {string} */
             kind: "WAIT" | "REPORT";
             report: components["schemas"]["StructuredReview"] | null;
@@ -2581,8 +2629,13 @@ export interface components {
             /** @description Zero only before a document has been created */
             document_version: number;
             /** @constant */
-            demo_acknowledged: true;
-        };
+            demo_acknowledged?: true;
+            /**
+             * @description Required instead for OpenAI-protocol parsing; text is unverified and has no reliable locator.
+             * @constant
+             */
+            source_acknowledged?: true;
+        } & (unknown | unknown);
         EditEvidence: {
             document_version: number;
             text: string;
@@ -2590,12 +2643,12 @@ export interface components {
             unrecognized: boolean;
             reason: string;
         };
-        /** @description No reliable original-content location exists for demo-v1. Synthetic page/time coordinates are not exposed as clickable evidence locations. */
+        /** @description Demo coordinates are synthetic. The current transcription/image protocol supplies no reliable original-content locator either. Neither is exposed as clickable time or page coordinates. */
         EvidenceLocator: {
             /** @constant */
             available: false;
-            /** @constant */
-            reason: "SIMULATED_SOURCE";
+            /** @enum {string} */
+            reason: "SIMULATED_SOURCE" | "PROVIDER_NO_LOCATOR";
         };
         EvidenceFragment: {
             /** Format: uuid */
@@ -2615,10 +2668,9 @@ export interface components {
             previous_id: string | null;
             source_version: number;
             source_sha256: string;
-            /** @constant */
-            processor_version: "demo-v1";
-            /** @constant */
-            simulated: true;
+            /** @enum {string} */
+            processor_version: "demo-v1" | "openai-file-v1";
+            simulated: boolean;
             checkpoint_sha256: string;
             content_sha256: string;
             /** @enum {string} */
@@ -2670,15 +2722,23 @@ export interface components {
         };
         ParsingCapabilities: {
             demo_enabled: boolean;
-            /** @constant */
-            real_provider_enabled: false;
+            real_provider_enabled: boolean;
             /** @constant */
             processor_version: "demo-v1";
+            /** @enum {string} */
+            provider_mode: "DISABLED" | "LOOPBACK" | "EXTERNAL";
+            /** @constant */
+            real_processor_version: "openai-file-v1";
+            provider_policy: components["schemas"]["ProviderConsent"] | null;
+            /** @description Audio up to 25 MB; images and PDFs up to 10 MB; PDF at most 20 verified pages. Protocol outputs do not claim word timestamps or page coordinates. */
+            real_media: ("AUDIO" | "IMAGE" | "PDF")[];
+            /** @constant */
+            audio_timestamps_supported: false;
         };
         /** @enum {string} */
         ParsingScenario: "SUCCESS" | "RATE_LIMIT_ONCE" | "TIMEOUT_UNKNOWN" | "INVALID_RESPONSE";
         /** @enum {string|null} */
-        ParsingProblem: "RATE_LIMITED" | "TIMEOUT_UNKNOWN" | "INVALID_RESPONSE" | "MISSING_CHUNKS" | "BUDGET_EXCEEDED" | "PRICE_UNKNOWN" | "SOURCE_UNAVAILABLE" | "DISPATCH_FAILED" | "EXECUTION_FAILED" | "INPUT_UNAVAILABLE" | null;
+        ParsingProblem: "RATE_LIMITED" | "TIMEOUT_UNKNOWN" | "INVALID_RESPONSE" | "MISSING_CHUNKS" | "BUDGET_EXCEEDED" | "PRICE_UNKNOWN" | "SOURCE_UNAVAILABLE" | "DISPATCH_FAILED" | "EXECUTION_FAILED" | "INPUT_UNAVAILABLE" | "PROVIDER_DISABLED" | "REFUSED" | "REJECTED" | "INPUT_TOO_LARGE" | "UNSUPPORTED_MEDIA" | "USAGE_UNAVAILABLE" | null;
         CreateMaterialParse: {
             asset_version: number;
             scenario: components["schemas"]["ParsingScenario"];
@@ -2686,15 +2746,34 @@ export interface components {
              * @description Explicit acknowledgment that content and locations are fixtures
              * @constant
              */
-            demo_acknowledged: true;
-        };
+            demo_acknowledged?: true;
+            /**
+             * @description Omission selects DEMO for backward compatibility.
+             * @enum {string}
+             */
+            provider?: "DEMO" | "OPENAI";
+            /**
+             * @description Explicit consent to send this verified original to the configured protocol endpoint; this does not assert recognition quality.
+             * @constant
+             */
+            real_acknowledged?: true;
+            provider_consent?: components["schemas"]["ProviderConsent"];
+        } & ({
+            /** @constant */
+            provider?: "DEMO";
+        } | {
+            /** @constant */
+            provider: "OPENAI";
+            /** @constant */
+            scenario?: "SUCCESS";
+        });
         ParsingSegment: {
             /** @description Stable within this immutable result */
             id: string;
             start_millis: number | null;
             end_millis: number | null;
             page: number | null;
-            /** @description Empty only for explicitly unrecognized content; synthetic in demo-v1 */
+            /** @description Empty only for explicitly unrecognized content. Demo segments remain at most 120 characters. Protocol text is split losslessly */
             text: string;
             unrecognized: boolean;
         };
@@ -2704,18 +2783,17 @@ export interface components {
             /** Format: uuid */
             asset_id: string;
             source_sha256: string;
-            /** @constant */
-            processor_version: "demo-v1";
-            /** @constant */
-            simulated: true;
+            /** @enum {string} */
+            processor_version: "demo-v1" | "openai-file-v1";
+            simulated: boolean;
             /** Format: uuid */
             reservation_id: string;
             segments: components["schemas"]["ParsingSegment"][];
         };
-        /** @description Integer micro-credits only, not money or a real price. Unknown invocations retain their full reservation, including expired leases or process loss. UTC-day owner/global admission limits also apply server-side. Remaining does not promise future admission. */
+        /** @description Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen configured rates and observed usage, not provider invoices. Missing usage or a missing cached-input rate retains the full UNKNOWN reservation. Free input-count failures before any generation request settle zero fees but retain the attempt count. UTC-day owner/global admission limits also apply; remaining does not promise admission. */
         ParsingUsage: {
-            /** @constant */
-            currency: "DEMO_CREDIT";
+            /** @enum {string} */
+            currency: "DEMO_CREDIT" | "USD";
             limit_micros: number;
             settled_micros: number;
             reserved_micros: number;
@@ -2736,10 +2814,9 @@ export interface components {
             previous_id: string | null;
             source_version: number;
             source_sha256: string;
-            /** @constant */
-            processor_version: "demo-v1";
-            /** @constant */
-            simulated: true;
+            /** @enum {string} */
+            processor_version: "demo-v1" | "openai-file-v1";
+            simulated: boolean;
             scenario: components["schemas"]["ParsingScenario"];
             /** Format: date-time */
             created_at: string;
@@ -5219,13 +5296,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** Format: int64 */
-                    version: number;
-                    input: components["schemas"]["AnalysisInput"];
-                    /** @constant */
-                    demo_acknowledged: true;
-                };
+                "application/json": components["schemas"]["ResumeAnalysis"];
             };
         };
         responses: {

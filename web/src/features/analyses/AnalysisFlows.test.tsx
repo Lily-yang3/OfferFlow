@@ -98,6 +98,10 @@ async function selectInputs(events: ReturnType<typeof userEvent.setup>, version:
   fireEvent.change(screen.getByLabelText('范围结束'), { target: { value: '2026-12-11T09:00' } })
 }
 const consent = () => screen.getByRole('checkbox', { name: /我确认这是确定性模拟/ })
+function enableProtocol() {
+  capabilities = { ...fixtureCapabilities, real_provider_enabled: true, image_inspection_supported: true, provider_mode: 'LOOPBACK',
+    provider_policy: { mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` } }
+}
 
 describe('persistent simulated analyses', () => {
   it('uses the deployment capability and leaves the list readable without offering unavailable creation', async () => {
@@ -105,8 +109,8 @@ describe('persistent simulated analyses', () => {
     fetcher()
     const events = userEvent.setup()
     mount(fixtureBase)
-    expect(await screen.findByText(/当前服务未开启模拟复盘/)).toBeVisible()
-    expect(screen.getByRole('button', { name: /创建模拟复盘 · 尚不可用/ })).toBeDisabled()
+    expect(await screen.findByText(/当前服务未开启复盘处理/)).toBeVisible()
+    expect(screen.getByRole('button', { name: /创建复盘 · 尚不可用/ })).toBeDisabled()
     await events.click(await screen.findByRole('link', { name: /查看状态、报告/ }))
     await screen.findByRole('article', { name: '结构化模拟报告' })
     expect(writes()).toHaveLength(0)
@@ -128,7 +132,7 @@ describe('persistent simulated analyses', () => {
     mount(`${fixtureBase}/new`)
     await selectInputs(events)
     await events.click(screen.getByRole('button', { name: '创建持久模拟复盘' }))
-    expect(await screen.findByText('请先确认模拟边界。')).toBeVisible()
+    expect(await screen.findByText('请先确认所选处理方式的边界。')).toBeVisible()
     expect(writes()).toHaveLength(0)
     await events.click(consent())
     await events.click(screen.getByRole('button', { name: '创建持久模拟复盘' }))
@@ -162,6 +166,61 @@ describe('persistent simulated analyses', () => {
     expect(writes()).toHaveLength(2)
     expect(writes()[1].init?.body).toBe(writes()[0].init?.body)
     expect(new Headers(writes()[1].init?.headers).get('Idempotency-Key')).toBe(new Headers(writes()[0].init?.headers).get('Idempotency-Key'))
+  })
+
+  it('clears protocol consent when the displayed mode or pricing policy changes without substituting a new intent', async () => {
+    enableProtocol()
+    fetcher()
+    const events = userEvent.setup()
+    mount(`${fixtureBase}/new`)
+    await selectInputs(events); await events.click(consent())
+    await events.selectOptions(screen.getByLabelText('复盘处理方式'), 'OPENAI')
+    const protocolConsent = () => screen.getByRole('checkbox', { name: /我明确同意向本机协议桩发送上述输入/ })
+    expect(protocolConsent()).not.toBeChecked()
+    await events.click(protocolConsent())
+    capabilities = { ...capabilities, provider_mode: 'EXTERNAL',
+      provider_policy: { mode: 'EXTERNAL', policy_id: `openai-${'b'.repeat(40)}` } }
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: analysisKeys.all(fixtureUser.id) }) })
+    await screen.findByText(/已显示配置：EXTERNAL/)
+    const externalConsent = () => screen.getByRole('checkbox', { name: /我明确同意向已配置的 OpenAI/ })
+    expect(externalConsent()).not.toBeChecked()
+    await events.click(screen.getByRole('button', { name: '创建协议复盘' }))
+    await screen.findByText('请先确认所选处理方式的边界。')
+    expect(writes()).toHaveLength(0)
+    await events.click(externalConsent())
+    capabilities = { ...capabilities, provider_policy: { mode: 'EXTERNAL', policy_id: `openai-${'c'.repeat(40)}` } }
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: analysisKeys.all(fixtureUser.id) }) })
+    await waitFor(() => expect(externalConsent()).not.toBeChecked())
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('keeps the original loopback consent on uncertain replay even after capabilities change to external mode', async () => {
+    enableProtocol()
+    fetcher((path, init) => {
+      if (path === '/api/analyses' && init?.method === 'POST') {
+        if (writes().length === 1) throw new TypeError('Synthetic protocol receipt lost')
+        return apiError(409, 'PROVIDER_POLICY_CHANGED', '不能升级旧协议同意。')
+      }
+      return null
+    })
+    const events = userEvent.setup()
+    mount(`${fixtureBase}/new`)
+    await selectInputs(events)
+    await events.selectOptions(screen.getByLabelText('复盘处理方式'), 'OPENAI')
+    await events.click(screen.getByRole('checkbox', { name: /我明确同意向本机协议桩发送上述输入/ }))
+    await events.click(screen.getByRole('button', { name: '创建协议复盘' }))
+    await screen.findByText(/提交可能已保存。输入与幂等编号已冻结/)
+    capabilities = { ...capabilities, provider_mode: 'EXTERNAL',
+      provider_policy: { mode: 'EXTERNAL', policy_id: `openai-${'b'.repeat(40)}` } }
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: analysisKeys.all(fixtureUser.id) }) })
+    await screen.findByText(/已显示配置：EXTERNAL/)
+    expect(screen.getByLabelText('复盘处理方式')).toBeDisabled()
+    await events.click(screen.getByRole('button', { name: '重发同一请求' }))
+    await screen.findByText('不能升级旧协议同意。')
+    expect(writes()).toHaveLength(2)
+    expect(writes()[1].init?.body).toBe(writes()[0].init?.body)
+    expect(new Headers(writes()[1].init?.headers).get('Idempotency-Key')).toBe(new Headers(writes()[0].init?.headers).get('Idempotency-Key'))
+    expect(JSON.parse(String(writes()[1].init?.body)).provider_consent).toEqual({ mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` })
   })
 
   it('retains a conflicted draft without rebasing, then requires explicit new source and context selection', async () => {

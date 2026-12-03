@@ -4,6 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 import { z } from 'zod'
+import { consentIdentity } from '../../api/providers'
+import type { ProviderConsent } from '../../api/providers'
 import { ApiError } from '../../api/client'
 import { assetsApi } from '../../api/assets'
 import type { Asset, AssetPage } from '../../api/assets'
@@ -22,7 +24,7 @@ const formSchema = z.object({
   goal: z.string().trim().min(1, '请输入本次复盘目标。').max(2000, '最多 2,000 个字符。'),
   from: z.string().min(1, '请选择候选范围开始时间。'), to: z.string().min(1, '请选择候选范围结束时间。'),
   fromOffset: z.string(), toOffset: z.string(), require_jd: z.boolean(), require_resume: z.boolean(),
-  scenario: agentScenarioSchema, acknowledged: z.boolean().refine(value => value, '请先确认模拟边界。'),
+  scenario: agentScenarioSchema, acknowledged: z.boolean().refine(value => value, '请先确认所选处理方式的边界。'),
 })
 type SourceChoice = {
   asset_id: string
@@ -66,6 +68,10 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
     return null
   }
   const original = run ? snapshotInput(run.input) : null
+  const [provider, setProvider] = useState<'DEMO' | 'OPENAI'>(run?.model_version === 'openai-review-v1' ? 'OPENAI' : 'DEMO')
+  const providerAllowed = provider === 'DEMO' ? context.capability?.demo_enabled : context.capability?.real_provider_enabled
+  const policyIdentity = consentIdentity(context.capability?.provider_policy)
+  const [confirmedPolicy, setConfirmedPolicy] = useState<string | null>(null)
   const [selectedContext, setSelectedContext] = useState<ContextChoice | null>(null)
   const [choices, setChoices] = useState<SourceChoice[]>(() => original?.sources.map(source => ({
     asset_id: source.asset_id, required: source.required,
@@ -82,6 +88,7 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
       scenario: run?.scenario ?? 'SUCCESS', acknowledged: false,
     },
   })
+  useEffect(() => { form.setValue('acknowledged', false); setConfirmedPolicy(null) }, [policyIdentity, form])
   const enabled = () => guard.active() && context.commandsAllowed
   const assets = useInfiniteQuery({
     queryKey: assetsKey, enabled, staleTime: 0, initialPageParam: '',
@@ -132,17 +139,21 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
       : sourceProblems.find(unreadableFailure) ?? sources.find(source => unreadableFailure(source.error))?.error
     if (error) guard.revoke(error)
   }, [assets.error, sourceProblems, sources, guard])
-  const write = useAnalysisCommand<{ input: AnalysisInput; scenario: Analysis['scenario']; version?: number }>(
+  const write = useAnalysisCommand<{ input: AnalysisInput; scenario: Analysis['scenario']; provider: 'DEMO' | 'OPENAI'; providerConsent?: ProviderConsent; version?: number }>(
     user.id, guard, analysisKeys.scope(user.id, application.id, interview.id),
     (value, key, signal) => {
       const problem = choices.map((choice, index) => sourceProblem(choice.asset_id, sources[index].data?.asset)).find(Boolean)
       if (problem) throw problem
+      if (value.provider === 'OPENAI' && !value.providerConsent) throw new Error('原请求缺少明确的协议配置同意。')
       if (run) {
         if (value.version === undefined) throw new Error('请明确选择要补充的运行版本。')
-        return analysesApi.resume(user.id, run.id, { input: value.input, version: value.version, demo_acknowledged: true }, key, signal)
+        return analysesApi.resume(user.id, run.id, value.provider === 'OPENAI'
+          ? { input: value.input, version: value.version, real_acknowledged: true, provider_consent: value.providerConsent! }
+          : { input: value.input, version: value.version, demo_acknowledged: true }, key, signal)
       }
-      return analysesApi.create(user.id, { application_id: application.id, interview_id: interview.id, input: value.input,
-        scenario: value.scenario, demo_acknowledged: true }, key, signal)
+      return analysesApi.create(user.id, value.provider === 'OPENAI'
+        ? { application_id: application.id, interview_id: interview.id, input: value.input, scenario: 'SUCCESS', provider: 'OPENAI', real_acknowledged: true, provider_consent: value.providerConsent! }
+        : { application_id: application.id, interview_id: interview.id, input: value.input, scenario: value.scenario, demo_acknowledged: true }, key, signal)
     },
     value => {
       void cache.invalidateQueries({ queryKey: analysisKeys.list(user.id, application.id, interview.id) })
@@ -159,7 +170,7 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
       && (choice.revision_id === null || (source.data.document?.revision.current
         && choice.revision_id === source.data.document.revision.id && choice.document_version === source.data.document.current_version))
   }
-  const unavailable = !enabled() || (run && !run.can_resume)
+  const unavailable = !enabled() || !providerAllowed || (run && !run.can_resume)
   const uncertain = uncertainFailure(write.error)
   const conflict = write.error instanceof ApiError && write.error.status === 409
   const frozen = write.isPending || uncertain || Boolean(unavailable)
@@ -181,7 +192,8 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
   function submit(values: z.infer<typeof formSchema>) {
     setInputError(null)
     try {
-      if (!enabled() || (run && !run.can_resume)) throw new Error('服务端当前未允许此操作，请核对能力与运行状态。')
+      if (!enabled() || !providerAllowed || (run && !run.can_resume)) throw new Error('服务端当前未允许此操作，请核对能力与运行状态。')
+      if (provider === 'OPENAI' && (!policyIdentity || confirmedPolicy !== policyIdentity)) throw new Error('协议模式或策略已变化，请重新明确确认。')
       if (!selectedContext || !contextMatches || context.checkingContext) throw new Error('请明确确认当前投递、面试和资料版本。')
       if (assets.isFetching || assets.isError || choices.some((choice, index) => !sourceMatches(choice, index))) {
         throw new Error('请逐项明确选择当前证据版本，或明确留待补充；读取失败、核对中或旧来源不能提交。')
@@ -194,7 +206,8 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
         calendar_from: chooseTime(values.from, user.time_zone, values.fromOffset, '范围开始时间'),
         calendar_to: chooseTime(values.to, user.time_zone, values.toOffset, '范围结束时间'),
       })
-      write.mutate({ input, scenario: values.scenario, version: selectedContext?.run })
+      write.mutate({ input, scenario: provider === 'OPENAI' ? 'SUCCESS' : values.scenario, provider,
+        providerConsent: provider === 'OPENAI' ? context.capability?.provider_policy ?? undefined : undefined, version: selectedContext?.run })
     } catch (error) {
       if (error instanceof z.ZodError) setInputError(new Error(error.issues[0]?.message ?? '请检查复盘输入。'))
       else if (error instanceof Error) setInputError(error)
@@ -212,6 +225,18 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
     <p className="muted">最多 8 项不同素材，至少 1 项为必需。缺少必需证据、JD 或简历会进入等待补充，而不是缩减范围后宣称完成。</p>
     <SourceLinks application={application.id} interview={interview.id} />
     <form className="form-stack" onSubmit={form.handleSubmit(submit)} noValidate>
+      <label>复盘处理方式<select value={provider} disabled={Boolean(run) || write.isPending || uncertain || !context.commandsAllowed}
+        onChange={event => {
+          setProvider(z.enum(['DEMO', 'OPENAI']).parse(event.target.value)); form.setValue('acknowledged', false); form.setValue('scenario', 'SUCCESS')
+        }}>
+        <option value="DEMO">确定性模拟（默认）</option>
+        <option value="OPENAI" disabled={!context.capability?.real_provider_enabled}>OpenAI 协议（{context.capability?.provider_mode === 'LOOPBACK'
+          ? '本机协议桩' : context.capability?.provider_mode === 'EXTERNAL' ? '外部服务' : '未启用'}）</option>
+      </select></label>
+      {provider === 'OPENAI' && <p className="analysis-warning">会发送所选文本及最多 4 张已核验图片（每张 10 MB、合计 20 MB）。
+        本机桩仅验证协议，不证明模型质量。真实外部处理可能产生费用；预算是冻结费率估算，不是供应商账单。工具只读，任何输出都不能授权正式写入。</p>}
+      {provider === 'OPENAI' && context.capability?.provider_policy && <p className="field-hint" style={{ overflowWrap: 'anywhere' }}>
+        已显示配置：{context.capability.provider_policy.mode} · {context.capability.provider_policy.policy_id}。模式或策略变化后必须重新确认。</p>}
       <fieldset className="form-stack" disabled={frozen}>
         <label>复盘目标<textarea rows={3} maxLength={2000} {...form.register('goal')} />
           <FieldError message={form.formState.errors.goal?.message} /></label>
@@ -260,10 +285,10 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
                   {choice.revision_id && choice.revision_id !== document?.revision.id && <option value={choice.revision_id} disabled>已选旧版本 · 需重新选择</option>}
                   <option value="missing">暂不提供证据版本（必需项将等待补充）</option>
                 </select></label>
-                {!document && <p className="muted">尚无证据正文。可先明确留待补充，或回证据页采用模拟解析。</p>}
+                {!document && <p className="muted">尚无证据正文。可先明确留待补充，或回证据页采用已完成解析。</p>}
                 {choice.revision_id !== undefined && !source.isFetching && !sourceMatches(choice, index)
                   && <p className="analysis-warning">所选来源已变化，请明确重选当前版本。</p>}
-                {document && <p className="field-hint">当前证据第 {document.current_version} 版 · 模拟来源，不能定位原件时间或区域。</p>}
+                {document && <p className="field-hint">当前证据第 {document.current_version} 版 · {document.revision.simulated ? '模拟 / 协议桩来源' : '协议解析来源'}，不能定位原件时间或区域。</p>}
               </>}
               <label className="analysis-check"><input type="checkbox" checked={choice.required}
                 onChange={event => updateSource(index, { required: event.target.checked })} />此素材为必需输入</label>
@@ -280,16 +305,20 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
           <OffsetChoice local={from} zone={user.time_zone} label="范围开始" value={form.watch('fromOffset')} onChange={value => form.setValue('fromOffset', value)} />
           <OffsetChoice local={to} zone={user.time_zone} label="范围结束" value={form.watch('toOffset')} onChange={value => form.setValue('toOffset', value)} />
         </section>
-        {!run && <label>模拟场景<select {...form.register('scenario')}>{Object.entries(scenarios).map(([value, label]) =>
+        {!run && provider === 'DEMO' && <label>模拟场景<select {...form.register('scenario')}>{Object.entries(scenarios).map(([value, label]) =>
           <option value={value} key={value}>{label}</option>)}</select><span className="field-hint">这是流程 / 故障模拟，不是对素材质量的检测。</span></label>}
-        {run && <p className="muted">沿用场景：{scenarios[run.scenario]}。补充追加新输入快照，不重置预算、工具次数或活动时间。</p>}
-        <label className="analysis-check"><input type="checkbox" {...form.register('acknowledged')} />
-          我确认这是确定性模拟，无真实模型或识别质量保证，无真实费用，也不会写入正式任务、日程或提醒。</label>
+        {run && <p className="muted">沿用原处理方式{provider === 'DEMO' ? `：${scenarios[run.scenario]}` : '与固定报价'}。补充追加新输入快照，不重置预算、工具次数或活动时间。</p>}
+        <label className="analysis-check"><input type="checkbox" {...form.register('acknowledged', {
+          onChange: event => setConfirmedPolicy(event.target.checked ? policyIdentity : null),
+        })} />
+          {provider === 'DEMO' ? '我确认这是确定性模拟，无真实模型或识别质量保证，无真实费用，也不会写入正式任务、日程或提醒。'
+            : context.capability?.provider_mode === 'LOOPBACK' ? '我明确同意向本机协议桩发送上述输入；测试响应不是实际模型结论，不授权正式写入。'
+              : '我明确同意向已配置的 OpenAI 服务发送上述文本与图片，并接受可能的费用；结果需要人工核对，不授权正式写入。'}</label>
         <FieldError message={form.formState.errors.acknowledged?.message} />
         <div className="form-actions"><button className="button" type="submit"
           disabled={conflict || context.checkingContext || assets.isPending || assets.isFetching || assets.isError
             || sourceProblems.some(Boolean) || sources.some(source => source.isFetching || source.isError)}>
-          {write.isPending ? '正在提交持久请求…' : run ? '提交补充输入' : '创建持久模拟复盘'}</button>
+          {write.isPending ? '正在提交持久请求…' : run ? '提交补充输入' : provider === 'DEMO' ? '创建持久模拟复盘' : '创建协议复盘'}</button>
           {close && <button className="text-button" type="button" onClick={close}>暂不补充</button>}</div>
       </fieldset>
       <AnalysisError error={inputError ?? write.error} />

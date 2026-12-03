@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.*;
 import org.springframework.validation.annotation.Validated;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.agents.AgentModels;
+import dev.offerflow.agents.AgentRules;
+import dev.offerflow.providers.ProviderChoice;
 import dev.offerflow.calendar.CalendarService;
 import dev.offerflow.common.*;
 import dev.offerflow.common.ListQuery.Page;
@@ -40,6 +42,8 @@ public class PlanService {
 		if (!candidate.equals(previous)) return get(owner, previous);
 		var context = sources.lock(owner, request.analysisId());
 		var analysis = context.analysis();
+		if (!ProviderChoice.acknowledged(AgentRules.VERSION.equals(analysis.modelVersion()) ? ProviderChoice.DEMO : ProviderChoice.OPENAI,
+				request.demoAcknowledged(), request.sourceAcknowledged())) throw ApprovalPolicy.conflict("SOURCE_ACKNOWLEDGEMENT_REQUIRED");
 		if (!analysis.input().id().equals(request.inputId())) throw ApprovalPolicy.conflict("PLAN_INPUT_CHANGED");
 		if (analysis.version() != request.analysisVersion()) throw ApprovalPolicy.conflict("PLAN_SOURCE_CHANGED");
 		if (analysis.outdated()) throw ApprovalPolicy.conflict("PLAN_SOURCE_CHANGED");
@@ -68,7 +72,7 @@ public class PlanService {
 		var outdated = new ArrayList<>(sources.outdated(row, context));
 		if (row.calendarRevision() != calendarView.settings().revision()) outdated.add("CALENDAR_REVISION_CONFLICT");
 		return new View(id, row.analysisId(), row.proposalActionId(), row.revision(), row.state(), row.binding(), draft.items(),
-			assessments, draft.assumptions(), true, java.util.List.copyOf(outdated),
+			assessments, draft.assumptions(), draft.report().simulated(), java.util.List.copyOf(outdated),
 			row.state() == State.DRAFT && outdated.isEmpty() && assessments.stream().allMatch(item -> item.issues().isEmpty()),
 			row.createdAt(), row.updatedAt());
 	}

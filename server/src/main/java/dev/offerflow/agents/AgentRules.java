@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Set;
 import dev.offerflow.agents.AgentModels.*;
 import dev.offerflow.parsing.UsageBudgetService;
+import dev.offerflow.parsing.UsageModels;
+import dev.offerflow.providers.OpenAiSettings;
+import tools.jackson.databind.json.JsonMapper;
 
 public final class AgentRules {
 	public static final String VERSION = "demo-agent-v1";
@@ -37,6 +40,9 @@ public final class AgentRules {
 	}
 
 	public static void decision(Decision decision) {
+		decision(decision, VERSION, true);
+	}
+	public static void decision(Decision decision, String version, boolean simulated) {
 		if (decision == null || decision.kind() == null || !text(decision.summary(), 500)) invalid();
 		switch (decision.kind()) {
 			case TOOLS -> {
@@ -58,17 +64,22 @@ public final class AgentRules {
 			}
 			case REPORT -> {
 				if (decision.tools() != null || decision.missingInformation() != null) invalid();
-				report(decision.report());
+				report(decision.report(), version, simulated);
 			}
 		}
 	}
 
 	public static void report(Report report) {
-		if (report == null || report.schemaVersion() != 1 || !VERSION.equals(report.modelVersion()) || !report.simulated()) invalid();
+		report(report, VERSION, true);
+	}
+	public static void report(Report report, String version, boolean simulated) {
+		if (report == null || report.schemaVersion() != 1 || !version.equals(report.modelVersion()) || report.simulated() != simulated
+				|| !(VERSION.equals(version) && simulated || OpenAiSettings.REVIEW_VERSION.equals(version))) invalid();
 		var sources = citations(report.sources(), true);
 		statements(report.observations(), sources, true);
 		statements(report.inferences(), sources, true);
 		statements(report.recommendations(), sources, true);
+		if (OpenAiSettings.REVIEW_VERSION.equals(version) && report.recommendations().size() > 10) invalid();
 		strings(report.missingInformation(), false);
 		var used = new HashSet<Citation>();
 		for (var group : List.of(report.observations(), report.inferences(), report.recommendations())) {
@@ -76,6 +87,17 @@ public final class AgentRules {
 		}
 		if (!used.equals(sources)) throw new AgentFailure(Problem.INVALID_CITATION);
 	}
+
+	public static UsageModels.Quote quote(Row run, JsonMapper json) {
+		if (VERSION.equals(run.modelVersion()) && run.quoteJson() == null) return new UsageModels.Quote("DEMO_CREDIT", "demo-units-v1", 1_000_000L, 1);
+		if (!OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) || run.quoteJson() == null) throw new IllegalStateException("Unsupported agent pricing binding");
+		var quote = json.readValue(run.quoteJson(), UsageModels.Quote.class);
+		if (!"USD".equals(quote.currency()) || quote.unitPriceMicros() == null || quote.unitPriceMicros() != 1) {
+			throw new IllegalStateException("Invalid agent pricing binding");
+		}
+		return quote;
+	}
+	public static boolean simulated(Row run, JsonMapper json) { return quote(run, json).simulated(); }
 
 	private static void statements(List<Statement> values, Set<Citation> sources, boolean required) {
 		if (values == null || values.size() > 12 || (required && values.isEmpty())) invalid();

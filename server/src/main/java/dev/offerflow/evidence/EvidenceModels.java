@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import jakarta.validation.constraints.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.offerflow.assets.AssetModels;
+import dev.offerflow.providers.ProviderChoice;
 
 public final class EvidenceModels {
 	private EvidenceModels() {}
@@ -12,7 +15,16 @@ public final class EvidenceModels {
 	public enum ChangeKind { PARSE_IMPORT, MANUAL_EDIT }
 	public record Import(@NotNull UUID parseId, @NotNull @Min(0) Long assetVersion,
 		@NotNull @Min(0) Long parseJobVersion, @NotNull @Min(0) Long documentVersion,
-		@NotNull @AssertTrue Boolean demoAcknowledged) {}
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean demoAcknowledged,
+		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean sourceAcknowledged) {
+		public Import(UUID parseId, Long assetVersion, Long parseJobVersion, Long documentVersion, Boolean demoAcknowledged) {
+			this(parseId, assetVersion, parseJobVersion, documentVersion, demoAcknowledged, null);
+		}
+		@JsonIgnore @AssertTrue public boolean isSourceAcknowledged() {
+			return ProviderChoice.acknowledged(null, demoAcknowledged, sourceAcknowledged)
+				|| ProviderChoice.acknowledged(ProviderChoice.OPENAI, demoAcknowledged, sourceAcknowledged);
+		}
+	}
 	public record Edit(@NotNull @Min(1) Long documentVersion, @NotNull @Size(max = 2000) String text,
 		@NotNull Boolean unrecognized, @NotBlank @Size(max = 500) String reason) {}
 

@@ -14,10 +14,24 @@ final class UsageBudgetRules {
 	private UsageBudgetRules() {}
 
 	static long reserve(Quote quote) {
+		if (quote != null && "USD".equals(quote.currency())) {
+			var limits = quote.limits();
+			if (quote.priceVersion() == null || !quote.priceVersion().matches("openai-[0-9a-f]{40}")
+					|| quote.unitPriceMicros() == null || quote.unitPriceMicros() != 1
+					|| quote.policyJson() == null || quote.policyJson().isBlank() || quote.policyJson().length() > 8000
+					|| quote.scope() == null || !java.util.Set.of("openai", "openai-loopback").contains(quote.scope())
+					|| limits == null || limits.requestMicros() < 1 || limits.requestMicros() > limits.ownerDailyMicros()
+					|| limits.ownerDailyMicros() > limits.globalDailyMicros() || limits.globalDailyMicros() > 1_000_000_000_000L) {
+				throw new ParsingFailure(Problem.PRICE_UNKNOWN);
+			}
+			if (quote.maximumUnits() < 1 || quote.maximumUnits() > limits.requestMicros()) throw new ParsingFailure(Problem.BUDGET_EXCEEDED);
+			return quote.maximumUnits();
+		}
 		if (quote == null || !CURRENCY.equals(quote.currency()) || !PRICE_VERSION.equals(quote.priceVersion())
 				|| quote.unitPriceMicros() == null || quote.unitPriceMicros() != UNIT_PRICE) {
 			throw new ParsingFailure(Problem.PRICE_UNKNOWN);
 		}
+		if (quote.limits() != null || quote.policyJson() != null || quote.scope() != null) throw new ParsingFailure(Problem.PRICE_UNKNOWN);
 		if (quote.maximumUnits() < 1 || quote.maximumUnits() > 100) throw new ParsingFailure(Problem.INVALID_RESPONSE);
 		return Math.multiplyExact(quote.maximumUnits(), quote.unitPriceMicros());
 	}

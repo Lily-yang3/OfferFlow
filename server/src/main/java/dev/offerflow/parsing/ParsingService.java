@@ -15,6 +15,7 @@ import dev.offerflow.common.*;
 import dev.offerflow.common.ListQuery.Page;
 import dev.offerflow.jobs.*;
 import dev.offerflow.parsing.ParsingModels.*;
+import dev.offerflow.providers.*;
 
 @Service
 @Validated
@@ -32,49 +33,61 @@ public class ParsingService {
 	private final ParsingSettings settings;
 	private final ProviderAdapter provider;
 	private final JsonMapper json;
+	private final OpenAiSettings openai;
 
 	public ParsingService(ParsingMapper mapper, AssetMapper assetMapper, AssetService assets, JobMapper jobMapper,
 			JobService jobs, UsageMapper usageMapper, UsageBudgetService usage, IdempotencyMapper idempotency,
-			ParsingSettings settings, ProviderAdapter provider, JsonMapper json) {
+			ParsingSettings settings, ProviderAdapter provider, JsonMapper json, OpenAiSettings openai) {
 		this.mapper = mapper; this.assetMapper = assetMapper; this.assets = assets; this.jobMapper = jobMapper;
 		this.jobs = jobs; this.usageMapper = usageMapper; this.usage = usage; this.idempotency = idempotency;
-		this.settings = settings; this.provider = provider; this.json = json;
+		this.settings = settings; this.provider = provider; this.json = json; this.openai = openai;
 	}
 
-	public Capabilities capabilities() { return new Capabilities(settings.demoEnabled(), false, DemoProvider.VERSION); }
+	public Capabilities capabilities() {
+		return new Capabilities(settings.demoEnabled(), openai.enabled(), DemoProvider.VERSION, openai.mode().name(),
+			OpenAiSettings.PARSE_VERSION, List.of("AUDIO", "IMAGE", "PDF"), false, openai.consent(json));
+	}
 	private record CreateCommand(UUID assetId, Create input) {}
 	private record RetryCommand(UUID parseId, JobModels.VersionInput input) {}
 
 	public View create(@NotNull UUID owner, @NotNull UUID asset, @NotNull UUID key, @NotNull @Valid Create input) {
-		enabled();
+		var version = input.provider() == ProviderChoice.OPENAI ? OpenAiSettings.PARSE_VERSION : DemoProvider.VERSION;
+		if (DemoProvider.VERSION.equals(version)) enabled(version);
+		if (input.provider() == ProviderChoice.OPENAI && input.scenario() != Scenario.SUCCESS) {
+			throw new AppException(HttpStatus.BAD_REQUEST, "INVALID_PROVIDER_SCENARIO", "协议适配器不接受模拟故障情景。");
+		}
 		var candidate = UUID.randomUUID();
 		var previous = reserve(owner, "CREATE_MATERIAL_PARSE", key, new CreateCommand(asset, input), candidate);
 		if (!candidate.equals(previous)) return get(owner, previous);
+		if (OpenAiSettings.PARSE_VERSION.equals(version)) { enabled(version); openai.requireConsent(input.providerConsent(), json); }
 		var original = lockedOriginal(owner, asset);
 		if (original.version() != input.assetVersion()) throw AppException.conflict();
 		var media = ready(owner, asset);
 		if (mapper.active(owner, asset) != 0) throw conflict("PARSING_IN_PROGRESS", "这份素材已有解析任务，请等待、刷新或先取消该任务。");
-		return newRun(owner, candidate, candidate, null, original, media, input.scenario(), provider.quote(media));
+		return newRun(owner, candidate, candidate, null, original, media, input.scenario(), version, quote(media, version));
 	}
 
 	public View retry(@NotNull UUID owner, @NotNull UUID id, @NotNull UUID key, @NotNull @Valid JobModels.VersionInput input) {
-		enabled();
 		var nonce = UUID.randomUUID();
 		var previous = reserve(owner, "RETRY_MATERIAL_PARSE", key, new RetryCommand(id, input), nonce);
 		if (!nonce.equals(previous)) return get(owner, previous);
 		var row = owned(owner, id);
+		enabled(row.processorVersion());
 		var original = lockedOriginal(owner, row.assetId());
 		var current = jobs.lockForProjection(owner, row.jobId());
 		if (current.version() != input.version()) throw AppException.conflict();
 		var view = view(row);
-		if (!view.canRetry()) throw conflict("PARSING_NOT_RETRYABLE", "当前任务不能重试，或这组演示的共享次数/额度已用尽。");
+		if (!view.canRetry()) throw conflict("PARSING_NOT_RETRYABLE", "当前任务不能重试，或共享次数/额度已用尽。");
+		if (!json.readValue(row.quoteJson(), UsageModels.Quote.class).equals(quote(ready(owner, row.assetId()), row.processorVersion()))) {
+			throw conflict("PROVIDER_POLICY_CHANGED", "当前服务配置或报价已变更；旧任务不能按新配置继续扣费。");
+		}
 		View result;
 		if (current.failedDispatch() != null) {
 			jobs.retryDispatch(owner, current.id(), current.failedDispatch().id(), current.version());
 			result = get(owner, id);
 		} else {
 			if (mapper.active(owner, row.assetId()) != 0) throw conflict("PARSING_IN_PROGRESS", "这份素材已有新的解析任务。");
-			result = newRun(owner, nonce, row.rootId(), id, original, ready(owner, row.assetId()), row.scenario(),
+			result = newRun(owner, nonce, row.rootId(), id, original, ready(owner, row.assetId()), row.scenario(), row.processorVersion(),
 				json.readValue(row.quoteJson(), UsageModels.Quote.class));
 		}
 		if (idempotency.bindReservedResult(owner, "RETRY_MATERIAL_PARSE", key, nonce, result.id()) != 1) throw AppException.conflict();
@@ -97,8 +110,9 @@ public class ParsingService {
 	}
 
 	public Prepared prepare(@NotNull JobModels.Lease lease) {
-		enabled();
 		var row = forLease(lease);
+		try { enabled(row.processorVersion()); }
+		catch (AppException disabled) { throw new ParsingFailure(Problem.PROVIDER_DISABLED); }
 		var original = assetMapper.lock(row.ownerId(), row.assetId());
 		if (original == null || original.deleteRequestedAt() != null || !jobs.renew(lease)) {
 			throw new JobWorker.WorkFailure(JobModels.Failure.PERMANENT_FAILURE);
@@ -108,15 +122,25 @@ public class ParsingService {
 		if (!input.equals(new Input(row.id(), row.assetId(), row.rootId(), row.sourceSha256(), row.scenario()))
 				|| row.sourceVersion() != original.version()
 				|| !row.sourceSha256().equals(original.sha256())
-				|| !media.equals(json.readValue(row.mediaJson(), AssetModels.Media.class))
-				|| !row.processorVersion().equals(DemoProvider.VERSION)) throw new IllegalStateException("Parsing source binding changed");
+				|| !media.equals(json.readValue(row.mediaJson(), AssetModels.Media.class))) throw new IllegalStateException("Parsing source binding changed");
 		var quote = json.readValue(row.quoteJson(), UsageModels.Quote.class);
 		UsageBudgetRules.reserve(quote);
-		if (!quote.equals(provider.quote(media))) throw new ParsingFailure(Problem.PRICE_UNKNOWN);
+		try {
+			var current = DemoProvider.VERSION.equals(row.processorVersion()) ? provider.quote(media) : provider.quote(media, row.processorVersion());
+			if (!quote.equals(current)) throw new ParsingFailure(Problem.PRICE_UNKNOWN);
+		} catch (ProviderFailure failure) { throw new ParsingFailure(ParsingHandler.problem(failure)); }
 		var reservation = usage.reserve(row, quote, lease);
 		if (!jobs.renew(lease)) throw new JobWorker.WorkFailure(JobModels.Failure.PERMANENT_FAILURE);
 		if (mapper.problem(row.ownerId(), row.id(), null) != 1) throw new IllegalStateException("Missing parse run");
 		return new Prepared(new Source(row, media, quote), reservation, lease.event().attempt());
+	}
+
+	public void fence(@NotNull JobModels.Lease lease, @NotNull Source source) {
+		var row = forLease(lease);
+		var original = assetMapper.lock(row.ownerId(), row.assetId());
+		if (!row.id().equals(source.row().id()) || original == null || original.deleteRequestedAt() != null
+				|| original.version() != row.sourceVersion() || !row.sourceSha256().equals(original.sha256())
+				|| !jobs.renew(lease)) throw new ProviderFailure(ProviderFailure.Problem.SOURCE_UNAVAILABLE);
 	}
 
 	public boolean failure(@NotNull JobModels.Lease lease, @NotNull Problem problem) {
@@ -128,23 +152,24 @@ public class ParsingService {
 	}
 
 	private View newRun(UUID owner, UUID id, UUID root, UUID previous, AssetModels.Row original,
-			AssetModels.Media media, Scenario scenario, UsageModels.Quote quote) {
+			AssetModels.Media media, Scenario scenario, String version, UsageModels.Quote quote) {
 		UsageBudgetRules.reserve(quote);
 		var input = json.writeValueAsString(new Input(id, original.id(), root, original.sha256(), scenario));
-		var job = jobs.submit(owner, id, new JobModels.Spec(STEP, DemoProvider.VERSION, input, List.of(STEP), 3));
+		var job = jobs.submit(owner, id, new JobModels.Spec(STEP, version, input, List.of(STEP), 3));
 		mapper.insert(new Row(id, owner, original.id(), root, previous, job.id(), original.version(), original.sha256(),
-			json.writeValueAsString(media), scenario, DemoProvider.VERSION, json.writeValueAsString(quote), null, jobMapper.now()));
+			json.writeValueAsString(media), scenario, version, json.writeValueAsString(quote), null, jobMapper.now()));
 		return get(owner, id);
 	}
 
 	private View view(Row row) {
 		var job = jobs.get(row.ownerId(), row.jobId());
-		var summary = usage.summary(row.ownerId(), row.rootId());
+		var quote = json.readValue(row.quoteJson(), UsageModels.Quote.class);
+		var summary = usage.summary(row.ownerId(), row.rootId(), quote);
 		Problem problem = !job.inputAvailable() ? Problem.INPUT_UNAVAILABLE
 			: job.failedDispatch() != null ? Problem.DISPATCH_FAILED : row.problem();
 		Result result = null;
 		if (job.inputAvailable() && job.state() == JobModels.JobState.COMPLETED) {
-			if (!STEP.equals(job.operation()) || !DemoProvider.VERSION.equals(job.processorVersion())
+			if (!STEP.equals(job.operation()) || !row.processorVersion().equals(job.processorVersion())
 					|| job.steps().size() != 1 || !STEP.equals(job.steps().getFirst().name())
 					|| job.steps().getFirst().state() != JobModels.StepState.COMPLETED) throw new IllegalStateException("Invalid parsing job");
 			var step = jobMapper.steps(row.ownerId(), row.jobId()).getFirst();
@@ -152,12 +177,15 @@ public class ParsingService {
 			var charge = result.reservationId() == null ? null : usageMapper.row(row.ownerId(), result.reservationId());
 			if (!row.id().equals(result.parseId()) || !row.assetId().equals(result.assetId())
 					|| !row.sourceSha256().equals(result.sourceSha256()) || !row.processorVersion().equals(result.processorVersion())
-					|| !result.simulated() || charge == null || !row.id().equals(charge.parseId())
+					|| result.simulated() != quote.simulated() || charge == null || !row.id().equals(charge.parseId())
 					|| !row.jobId().equals(charge.jobId()) || !step.id().equals(charge.stepId()) || step.generation() != charge.generation()
-					|| charge.state() != UsageModels.State.SETTLED || charge.problem() != null) {
+					|| !quote.currency().equals(charge.currency()) || !quote.priceVersion().equals(charge.priceVersion())
+					|| !Objects.equals(quote.unitPriceMicros(), charge.unitPriceMicros()) || quote.maximumUnits() != charge.maximumUnits()
+					|| !publishable(charge, row.processorVersion())) {
 				throw new IllegalStateException("Invalid parsing checkpoint or usage binding");
 			}
-			TranscriptAssembler.validateSegments(json.readValue(row.mediaJson(), AssetModels.Media.class), result.segments());
+			if (OpenAiSettings.PARSE_VERSION.equals(row.processorVersion())) TranscriptAssembler.validateUnlocated(result.segments());
+			else TranscriptAssembler.validateSegments(json.readValue(row.mediaJson(), AssetModels.Media.class), result.segments());
 			problem = null;
 		} else if (job.state() == JobModels.JobState.FAILED && problem == null) problem = Problem.EXECUTION_FAILED;
 		var retry = job.inputAvailable() && mapper.successors(row.ownerId(), row.id()) == 0
@@ -168,7 +196,7 @@ public class ParsingService {
 			&& summary.calls() < summary.callLimit()
 			&& summary.remainingMicros() >= UsageBudgetRules.reserve(json.readValue(row.quoteJson(), UsageModels.Quote.class));
 		return new View(row.id(), row.assetId(), row.rootId(), row.previousId(), row.sourceVersion(), row.sourceSha256(),
-			row.processorVersion(), true, row.scenario(), row.createdAt(), job, problem, result, summary, retry);
+			row.processorVersion(), quote.simulated(), row.scenario(), row.createdAt(), job, problem, result, summary, retry);
 	}
 
 	private Row forLease(JobModels.Lease lease) {
@@ -193,7 +221,7 @@ public class ParsingService {
 	private AssetModels.Media ready(UUID owner, UUID asset) {
 		var view = assets.get(owner, asset);
 		if (view.state() != AssetModels.State.READY || view.media() == null) {
-			throw conflict("SOURCE_NOT_READY", "原件尚未通过核验，不能启动解析演示。");
+			throw conflict("SOURCE_NOT_READY", "原件尚未通过核验，不能启动解析。");
 		}
 		return view.media();
 	}
@@ -204,8 +232,24 @@ public class ParsingService {
 		if (!Objects.equals(previous.requestHash(), hash)) throw conflict("IDEMPOTENCY_CONFLICT", "同一提交编号不能用于不同内容。");
 		return previous.resultId();
 	}
-	private void enabled() {
-		if (!settings.demoEnabled()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_PARSING_DISABLED", "当前服务未启用模拟解析；不会改用外部服务。");
+	private void enabled(String version) {
+		if (OpenAiSettings.PARSE_VERSION.equals(version)) {
+			if (!openai.enabled()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "REAL_PROVIDER_DISABLED", "协议适配器尚未启用；不会退回模拟结果。");
+		} else if (!DemoProvider.VERSION.equals(version) || !settings.demoEnabled()) {
+			throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_PARSING_DISABLED", "当前服务未启用模拟解析；不会改用外部服务。");
+		}
+	}
+	private UsageModels.Quote quote(AssetModels.Media media, String version) {
+		try { return DemoProvider.VERSION.equals(version) ? provider.quote(media) : provider.quote(media, version); }
+		catch (ProviderFailure rejected) {
+			throw new AppException(HttpStatus.UNPROCESSABLE_ENTITY, "PROVIDER_" + rejected.problem().name(),
+				"当前协议配置无法处理该原件：请检查支持格式、大小和明确的报价/预算上限。");
+		}
+	}
+	static boolean publishable(UsageModels.Reservation charge, String version) {
+		return charge.state() == UsageModels.State.SETTLED && charge.problem() == null
+			|| OpenAiSettings.PARSE_VERSION.equals(version) && "USD".equals(charge.currency())
+				&& charge.state() == UsageModels.State.UNKNOWN && charge.problem() == Problem.USAGE_UNAVAILABLE;
 	}
 	private static AppException conflict(String code, String message) { return new AppException(HttpStatus.CONFLICT, code, message); }
 }
