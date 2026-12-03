@@ -1,29 +1,12 @@
 import { useState } from 'react'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, NavLink, useOutletContext } from 'react-router'
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link, useOutletContext } from 'react-router'
 import type { User } from '../../api/client'
 import { notificationsApi } from '../../api/notifications'
 import type { NotificationItem } from '../../api/notifications'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
-
-function useUnread(owner: string) {
-  return useQuery({
-    queryKey: ['notification-count', owner], enabled: () => isCurrentUser(owner),
-    queryFn: ({ signal }) => notificationsApi.unread(owner, signal),
-    refetchInterval: (query) => query.state.status === 'error' ? false : 30_000,
-  })
-}
-
-export function NotificationNav({ owner }: { owner: string }) {
-  const count = useUnread(owner)
-  const label = count.isError ? '通知中心，未读数量暂不可用'
-    : count.data ? `通知中心，${count.data.unread_count} 条未读` : '通知中心，正在读取未读数量'
-  return <NavLink to="/notifications" aria-label={label} title={label}>通知中心
-    <span className={`notification-count${count.isError ? ' notification-count--unknown' : ''}`} aria-hidden="true">
-      {count.isError ? '?' : count.data ? (count.data.unread_count > 99 ? '99+' : count.data.unread_count) : '…'}
-    </span></NavLink>
-}
+import { useUnread } from './NotificationNav'
 
 const contexts: Record<NotificationItem['context'], string> = {
   CURRENT: '按原计划', UPDATED: '安排已更新', CANCELLED: '安排已取消', COMPLETED: '轮次已完成', STARTED: '已到开始时间',

@@ -29,7 +29,7 @@ describe('learning records and real-response UI transitions, not layout', () => 
     }))
     const events = userEvent.setup()
     mount('/learning/questions/new')
-    await events.type(screen.getByLabelText('问题原文'), 'Synthetic question')
+    await events.type(await screen.findByLabelText('问题原文'), 'Synthetic question')
     fireEvent.change(screen.getByLabelText(/当时的回答/), { target: { value: question.original_answer } })
     await events.click(screen.getByRole('button', { name: '保存原记录' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('提交可能已保存')

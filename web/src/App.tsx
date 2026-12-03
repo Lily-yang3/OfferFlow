@@ -1,21 +1,26 @@
 import { QueryClientProvider, useMutation } from '@tanstack/react-query'
-import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes } from 'react-router'
+import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { api, ApiError, resetSessionRequests } from './api/client'
 import { queryClient, setSession, useSession } from './session'
 import { ErrorNotice, Loading } from './components/Feedback'
+import { lazyPage, RouteLoading } from './components/RouteLoading'
 import { LoginPage } from './features/LoginPage'
-import { ApplicationBoard } from './features/ApplicationBoard'
-import { CreateApplicationPage } from './features/ApplicationForms'
-import { ApplicationDetailPage } from './features/ApplicationDetail'
-import { CalendarPage } from './features/calendar/CalendarPage'
-import { LearningPage } from './features/learning/LearningPage'
-import { CreateQuestionPage, QuestionDetailPage } from './features/learning/QuestionPages'
-import { CreateTaskPage, TaskDetailPage } from './features/learning/TaskPages'
-import { OverviewPage } from './features/OverviewPage'
-import { InterviewAssetsPage } from './features/assets/InterviewAssets'
-import { NotificationCenter, NotificationNav } from './features/notifications/NotificationCenter'
-import { InterviewRemindersPage } from './features/notifications/InterviewReminders'
-import { InterviewEvidencePage } from './features/evidence/InterviewEvidence'
+import { NotificationNav } from './features/notifications/NotificationNav'
+
+const ApplicationBoard = lazyPage(() => import('./features/ApplicationBoard').then((module) => module.ApplicationBoard))
+const CreateApplicationPage = lazyPage(() => import('./features/ApplicationForms').then((module) => module.CreateApplicationPage))
+const ApplicationDetailPage = lazyPage(() => import('./features/ApplicationDetail').then((module) => module.ApplicationDetailPage))
+const CalendarPage = lazyPage(() => import('./features/calendar/CalendarPage').then((module) => module.CalendarPage))
+const LearningPage = lazyPage(() => import('./features/learning/LearningPage').then((module) => module.LearningPage))
+const CreateQuestionPage = lazyPage(() => import('./features/learning/QuestionPages').then((module) => module.CreateQuestionPage))
+const QuestionDetailPage = lazyPage(() => import('./features/learning/QuestionPages').then((module) => module.QuestionDetailPage))
+const CreateTaskPage = lazyPage(() => import('./features/learning/TaskPages').then((module) => module.CreateTaskPage))
+const TaskDetailPage = lazyPage(() => import('./features/learning/TaskPages').then((module) => module.TaskDetailPage))
+const OverviewPage = lazyPage(() => import('./features/OverviewPage').then((module) => module.OverviewPage))
+const InterviewAssetsPage = lazyPage(() => import('./features/assets/InterviewAssets').then((module) => module.InterviewAssetsPage))
+const InterviewEvidencePage = lazyPage(() => import('./features/evidence/InterviewEvidence').then((module) => module.InterviewEvidencePage))
+const NotificationCenter = lazyPage(() => import('./features/notifications/NotificationCenter').then((module) => module.NotificationCenter))
+const InterviewRemindersPage = lazyPage(() => import('./features/notifications/InterviewReminders').then((module) => module.InterviewRemindersPage))
 
 function Brand() {
   return <Link className="brand" to="/applications" aria-label="OfferFlow 投递看板"><span className="brand-mark" aria-hidden="true">OF</span><span>OfferFlow</span></Link>
@@ -23,6 +28,7 @@ function Brand() {
 
 function AuthenticatedLayout() {
   const session = useSession()
+  const { pathname } = useLocation()
   const logout = useMutation({
     mutationKey: ['logout', session.data?.id],
     mutationFn: () => {
@@ -48,7 +54,9 @@ function AuthenticatedLayout() {
         <NotificationNav owner={session.data.id} />
       </nav>
       <ErrorNotice error={logout.error} />
-      <Outlet key={session.data.id} context={session.data} />
+      <RouteLoading key={`${session.data.id}:${pathname}`}>
+        <Outlet context={session.data} />
+      </RouteLoading>
     </>
   )
 }

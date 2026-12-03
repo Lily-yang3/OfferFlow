@@ -110,7 +110,7 @@ describe('business UI flows', () => {
     }))
     const events = userEvent.setup()
     mount('/applications/new')
-    await events.type(screen.getByLabelText('公司名称'), 'Synthetic company')
+    await events.type(await screen.findByLabelText('公司名称'), 'Synthetic company')
     await events.type(screen.getByLabelText('岗位名称'), 'Backend intern')
     await events.click(screen.getByRole('button', { name: '创建投递' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('提交可能已保存')
@@ -188,7 +188,7 @@ describe('business UI flows', () => {
   it('discards the previous account draft when another session becomes active', async () => {
     const events = userEvent.setup()
     mount('/applications/new')
-    await events.type(screen.getByLabelText('公司名称'), 'Private draft of account A')
+    await events.type(await screen.findByLabelText('公司名称'), 'Private draft of account A')
     await act(async () => setSession({ ...user, id: '44444444-4444-4444-8444-444444444444', username: 'demo-b', display_name: '合成账号 B' }))
     expect(await screen.findByText('合成账号 B')).toBeVisible()
     expect(screen.getByLabelText('公司名称')).toHaveValue('')
