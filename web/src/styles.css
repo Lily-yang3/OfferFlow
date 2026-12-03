@@ -186,6 +186,7 @@ input::placeholder, textarea::placeholder { color: #8a9b8d; font-weight: 400; }
 .asset-card--ready .asset-status { background: #e3f2e7; color: #24633e; }
 .asset-card--rejected .asset-status, .asset-card--failed .asset-status, .asset-card--delete_failed .asset-status { background: #fff0e8; color: #89452e; }
 .asset-card--deleted { background: #f6f8f4; }
+.asset-card--deleted .muted, .asset-card--deleted .section-label { color: #4b6c5a; }
 .asset-proof { margin-top: 12px; padding: 10px 12px; background: #f0f7f0; border-radius: 8px; color: #356443; font-size: 13px; }
 .asset-cleanup-progress { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 12px; margin: 16px 0; }
 .asset-cleanup-progress > div { padding: 12px; background: #f0f7f0; border-radius: 8px; color: #356443; }
