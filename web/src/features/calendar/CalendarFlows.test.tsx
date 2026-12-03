@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../App'
@@ -25,8 +25,8 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
 
-function page() {
-  return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/calendar']}><AppRoutes /></MemoryRouter></QueryClientProvider>)
+function page(path = '/calendar') {
+  return render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[path]}><AppRoutes /></MemoryRouter></QueryClientProvider>)
 }
 function editor(kind: 'event' | 'window', record?: CalendarEvent) {
   const saved = vi.fn()
@@ -34,6 +34,18 @@ function editor(kind: 'event' | 'window', record?: CalendarEvent) {
     <CalendarEditor editor={kind === 'event' ? { kind, record } : { kind }} owner={user.id} date="2026-11-30" zone="UTC" onSaved={saved} onClose={vi.fn()} />
   </MemoryRouter></QueryClientProvider>)
   return saved
+}
+
+function linkedEvent(read: () => Response | Promise<Response>) {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    const settings = { time_zone: 'UTC', time_zone_confirmed: true, revision: 1 }
+    if (path === '/api/calendar/settings') return Response.json(settings)
+    if (path.startsWith('/api/calendar?')) return Response.json({ settings, events: [event], availability: [] })
+    if (path === '/api/applications') return Response.json({ items: [], next_cursor: null })
+    if (path === `/api/calendar/events/${event.id}`) return read()
+    throw new Error(`Unexpected request: ${path}`)
+  }))
+  return page(`/calendar?event=${event.id}`)
 }
 
 describe('calendar interactions (not layout measurements)', () => {
@@ -187,6 +199,57 @@ describe('calendar interactions (not layout measurements)', () => {
     await events.click(screen.getByRole('button', { name: '保存改期与修改' }))
     await waitFor(() => expect(bodies).toHaveLength(2))
     expect(bodies[1].version).toBe(1)
+  })
+
+  it.each([false, true])('waits for an authoritative read before opening a linked event (invalidated cache: %s)', async (invalidated) => {
+    const key = ['calendar-event', user.id, event.id]
+    queryClient.setQueryData(key, event)
+    if (invalidated) await queryClient.invalidateQueries({ queryKey: key, refetchType: 'none' })
+    const latest = { ...event, version: 2, title: '当前预约', notes: 'Current server notes' }
+    let finish!: (response: Response) => void
+    const response = new Promise<Response>((resolve) => { finish = resolve })
+    const read = vi.fn(() => response)
+    try {
+      linkedEvent(read)
+      expect(await screen.findByRole('heading', { name: '我的日历' })).toBeVisible()
+      expect(screen.queryByRole('heading', { name: '编辑日程 / 改期' })).not.toBeInTheDocument()
+      expect(screen.getByText('正在读取预约…')).toBeVisible()
+      expect(read).toHaveBeenCalledTimes(1)
+    } finally { finish(Response.json(latest)) }
+    expect(await screen.findByLabelText('日程名称')).toHaveValue(latest.title)
+    expect(screen.getByLabelText('日程备注（选填）')).toHaveValue(latest.notes)
+    expect(screen.getByText(/基于版本 2 编辑/)).toBeVisible()
+  })
+
+  it('keeps a failed linked-event read closed until an explicit successful retry', async () => {
+    queryClient.setQueryData(['calendar-event', user.id, event.id], event)
+    let available = false
+    const latest = { ...event, version: 2, title: '重新读取的预约' }
+    linkedEvent(() => available ? Response.json(latest) : apiError(503, 'SERVICE_UNAVAILABLE', '合成预约读取失败。'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('合成预约读取失败')
+    expect(screen.queryByRole('heading', { name: '编辑日程 / 改期' })).not.toBeInTheDocument()
+    available = true
+    await userEvent.setup().click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByLabelText('日程名称')).toHaveValue(latest.title)
+    expect(screen.getByText(/基于版本 2 编辑/)).toBeVisible()
+  })
+
+  it('does not open a cached linked event while its new read is paused offline', async () => {
+    queryClient.setQueryData(['calendar-event', user.id, event.id], event)
+    const latest = { ...event, version: 2, title: '恢复网络后的预约' }
+    const read = vi.fn(() => Response.json(latest))
+    onlineManager.setOnline(false)
+    try {
+      linkedEvent(read)
+      expect(await screen.findByRole('heading', { name: '我的日历' })).toBeVisible()
+      expect(screen.queryByRole('heading', { name: '编辑日程 / 改期' })).not.toBeInTheDocument()
+      expect(screen.getByText('正在读取预约…')).toBeVisible()
+      expect(read).not.toHaveBeenCalled()
+      onlineManager.setOnline(true)
+      expect(await screen.findByLabelText('日程名称')).toHaveValue(latest.title)
+      expect(read).toHaveBeenCalledTimes(1)
+      expect(screen.getByText(/基于版本 2 编辑/)).toBeVisible()
+    } finally { onlineManager.setOnline(true) }
   })
 
   it('reuses the availability create key after uncertainty and never silently sends changed content as a new create', async () => {
