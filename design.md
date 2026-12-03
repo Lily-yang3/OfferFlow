@@ -461,7 +461,11 @@ Handler 只返回与持久 run/input 绑定的提案，不提前写 inbox。物�
 
 调度接线采用非 Web Worker 内 `JobStoreTX` 与现有 Hikari DataSource，V9 仅创建官方布局的 11 张 `QRTZ_` 表，不包含上游示例的 DROP、显式 COMMIT 或自动建表/清表。一个持久扫描 job/trigger 每 10 秒触发，单线程、跨实例禁止同一 job 并发，5 秒集群 check-in 与 misfire 阈值；启动复用原计划，不覆盖持久触发时间。misfire 只触发一次当前扫描而不逐次回放停机期间的 tick；业务扫描每批至多 50 条，每条独立事务，仍重新检查数据库当前时间。崩溃后的请求恢复同样只重新扫描持久资格，不重做已完成 handler。异常结构化记录且不立即 refire，下一正常触发再检查，不重置业务任务预算。默认只在生产 Worker 开启；`offerflow.reminders.scheduling-enabled=false` 仅用于显式隔离传输/核心验证，不能算自动提醒开启。Quartz 更新检查关闭，不进行隐式联网下载。
 
-关闭调度器时不等待整批 50 条处理完成：Quartz 停止新触发并中断当前 `InterruptableJob`，扫描在下一条前观察中断；teardown 本身由独立 daemon 线程执行，调用方最多等待 5 秒，超时/中断/失败有单独结构化事件，不假称所有在途工作都优雅完成。JDBC 阻塞仍受既有语句/连接期限和连接池关闭约束，未提交事务由数据库回滚，未物化的已完成结果在下次启动继续检查。正常 SIGTERM 与故障 SIGKILL 分开验证，外部强杀兜底不算正常关闭成功。
+关闭调度器时不等待整批 50 条处理完成。T-29 源码修订先置 closing，再 standby、中断当前 `InterruptableJob` 并取消其正在执行的 SQL，随后 `shutdown(true)` 等待调度线程与已派发扫描，最后关闭 JDBC JobStore；迟到派发也不得启动新扫描。线程登记/中断/交接同步，返回池前只消费本 job 真正送达的停止信号，预先已有的外来中断不被认领。teardown 仍由独立 daemon 线程执行，调用方最多等待 5 秒，超时/中断/失败有单独结构化事件；持久 ACQUIRED/fired 行可能留待恢复，不承诺全已释放。
+
+JDBC 不因 Thread.interrupt 自动停止。`ReminderScanCancellation` 仅注册于非 Web Worker，使用当前提醒扫描的线程作用域拦截既有普通 query/update；无作用域的处理器原样执行。同一 monitor 管理确切 Statement 的登记、cancel 与移除，拒绝停止后的后续语句，覆盖 cancel 先于驱动开始执行的窗口，避免取消后续连接借用者。明确请求的驱动取消或登记前停止允许当前事务正常回滚后记录 cancelled；其他 SQL 错误仍走失败路径，cancel 自身失败/中断亦显式记录。不缩短既有 5 秒语句/10 秒 socket 期限，也不以延长停机上限掩盖问题；数据库不可达等情况仍可能触发明确 timeout。未物化的完成检查点留待下次启动，已提交的前面记录不被倒退。
+
+Node 控制器只接受自己成功转发的 SIGINT/SIGTERM 与对应原生退出或 JVM 130/143；自然 0 保持成功，未请求/不匹配/转发失败不伪造成功。控制器结果不替代调度器 stopped/timeout/failed 记录。正常 SIGTERM 与故障 SIGKILL 分开验证，外部强杀兜底不算正常关闭成功。该源码修订、原始失败和真实 SQL 锁下恢复见 task.md §31，尚未切换现有展示。
 
 `604cef1` 的真实锁竞争执行中，保持 calendar 行锁期间正常 SIGTERM 退出 24 ms、删除自有测试队列导致依赖失败退出 61 ms，均未调用外部强杀兜底；独立 SIGKILL 故障为 27 ms，不称为优雅停止。三者重启后都复用原完成检查点、handler attempt 仍为 1，通知从 0 到 1。该结果是本机实测，不是所有机器或所有 JDBC 故障下的进程退出 SLA。两 Worker 协调、实际 misfire 等待及原迁移/数据保留另见 task.md 第 26 节。
 
