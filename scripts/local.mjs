@@ -65,11 +65,24 @@ async function privateConfig(name) {
   return parseConfig(await readFile(path, 'utf8'))
 }
 
+export async function recoveryEnvironment() {
+  try {
+    const config = await privateConfig('.env.recovery')
+    const schema = config.OFFERFLOW_RECOVERY_JOURNAL_SCHEMA
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(schema ?? '')) throw new Error('Invalid managed recovery journal setting.')
+    return { OFFERFLOW_RECOVERY_JOURNAL_SCHEMA: schema }
+  } catch (error) {
+    if (error.code === 'ENOENT') return {}
+    throw error
+  }
+}
+
 async function config() {
   const env = await privateConfig('.env')
   const app = await privateConfig('.env.app')
   try { Object.assign(app, await privateConfig('.env.assets')) }
   catch (error) { if (error.code !== 'ENOENT') throw error }
+  Object.assign(app, await recoveryEnvironment())
   if (!env.MYSQL_PASSWORD || !env.MYSQL_ROOT_PASSWORD) throw new Error('Missing local database credentials. Run init-local only if both private files are absent.')
   const db = checkedPort(env.OFFERFLOW_DB_PORT, 33077)
   const api = checkedPort(env.OFFERFLOW_API_PORT, 8087)
@@ -206,6 +219,13 @@ async function start(settings) {
   for (const file of [jar, vite, join(root, 'web/dist/index.html')]) {
     try { await access(file) }
     catch (error) { throw new Error(`Missing ${file}. Build with existing offline dependencies after review; this entry point never downloads or builds implicitly.`, { cause: error }) }
+  }
+  if (settings.app.OFFERFLOW_RECOVERY_JOURNAL_SCHEMA) {
+    const jarTool = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/jar') : 'jar'
+    const contents = await exec(jarTool, ['--list', '--file', jar], { timeout: 10_000, maxBuffer: 1024 * 1024 })
+    if (!contents.stdout.split('\n').includes('BOOT-INF/classes/dev/offerflow/recovery/RecoveryJournal.class')) {
+      throw new Error('The configured managed database cannot be started with a pre-recovery JAR. Keep the matching guarded runtime.')
+    }
   }
   await assertPortFree(settings.api)
   await assertPortFree(settings.web)

@@ -21,6 +21,7 @@ import dev.offerflow.jobs.JobMapper;
 import dev.offerflow.jobs.JobModels;
 import dev.offerflow.jobs.JobService;
 import dev.offerflow.jobs.JobWorker;
+import dev.offerflow.recovery.RecoveryJournal;
 import dev.offerflow.assets.AssetModels.*;
 
 @Service
@@ -36,11 +37,13 @@ public class AssetService {
 	private final AgentCleanup agentCleanup;
 	private final IdempotencyMapper idempotency;
 	private final JsonMapper json;
+	private final RecoveryJournal journal;
 
 	public AssetService(AssetMapper mapper, JobMapper jobMapper, JobService jobs, AgentCleanup agentCleanup,
-			IdempotencyMapper idempotency, JsonMapper json) {
+			IdempotencyMapper idempotency, JsonMapper json, RecoveryJournal journal) {
 		this.mapper = mapper; this.jobMapper = jobMapper; this.jobs = jobs; this.agentCleanup = agentCleanup;
 		this.idempotency = idempotency; this.json = json;
+		this.journal = journal;
 	}
 
 	public View initialize(@NotNull UUID owner, @NotNull UUID key, @NotNull @Valid Initialize input) {
@@ -50,7 +53,7 @@ public class AssetService {
 		if (!previous.equals(candidate)) return get(owner, previous);
 		checkInterview(owner, input.applicationId(), input.interviewId());
 		var now = jobMapper.now();
-		mapper.insert(owner, candidate, input, "originals/" + owner + "/" + candidate, now, now.plus(UploadPolicy.UPLOAD_WINDOW));
+		mapper.insert(owner, candidate, input, OriginalStore.objectKey(owner, candidate), now, now.plus(UploadPolicy.UPLOAD_WINDOW));
 		return get(owner, candidate);
 	}
 
@@ -203,6 +206,24 @@ public class AssetService {
 		return true;
 	}
 
+	public java.util.Optional<View> replayDeletion(@NotNull UUID operation, @NotNull UUID owner, @NotNull UUID id) {
+		var deletion = journal.authorizeReplay(operation, owner, id);
+		var existingOwner = mapper.owner(id);
+		if (existingOwner == null) return java.util.Optional.empty();
+		if (!owner.equals(existingOwner)) throw new RecoveryJournal.Blocked();
+		var key = UUID.nameUUIDFromBytes((operation + ":" + id).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+		var nonce = UUID.randomUUID();
+		var prior = reserve(owner, "RESTORE_ASSET_DELETE", key, java.util.Map.of("operation", operation, "asset", id), nonce);
+		if (!prior.equals(nonce)) return java.util.Optional.of(get(owner, prior));
+		var row = locked(owner, id);
+		agentCleanup.lockPlansForAsset(owner);
+		if (row.deleteRequestedAt() != null && !row.deleteRequestedAt().equals(deletion.requestedAt())) throw new RecoveryJournal.Blocked();
+		changed(mapper.cleanupAt(row, newRun(row, Purpose.CLEANUP), deletion.requestedAt(), jobMapper.now()));
+		invalidateDerived(owned(owner, id));
+		bind(owner, "RESTORE_ASSET_DELETE", key, nonce, id);
+		return java.util.Optional.of(get(owner, id));
+	}
+
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = AppException.class)
 	public Row readableOriginal(@NotNull UUID owner, @NotNull UUID id) {
 		var row = owned(owner, id);
@@ -279,6 +300,7 @@ public class AssetService {
 	private void deleteLocked(Row row) {
 		changed(mapper.cleanup(row, newRun(row, Purpose.CLEANUP), jobMapper.now()));
 		invalidateDerived(owned(row.ownerId(), row.id()));
+		journal.record(owned(row.ownerId(), row.id()));
 	}
 
 	private void invalidateDerived(Row row) {

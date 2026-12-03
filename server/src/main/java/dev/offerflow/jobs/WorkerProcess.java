@@ -35,8 +35,10 @@ public final class WorkerProcess {
 		dev.offerflow.learning.LearningService.class, dev.offerflow.agents.AgentConfiguration.class,
 		dev.offerflow.agents.AgentService.class, dev.offerflow.agents.AgentSources.class, dev.offerflow.agents.AgentTools.class,
 		dev.offerflow.agents.AgentCleanup.class, dev.offerflow.plans.PlanCleanup.class,
-		dev.offerflow.agents.AgentReadAccess.class, dev.offerflow.agents.AnalysisEvents.class})
-	static class Configuration {
+		dev.offerflow.agents.AgentReadAccess.class, dev.offerflow.agents.AnalysisEvents.class,
+		dev.offerflow.recovery.RecoveryJournal.class, dev.offerflow.recovery.RecoveryAdmin.class,
+		dev.offerflow.recovery.RecoveryReplay.class, dev.offerflow.recovery.RecoveryObjects.class})
+	public static class Configuration {
 		@Bean
 		UserDetailsService noInteractiveAuthentication() {
 			return username -> { throw new UsernameNotFoundException("Worker has no interactive authentication"); };
@@ -44,8 +46,8 @@ public final class WorkerProcess {
 
 		@Bean
 		RabbitJobRuntime jobRuntime(RabbitSettings settings, JobService jobs, OutboxService outbox,
-				ListableBeanFactory beans, JsonMapper json) {
-			return new RabbitJobRuntime(settings, jobs, outbox, beans.getBeansOfType(JobWorker.Handler.class), json);
+				ListableBeanFactory beans, JsonMapper json, dev.offerflow.recovery.RecoveryJournal journal) {
+			return new RabbitJobRuntime(settings, jobs, outbox, beans.getBeansOfType(JobWorker.Handler.class), json, journal::assertReady);
 		}
 	}
 
@@ -54,6 +56,7 @@ public final class WorkerProcess {
 		application.setWebApplicationType(WebApplicationType.NONE);
 		application.setBannerMode(Banner.Mode.OFF);
 		try (var context = application.run(arguments)) {
+			context.getBean(dev.offerflow.recovery.RecoveryJournal.class).assertReady();
 			context.getBeanProvider(dev.offerflow.reminders.ReminderScheduler.class).ifAvailable(dev.offerflow.reminders.ReminderScheduler::start);
 			context.getBean(RabbitJobRuntime.class).run();
 		}

@@ -21,6 +21,9 @@ public interface AssetMapper {
 	@Select("SELECT " + COLUMNS + " FROM assets WHERE owner_id=#{owner} AND id=#{id}")
 	Row row(@Param("owner") UUID owner, @Param("id") UUID id);
 
+	@Select("SELECT owner_id FROM assets WHERE id=#{id}")
+	UUID owner(@Param("id") UUID id);
+
 	@Select("SELECT " + COLUMNS + " FROM assets WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
 	Row lock(@Param("owner") UUID owner, @Param("id") UUID id);
 
@@ -73,11 +76,13 @@ public interface AssetMapper {
 	int verification(@Param("row") Row row, @Param("job") UUID job, @Param("now") Instant now);
 
 	@Update("""
-		UPDATE assets SET cleanup_job_id=#{job},delete_requested_at=COALESCE(delete_requested_at,#{now}),
+		UPDATE assets SET cleanup_job_id=#{job},delete_requested_at=COALESCE(delete_requested_at,#{requestedAt}),
 			version=version+1,updated_at=#{now}
 		WHERE owner_id=#{row.ownerId} AND id=#{row.id} AND version=#{row.version}
 		""")
-	int cleanup(@Param("row") Row row, @Param("job") UUID job, @Param("now") Instant now);
+	int cleanupAt(@Param("row") Row row, @Param("job") UUID job, @Param("requestedAt") Instant requestedAt, @Param("now") Instant now);
+
+	default int cleanup(Row row, UUID job, Instant now) { return cleanupAt(row, job, now, now); }
 
 	@Update("UPDATE assets SET version=version+1,updated_at=#{now} WHERE owner_id=#{row.ownerId} AND id=#{row.id} AND version=#{row.version}")
 	int touch(@Param("row") Row row, @Param("now") Instant now);

@@ -329,6 +329,31 @@ T-13 继续用独占的 `ParsingCoreIT`/`ParsingDeliveryIT`，并显式运行 `E
 
 随后单独补强原始会话 Cookie 重放：独立无 Cookie store 的客户端验证登录轮换/注销后的读取拒绝，匹配有效 CSRF 的匿名续接写入仍为未认证，当前会话正向写入正常。没有用一次缺 CSRF 的 403 冒充会话失效证据。自审、真实失败修订和认证 3 个单元/1 个扩展 HTTP 场景结果见 task.md 第 17 节；没有据此宣称额外执行系统注册表。
 
+## 受管离线备份与删除重放（实现候选，待验收）
+
+当前新增源码尚未构成恢复验收或展示切换。受管模式需 V16 绑定和**不随应用 SQL 备份回退的最新独立 journal schema**；未配置的旧开发实例仅兼容原行为，会明确记录 `recovery_unmanaged`，不能称为可安全恢复。绑定后丢失配置、记录或水位不匹配会拒绝正常 API/Worker；运行中的恢复门禁返回 503 `RECOVERY_REQUIRED`，不是密码错误。
+
+只对自己明确拥有的实例操作，先停止该实例的 API、Worker 和所有数据库客户端；本工具不自动停服务，也不支持热备份/热恢复。默认使用本工作区已有私有配置、容器和构建：
+
+```bash
+node scripts/recovery.mjs initialize
+node scripts/recovery.mjs status
+node scripts/recovery.mjs backup
+node scripts/recovery.mjs restore <backup-uuid>
+# 已隔离恢复失败后，按原 operation 接续；不重新导入已通过对象阶段的数据库。
+node scripts/recovery.mjs resume
+# 仅在明确修复原因后，为耗尽的清理任务授予一次新的有限 run。
+node scripts/recovery.mjs retry-cleanup
+```
+
+`--config <本工作区0600完整配置>` 和 `--jar <本工作区已审查JAR>` 可选择独立实验实例，不覆写共享 `.env.*` 或 `server/target`。`initialize` 保存迁移前原始 SQL、建立全新独立 journal 和随机专用管理账号；仅新管理账号获得全局 `PROCESS`，普通应用账号只获得该 journal 的必要表权限。命令自身仍检查完整连接可见性，不把部分可见的零当全体静默；迁移在此检查之后显式执行。默认生成的 `.env.recovery` 为 0600、gitignored，日常启动入口只转交 journal 名，不转交管理密码，并拒绝旧的无门禁 JAR。首次初始化中断可能留下未完成的专用账号/schema，应检查私有 provisioning 记录，不自动接管或覆盖已有资源。
+
+备份保存私有 SQL、对应原件清单及独立登记摘要；原件只在同一个私有对象存储内复制，进程以有界流核对实际字节，不把原件写到备份目录。恢复先持久隔离，再校验独立登记和迁移摘要、导入、还原仍有效的原件，最后用真实 `asset.cleanup`/`asset.purge` 重放全部删除记录；备份中不存在的后来已删素材也必须重建永久空屏障。保留原删除请求时间、最小用量/游标审计及既定手工改写/完成事实，不伪造被恢复时间点之后的业务结果。当前检索是 MySQL 中的真实证据查询，不宣称重建尚不存在的外部向量索引。
+
+失败不自动启动业务进程。仅未开始导入的 `BACKUP` 可以 `abort-backup <operation-uuid>`；`RESTORING` 没有强制开放命令。子进程须退出且输出流关闭后才完成/释放命令锁；不能确认终止则保留锁。`unlock` 只移除已确认原命令 PID 不存在的本工作区锁，不开放恢复门禁。每个 JVM 阶段有五分钟上限，SQL/命令输出限 64 MiB；完整私有诊断在 `.cache/recovery/<database>/logs/`，不能上传其中的凭据或业务正文。
+
+这是同机、同存储的有界回退工具，**不是离站容灾或高可用**。journal 必须保持最新，不能随整个 MySQL 卷一起回退；程序不检测应用库与 journal 同时一致回滚。对象备份和迁移前原始 SQL 不自动过期，不等于删除页面的即时物理擦除；保留周期、离站副本和公网运维仍须单独确认。恢复只接纳受管登记、同一实例及相同迁移集合的快照，不自动接纳历史未受管备份或清空/重建业务库。
+
 ## 离线评测基础
 
 使用现有 Node，无安装、网络或模型调用：

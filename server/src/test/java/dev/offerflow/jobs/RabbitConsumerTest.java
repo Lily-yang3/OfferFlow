@@ -26,8 +26,9 @@ class RabbitConsumerTest {
 	private final Lease lease = new Lease(event, workerId, 1, "probe", "{}", List.of());
 	private final JsonMapper json = JsonMapper.builder().build();
 	private final AtomicReference<Throwable> failure = new AtomicReference<>();
+	private final Runnable readiness = mock(Runnable.class);
 	private final RabbitConsumer consumer = new RabbitConsumer(channel,
-		new JobWorker(jobs, Map.of("probe", input -> "{}"), workerId, json), jobs, json, failure::set);
+		new JobWorker(jobs, Map.of("probe", input -> "{}"), workerId, json), jobs, json, failure::set, readiness);
 
 	@AfterEach void clear() { MDC.clear(); }
 
@@ -42,12 +43,22 @@ class RabbitConsumerTest {
 			return null;
 		}).when(channel).basicAck(7, false);
 		deliver();
-		var order = inOrder(jobs, channel);
+		var order = inOrder(readiness, jobs, channel);
+		order.verify(readiness).run();
 		order.verify(jobs).claim(event, workerId);
 		order.verify(jobs).complete(lease, "{}");
 		order.verify(channel).basicAck(7, false);
 		assertThat(failure.get()).isNull();
 		assertThat(MDC.getCopyOfContextMap()).containsExactlyInAnyOrderEntriesOf(Map.of("sentinel", "outer"));
+	}
+
+	@Test
+	void aClosedRecoveryGateDoesNotClaimRejectOrAcknowledgeAQueuedDelivery() {
+		var blocked = new dev.offerflow.recovery.RecoveryJournal.Blocked();
+		doThrow(blocked).when(readiness).run();
+		deliver();
+		assertThat(failure.get()).isSameAs(blocked);
+		verifyNoInteractions(jobs, channel);
 	}
 
 	@Test

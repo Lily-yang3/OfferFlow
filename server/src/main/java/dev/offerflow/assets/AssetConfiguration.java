@@ -34,9 +34,12 @@ public class AssetConfiguration {
 	AssetSpool assetSpool(AssetSettings settings, ApplicationContext context) throws IOException {
 		return new AssetSpool(settings.spoolDirectory(), context instanceof WebApplicationContext ? "web" : "worker");
 	}
-	@Bean(initMethod = "checkBucket")
-	OriginalStore originalStore(S3Client originalS3, AssetSettings settings, AssetSpool spool) {
-		return new OriginalStore(originalS3, settings.bucket(), spool);
+	@Bean
+	OriginalStore originalStore(S3Client originalS3, AssetSettings settings, AssetSpool spool,
+			@org.springframework.beans.factory.annotation.Value("${offerflow.recovery.command:false}") boolean recovery) {
+		var store = new OriginalStore(originalS3, settings.bucket(), spool);
+		if (!recovery) store.checkBucket();
+		return store;
 	}
 	@Bean
 	AssetTransfers assetTransfers(AssetService assets, AssetSpool spool, OriginalStore store) {
@@ -56,5 +59,6 @@ public class AssetConfiguration {
 	JobWorker.Handler purgeDerived(AssetHandlers handlers) { return handlers::purge; }
 	@Bean(initMethod = "start", destroyMethod = "close")
 	@ConditionalOnNotWebApplication
+	@ConditionalOnProperty(name = "offerflow.recovery.command", havingValue = "false", matchIfMissing = true)
 	AssetMaintenance assetMaintenance(AssetService assets) { return new AssetMaintenance(assets); }
 }

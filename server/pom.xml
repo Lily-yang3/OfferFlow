@@ -156,6 +156,8 @@
 						<exclude>**/PlanPoolIT.java</exclude>
 						<exclude>**/PlanMigrationIT.java</exclude>
 						<exclude>**/PlanWorkerContextIT.java</exclude>
+						<exclude>**/RecoveryJournalIT.java</exclude>
+						<exclude>**/RecoveryCommandIT.java</exclude>
 					</excludes>
 				</configuration>
 				<executions>

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: OfferFlow local business API
   version: 0.7.0
-  description: Cookie sessions, owned applications, immutable materials and question answers, learning, transactional calendar, durable jobs, in-app reminders and source-bound plan confirmation. Private interview originals require explicit assets configuration and an independent RabbitMQ worker. Parsing and review use explicitly enabled deterministic Java demos with DEMO_CREDIT, not real transcription, OCR, model providers or email. Drafts and model output never authorize formal writes. Private local JMX metrics are not HTTP API endpoints.
+  description: Cookie sessions, owned applications, immutable materials and question answers, learning, transactional calendar, durable jobs, in-app reminders and source-bound plan confirmation. Private interview originals require explicit assets configuration and an independent RabbitMQ worker. Parsing and review use explicitly enabled deterministic Java demos with DEMO_CREDIT, not real transcription, OCR, model providers or email. Drafts and model output never authorize formal writes. Managed databases refuse API/worker startup when recovery state is behind or quarantined; a runtime gate returns 503 RECOVERY_REQUIRED before business access. Unconfigured development databases are not restore-safe. Recovery commands and private local JMX metrics are not HTTP API endpoints.
 servers:
   - url: /api
 security:
@@ -22,7 +22,17 @@ paths:
                 required: [status]
                 properties:
                   status: {type: string, const: UP}
-        '503': {description: A dependency is unavailable}
+        '503':
+          description: A dependency is unavailable or managed recovery is incomplete. RECOVERY_REQUIRED needs an explicit local recovery; it is not an authentication failure.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/ApiError'}
+                  - type: object
+                    required: [status]
+                    properties:
+                      status: {type: string}
   /auth/csrf:
     get:
       operationId: csrf
@@ -33,6 +43,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Csrf'}
+        default: {$ref: '#/components/responses/Error'}
   /auth/login:
     post:
       operationId: login
@@ -1706,7 +1717,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Asset'}
     Error:
-      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 500 sanitized internal failure, 503 temporary dependency failure
+      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 500 sanitized internal failure, 503 temporary dependency failure or RECOVERY_REQUIRED (retryable=false until explicit managed recovery completes).
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ApiError'}

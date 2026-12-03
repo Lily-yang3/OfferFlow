@@ -3,6 +3,7 @@ package dev.offerflow.assets;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.UUID;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
@@ -13,7 +14,8 @@ public final class OriginalStore {
 		private static final long serialVersionUID = 1L;
 		ChangedOriginal() { super("Original does not match the accepted digest"); }
 	}
-	private static final Map<String, String> MARKER = Map.of("offerflow-deleted", "permanent-empty-v1");
+	public static final String DELETION_METADATA = "offerflow-deleted";
+	private static final Map<String, String> MARKER = Map.of(DELETION_METADATA, "permanent-empty-v1");
 	private final S3Client s3;
 	private final String bucket;
 	private final AssetSpool spool;
@@ -22,10 +24,12 @@ public final class OriginalStore {
 		this.s3 = s3; this.bucket = bucket; this.spool = spool;
 	}
 
-	public void checkBucket() {
+	public void checkBucket() { checkBucket(true); }
+
+	public void checkBucket(boolean createMissing) {
 		try { s3.headBucket(b -> b.bucket(bucket)); }
 		catch (S3Exception missing) {
-			if (missing.statusCode() != 404) throw missing;
+			if (missing.statusCode() != 404 || !createMissing) throw missing;
 			s3.createBucket(b -> b.bucket(bucket));
 		}
 		if (s3.getBucketVersioning(b -> b.bucket(bucket)).status() != null) {
@@ -72,11 +76,21 @@ public final class OriginalStore {
 	}
 
 	public Cleanup erase(Row row) {
+		return erase(row.id(), row.objectKey());
+	}
+
+	public Cleanup eraseRecorded(UUID owner, UUID asset) {
+		return erase(asset, objectKey(owner, asset));
+	}
+
+	public static String objectKey(UUID owner, UUID asset) { return "originals/" + owner + "/" + asset; }
+
+	private Cleanup erase(UUID asset, String key) {
 		// Never delete this key: a later conditional upload must encounter a permanent empty object.
-		s3.putObject(PutObjectRequest.builder().bucket(bucket).key(row.objectKey()).contentLength(0L)
+		s3.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentLength(0L)
 			.contentType("application/octet-stream").metadata(MARKER).build(), RequestBody.empty());
-		var proof = s3.headObject(b -> b.bucket(bucket).key(row.objectKey()));
+		var proof = s3.headObject(b -> b.bucket(bucket).key(key));
 		if (proof.contentLength() != 0 || !proof.metadata().equals(MARKER)) throw new IllegalStateException("Deletion barrier is not durable");
-		return new Cleanup(row.id(), UploadPolicy.CLEANUP_STRATEGY, proof.contentLength(), true);
+		return new Cleanup(asset, UploadPolicy.CLEANUP_STRATEGY, proof.contentLength(), true);
 	}
 }

@@ -18,15 +18,18 @@ final class RabbitConsumer extends DefaultConsumer {
 	private final JobService jobs;
 	private final JsonMapper json;
 	private final Consumer<Throwable> failure;
+	private final Runnable readiness;
 
-	RabbitConsumer(Channel channel, JobWorker worker, JobService jobs, JsonMapper json, Consumer<Throwable> failure) {
+	RabbitConsumer(Channel channel, JobWorker worker, JobService jobs, JsonMapper json, Consumer<Throwable> failure, Runnable readiness) {
 		super(channel);
 		this.worker = worker; this.jobs = jobs; this.json = json; this.failure = failure;
+		this.readiness = readiness;
 	}
 
 	@Override public void handleDelivery(String tag, com.rabbitmq.client.Envelope delivery, AMQP.BasicProperties properties, byte[] body) {
 		Envelope trusted = null;
 		try {
+			readiness.run();
 			final Envelope event;
 			try {
 				event = decode(properties, body);

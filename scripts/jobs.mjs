@@ -4,7 +4,7 @@ import { readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { assertPortFree, checkedPort, parseConfig, requireJava25 } from './local.mjs'
+import { assertPortFree, checkedPort, parseConfig, requireJava25, recoveryEnvironment } from './local.mjs'
 
 const exec = promisify(execFile)
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)))
@@ -101,6 +101,7 @@ async function main(command) {
   const app = await privateConfig('.env.app')
   try { Object.assign(app, await privateConfig('.env.assets')) }
   catch (error) { if (error.code !== 'ENOENT') throw error }
+  Object.assign(app, await recoveryEnvironment())
   const dbPort = checkedPort(env.OFFERFLOW_DB_PORT, 33077)
   const database = JSON.parse((await docker(['inspect', `offerflow-${workspace}-mysql-1`, '--format',
     '{"labels":{{json .Config.Labels}},"state":{{json .State}},"ports":{{json .NetworkSettings.Ports}}}'])).stdout)
@@ -120,6 +121,10 @@ async function main(command) {
   const contents = await exec(jarTool, ['--list', '--file', jar], { timeout: 10_000, maxBuffer: 1024 * 1024 })
   if (!contents.stdout.split('\n').includes('BOOT-INF/classes/dev/offerflow/jobs/WorkerProcess.class')) {
     throw new Error('This JAR predates the independent worker entry. Build the current source before starting a worker.')
+  }
+  if (app.OFFERFLOW_RECOVERY_JOURNAL_SCHEMA &&
+      !contents.stdout.split('\n').includes('BOOT-INF/classes/dev/offerflow/recovery/RecoveryJournal.class')) {
+    throw new Error('A managed database cannot run a pre-recovery worker JAR.')
   }
   const child = spawn(java, ['-Dspring.main.web-application-type=none', '-jar', jar, '--worker', '--spring.profiles.active=local'], {
     cwd: join(root, 'server'), stdio: 'inherit',

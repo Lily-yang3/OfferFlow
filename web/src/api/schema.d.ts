@@ -2968,7 +2968,7 @@ export interface components {
                 "application/json": components["schemas"]["Asset"];
             };
         };
-        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 500 sanitized internal failure, 503 temporary dependency failure */
+        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 500 sanitized internal failure, 503 temporary dependency failure or RECOVERY_REQUIRED (retryable=false until explicit managed recovery completes). */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -3027,12 +3027,16 @@ export interface operations {
                     };
                 };
             };
-            /** @description A dependency is unavailable */
+            /** @description A dependency is unavailable or managed recovery is incomplete. RECOVERY_REQUIRED needs an explicit local recovery; it is not an authentication failure. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"] | {
+                        status: string;
+                    };
+                };
             };
         };
     };
@@ -3054,6 +3058,7 @@ export interface operations {
                     "application/json": components["schemas"]["Csrf"];
                 };
             };
+            default: components["responses"]["Error"];
         };
     };
     login: {

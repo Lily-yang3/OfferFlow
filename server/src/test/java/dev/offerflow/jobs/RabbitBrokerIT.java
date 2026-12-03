@@ -172,7 +172,7 @@ class RabbitBrokerIT {
 		var executions = new AtomicInteger();
 		var failure = new AtomicReference<Throwable>();
 		var worker = new JobWorker(jobs, Map.of("probe", lease -> { executions.incrementAndGet(); return "{}"; }), UUID.randomUUID(), json);
-		deliver(new RabbitConsumer(failingChannel, worker, jobs, json, failure::set), message);
+		deliver(new RabbitConsumer(failingChannel, worker, jobs, json, failure::set, () -> {}), message);
 		assertThat(failure.get()).isInstanceOf(IOException.class);
 		try (var channel = admin.createChannel()) {
 			var redelivered = get(channel, settings.queue());
@@ -200,7 +200,7 @@ class RabbitBrokerIT {
 				executions.incrementAndGet(); acquired.countDown(); await(release); return "{}";
 			}), UUID.randomUUID(), json);
 			var future = executor.submit(() -> deliver(new RabbitConsumer(first, worker, jobs, json,
-				failure -> { throw new AssertionError("Unexpected consumer failure", failure); }), one));
+				failure -> { throw new AssertionError("Unexpected consumer failure", failure); }, () -> {}), one));
 			try {
 				assertThat(acquired.await(10, TimeUnit.SECONDS)).isTrue();
 				deliver(consumer(second, executions), two);
@@ -245,7 +245,7 @@ class RabbitBrokerIT {
 				acquired.countDown(); await(release); return "{\"stale\":true}";
 			}), UUID.randomUUID(), json);
 			var future = executor.submit(() -> deliver(new RabbitConsumer(first, oldWorker, jobs, json,
-				failure -> { throw new AssertionError("Unexpected old-worker failure", failure); }), message));
+				failure -> { throw new AssertionError("Unexpected old-worker failure", failure); }, () -> {}), message));
 			try {
 				assertThat(acquired.await(10, TimeUnit.SECONDS)).isTrue();
 				expire(job);
@@ -399,7 +399,7 @@ class RabbitBrokerIT {
 	private RabbitConsumer consumer(Channel channel, AtomicInteger executions) {
 		return new RabbitConsumer(channel, new JobWorker(jobs, Map.of("probe", lease -> {
 			executions.incrementAndGet(); return "{}";
-		}), UUID.randomUUID(), json), jobs, json, failure -> { throw new AssertionError("Unexpected consumer failure", failure); });
+		}), UUID.randomUUID(), json), jobs, json, failure -> { throw new AssertionError("Unexpected consumer failure", failure); }, () -> {});
 	}
 	private static void deliver(RabbitConsumer consumer, GetResponse message) {
 		consumer.handleDelivery("test", message.getEnvelope(), message.getProps(), message.getBody());
