@@ -7,6 +7,8 @@ export type Asset = Schemas['Asset']
 export type AssetKind = Schemas['AssetKind']
 export type AssetPage = Schemas['AssetPage']
 export type InitializeAsset = Schemas['InitializeAsset']
+export type PlanDeletionImpact = Schemas['PlanDeletionImpact']
+export const deletionDomains = ['plans', 'learning_tasks', 'calendar', 'reminders', 'notifications'] as const
 const uuid = z.uuid()
 const time = z.iso.datetime({ offset: true })
 const count = z.int().nonnegative()
@@ -48,6 +50,11 @@ const asset = z.object({
   '素材清理状态不一致，请刷新后重试。',
 ) satisfies z.ZodType<Asset>
 const page = z.object({ items: z.array(asset), next_cursor: z.string().nullable() }) satisfies z.ZodType<Schemas['AssetPage']>
+const impact = z.object({
+  plans: count, tasks: count, events: count, edited_tasks_retained: count, edited_events_retained: count,
+  edited_notifications_retained: count, completion_facts_retained: count, tombstoned: z.boolean(),
+  plan_bodies_purged: z.boolean(), affected_data_domains: z.array(z.enum(deletionDomains)), retention_policy: z.string(),
+}) satisfies z.ZodType<PlanDeletionImpact>
 
 function command(owner: string, id: string, action: 'complete' | 'retry' | 'delete', version: number, key: string) {
   const init = json('POST', { version })
@@ -60,6 +67,7 @@ export const assetsApi = {
   list: (owner: string, application: string, interview: string, cursor: string, signal?: AbortSignal) =>
     owned(owner, `/assets${query({ application, interview, cursor })}`, page, { signal }),
   get: (owner: string, id: string, signal?: AbortSignal) => owned(owner, `/assets/${id}`, asset, { signal }),
+  planImpact: (owner: string, id: string, signal?: AbortSignal) => owned(owner, `/assets/${id}/plan-impact`, impact, { signal }),
   initialize(owner: string, input: InitializeAsset, key: string) {
     const init = json('POST', input)
     const headers = new Headers(init.headers)

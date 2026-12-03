@@ -6,6 +6,7 @@ import { ApiError } from '../../api/client'
 import type { LearningTask, QuestionSummary } from '../../api/learning'
 import { taskStatuses } from '../../api/learning'
 import { isCurrentUser } from '../../session'
+import { usePrivateDataGuard } from '../../privateData'
 import { formatRange } from '../calendar/time'
 
 export async function refreshLearning(cache: QueryClient, owner: string) {
@@ -15,16 +16,19 @@ export async function refreshLearning(cache: QueryClient, owner: string) {
     cache.invalidateQueries({ queryKey: [name, owner] })))
 }
 
-export function useCreateRecord<T>(owner: string, submit: (input: T, key: string) => Promise<{ id: string }>, onSaved: (id: string) => void) {
+export function useCreateRecord<T>(owner: string, submit: (input: T, key: string) => Promise<{ id: string }>,
+  onSaved: (id: string) => void, domain?: 'learning_tasks') {
   const cache = useQueryClient()
+  const guard = usePrivateDataGuard(owner, domain ? [domain] : [])
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null)
   const [localError, setLocalError] = useState<Error | null>(null)
   const save = useMutation({
-    mutationKey: ['create-learning', owner],
-    mutationFn: ({ input, key }: { input: T; key: string }) => submit(input, key),
+    mutationKey: [domain ? 'create-learning-task' : 'create-learning', owner],
+    mutationFn: ({ input, key }: { input: T; key: string }) => guard.run(() => submit(input, key)),
     onSuccess: async (result) => {
+      if (!guard.active()) return
       await refreshLearning(cache, owner)
-      if (isCurrentUser(owner)) onSaved(result.id)
+      if (guard.active()) onSaved(result.id)
     },
   })
   return {

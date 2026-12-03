@@ -8,6 +8,7 @@ import { notificationsApi } from '../../api/notifications'
 import type { Reminder, ReminderSettings } from '../../api/notifications'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
+import { usePrivateDataGuard } from '../../privateData'
 import { formatRange } from '../calendar/time'
 
 const states: Record<Reminder['state'], string> = {
@@ -32,6 +33,7 @@ export function InterviewRemindersPage() {
 
 function InterviewReminders({ applicationId, interviewId }: { applicationId: string; interviewId: string }) {
   const user = useOutletContext<User>()
+  const guard = usePrivateDataGuard(user.id, ['reminders'])
   const cache = useQueryClient()
   const key = ['reminder-settings', user.id, applicationId, interviewId]
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -47,14 +49,14 @@ function InterviewReminders({ applicationId, interviewId }: { applicationId: str
   })
   const save = useMutation({
     mutationKey: ['save-reminders', user.id, interviewId],
-    mutationFn: (input: Draft) => notificationsApi.save(user.id, applicationId, interviewId, input),
+    mutationFn: (input: Draft) => guard.run(() => notificationsApi.save(user.id, applicationId, interviewId, input)),
     onSuccess: (value) => {
-      if (!isCurrentUser(user.id)) return
+      if (!guard.active()) return
       cache.setQueryData(key, value)
       setDraft(null)
       setSaved(value.minutes.length ? '提醒设置已保存。通知生成后会出现在站内通知中心。' : '本轮提醒已关闭。已经生成的通知仍保留。')
     },
-    onError: () => { if (isCurrentUser(user.id)) void settings.refetch() },
+    onError: () => { if (guard.active()) void settings.refetch() },
   })
   if (application.isPending || settings.isPending) return <Loading />
   if (application.isError || settings.isError || !application.data || !settings.data) {
@@ -133,13 +135,14 @@ function InterviewReminders({ applicationId, interviewId }: { applicationId: str
 
 function ReminderCard({ reminder, owner, timeZone, changed }: { reminder: Reminder; owner: string; timeZone: string; changed: () => void }) {
   const attempt = useRef<{ version: number; key: string } | null>(null)
+  const guard = usePrivateDataGuard(owner, ['reminders'])
   const retry = useMutation({
     mutationKey: ['retry-reminder', owner, reminder.id],
-    mutationFn: () => {
+    mutationFn: () => guard.run(() => {
       if (!attempt.current || attempt.current.version !== reminder.version) attempt.current = { version: reminder.version, key: crypto.randomUUID() }
       return notificationsApi.retry(owner, reminder.id, attempt.current.version, attempt.current.key)
-    },
-    onSettled: () => { if (isCurrentUser(owner)) changed() },
+    }),
+    onSettled: () => { if (guard.active()) changed() },
   })
   return <article className="panel reminder-record" aria-label={`提前 ${reminder.offset_minutes === 1440 ? '24 小时' : '1 小时'}提醒`}>
     <div className="notification-card-heading"><h3>提前 {reminder.offset_minutes === 1440 ? '24 小时' : '1 小时'}</h3>

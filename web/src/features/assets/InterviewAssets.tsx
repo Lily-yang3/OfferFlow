@@ -6,9 +6,10 @@ import { z } from 'zod'
 import { api, ApiError, interviewStatuses } from '../../api/client'
 import type { User } from '../../api/client'
 import { assetsApi } from '../../api/assets'
-import type { Asset, AssetKind, AssetPage } from '../../api/assets'
+import type { Asset, AssetKind, AssetPage, PlanDeletionImpact } from '../../api/assets'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { clearPrivateSessionState, isCurrentUser, privateSessionPrefix } from '../../session'
+import { discardDerivedData } from '../../privateData'
 import { MaterialParsing } from '../parsing/MaterialParsing'
 
 const kinds: { value: AssetKind; label: string; accept: string; limit: number; hint: string }[] = [
@@ -181,9 +182,17 @@ function AssetCard({ asset, owner, timeZone, changed }: {
   const [parsingOpen, setParsingOpen] = useState(false)
   const [recoveryCleanupError, setRecoveryCleanupError] = useState<Error | null>(null)
   const attempt = useRef<{ action: 'complete' | 'retry' | 'delete'; version: number; key: string } | null>(null)
+  const impact = useQuery({
+    queryKey: ['asset-plan-impact', owner, asset.id, asset.version],
+    enabled: () => isCurrentUser(owner) && (confirmDelete || Boolean(asset.delete_requested_at)),
+    queryFn: ({ signal }) => assetsApi.planImpact(owner, asset.id, signal),
+  })
   const action = useMutation({
     mutationKey: ['asset-action', owner, asset.id],
     mutationFn: async (name: 'complete' | 'retry' | 'delete' | 'recover') => {
+      if (name === 'delete' && (!impact.isSuccess || impact.isFetching || impact.data.tombstoned)) {
+        throw new Error('请先读取删除影响并核对素材状态，再明确确认删除。')
+      }
       if (name === 'recover') return assetsApi.recover(owner, asset.id, asset.version)
       if (!attempt.current || attempt.current.action !== name || attempt.current.version !== asset.version) {
         attempt.current = { action: name, version: asset.version, key: crypto.randomUUID() }
@@ -201,8 +210,9 @@ function AssetCard({ asset, owner, timeZone, changed }: {
             || query.queryKey[0] === 'analyses' || query.queryKey[0] === 'plans'
             || (query.queryKey[0] === 'evidence'
               && (query.queryKey.includes(asset.id) || query.queryKey.includes(asset.interview_id)))) }
-        await cache.cancelQueries(filter)
-        if (isCurrentUser(owner)) cache.removeQueries(filter)
+        const cancelled = cache.cancelQueries(filter)
+        cache.removeQueries(filter)
+        await Promise.all([cancelled, discardDerivedData(cache, owner)])
       }
     },
     onSettled: (updated) => { if (isCurrentUser(owner)) return changed(updated) },
@@ -235,6 +245,11 @@ function AssetCard({ asset, owner, timeZone, changed }: {
       : '原件传输未成功。不能继续覆盖此记录，请删除后选择新的上传。'}</p>}
     {asset.state === 'WAITING_UPLOAD' && <p className="muted">尚未接收文件。离开页面后不能恢复浏览器文件选择；可删除此记录后重新上传。</p>}
     {asset.deletion && <DeletionStatus asset={asset} />}
+    {asset.delete_requested_at && <div className="asset-scope-note">
+      {impact.isPending && <Loading text="正在读取关联计划的清理与保留范围…" />}
+      <ErrorNotice error={impact.error} onRetry={() => { void impact.refetch() }} />
+      {impact.data && !impact.isError && <PlanImpactSummary impact={impact.data} />}
+    </div>}
     {asset.deletion?.original_erased && asset.deletion.derived_purged && asset.state !== 'DELETED'
       && <p className="muted">正文已净化，任务的最终确认尚未完成；请按当前状态等待或重试，已删除内容不会恢复。</p>}
     {asset.state === 'DELETED' && <p className="muted">活动原件已替换为永久空屏障，相关解析、证据正文与修订说明已净化，关联复盘的输入、过程与报告也已清理。保留删除标记和最小处理、用量审计；未知费用不会清零。</p>}
@@ -257,13 +272,30 @@ function AssetCard({ asset, owner, timeZone, changed }: {
     </div>
     {confirmDelete && !asset.delete_requested_at && <div className="asset-delete-confirm" role="group" aria-label="确认删除素材">
       <p>确认后立即停止这份素材及相关正文的新读取，阻止在途结果发布，再依次清理活动原件、解析、全部证据版本及关联复盘的输入、过程与报告。页面会分别显示实际进度；保留最小删除与用量审计，不清零未知费用。操作不能撤销，已开始的读取、已保存文件和备份不能在这里收回。</p>
-      <div className="form-actions"><button className="button button--small" disabled={action.isPending} onClick={() => action.mutate('delete')}>确认删除</button>
+      {impact.isFetching && <Loading text="正在读取删除影响…" />}
+      <ErrorNotice error={impact.error} onRetry={() => { void impact.refetch() }} />
+      {impact.data && !impact.isError && <PlanImpactSummary impact={impact.data} />}
+      <p className="field-hint">预览不是锁定的最终范围，确认时会重新检查。当前标签页的相关计划、任务、日历和通知视图会重新读取，相关页面的未保存草稿会关闭；独立的问题记录不受影响。</p>
+      <div className="form-actions"><button className="button button--small"
+        disabled={action.isPending || !impact.isSuccess || impact.isFetching || impact.data.tombstoned}
+        onClick={() => action.mutate('delete')}>确认删除</button>
         <button className="text-button" disabled={action.isPending} onClick={() => setConfirmDelete(false)}>保留素材</button></div>
     </div>}
     <ErrorNotice error={action.error || download.error} />
     <ErrorNotice error={recoveryCleanupError} />
     {asset.can_download && parsingOpen && <MaterialParsing asset={asset} owner={owner} timeZone={timeZone} />}
   </article>
+}
+
+function PlanImpactSummary({ impact }: { impact: PlanDeletionImpact }) {
+  return <>
+    <p><strong>{impact.tombstoned ? '关联范围与保留记录' : '关联范围预览'}</strong>：{impact.plans} 份计划 · {impact.tasks} 个任务 · {impact.events} 个日程。</p>
+    <p>仅清理未被改写的生成标题与说明。{impact.edited_tasks_retained} 个任务、{impact.edited_events_retained} 个日程、{impact.edited_notifications_retained} 条通知含有后来编辑的文字，这些文字会保留。</p>
+    <p>保留 {impact.completion_facts_retained} 条完成事实，也保留独立手工记录、已读回执和用量审计。保留文字仍可能提及来源，不表示所有相关文字已删除。</p>
+    {impact.tombstoned && <p className="field-hint">{impact.plan_bodies_purged
+      ? '关联计划正文已净化；这不包括上述保留内容。'
+      : '服务端已发出删除标记，关联计划不再可读；计划正文仍待后台清理。请按素材状态核对进度。'}</p>}
+  </>
 }
 
 function DeletionStatus({ asset }: { asset: Asset }) {

@@ -8,7 +8,7 @@ import { calendarApi, eventKinds, kindSchema } from '../../api/calendar'
 import type { Availability, CalendarEvent, EventInput } from '../../api/calendar'
 import { ApiError } from '../../api/client'
 import { ErrorNotice, FieldError } from '../../components/Feedback'
-import { isCurrentUser } from '../../session'
+import { usePrivateDataGuard } from '../../privateData'
 import { CalendarLinks } from './CalendarLinks'
 import { TaskPicker } from '../learning/TaskPicker'
 import { OffsetChoice, refreshCalendar, TimeZoneField } from './shared'
@@ -53,6 +53,7 @@ export function CalendarEditor({ editor, owner, date, zone, onSaved, onClose }: 
   onSaved: (start?: string) => void; onClose: () => void
 }) {
   const cache = useQueryClient()
+  const guard = usePrivateDataGuard(owner, ['calendar', 'learning_tasks'])
   const [basis, setBasis] = useState(editor)
   const [localError, setLocalError] = useState<Error | null>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -65,36 +66,37 @@ export function CalendarEditor({ editor, owner, date, zone, onSaved, onClose }: 
   useEffect(() => { titleRef.current?.focus() }, [])
   const save = useMutation({
     mutationKey: ['save-calendar', owner],
-    mutationFn: ({ input, key }: { input: EventInput; key: string }) => {
+    mutationFn: ({ input, key }: { input: EventInput; key: string }) => guard.run(async () => {
       if (basis.kind === 'event') return basis.record
         ? calendarApi.editEvent(owner, basis.record.id, input, basis.record.version) : calendarApi.createEvent(owner, input, key)
       const window = { title: input.title, starts_at: input.starts_at, ends_at: input.ends_at, time_zone: input.time_zone }
       return basis.record ? calendarApi.editWindow(owner, basis.record.id, window, basis.record.version) : calendarApi.createWindow(owner, window, key)
-    },
+    }),
     onSuccess: async (_result, { input }) => {
+      if (!guard.active()) return
       await refreshCalendar(cache, owner)
-      if (isCurrentUser(owner)) onSaved(input.starts_at)
+      if (guard.active()) onSaved(input.starts_at)
     },
-    onError: (error) => { if (error instanceof ApiError && error.status === 409) return refreshCalendar(cache, owner) },
+    onError: (error) => { if (guard.active() && error instanceof ApiError && error.status === 409) return refreshCalendar(cache, owner) },
   })
   const cancel = useMutation({
     mutationKey: ['cancel-calendar', owner],
-    mutationFn: () => {
+    mutationFn: () => guard.run(async () => {
       if (!record) throw new Error('请先选择已有记录。')
       return isEvent ? calendarApi.cancelEvent(owner, record.id, record.version) : calendarApi.cancelWindow(owner, record.id, record.version)
-    },
-    onSuccess: async () => { await refreshCalendar(cache, owner); if (isCurrentUser(owner)) onSaved() },
-    onError: (error) => { if (error instanceof ApiError && error.status === 409) return refreshCalendar(cache, owner) },
+    }),
+    onSuccess: async () => { if (!guard.active()) return; await refreshCalendar(cache, owner); if (guard.active()) onSaved() },
+    onError: (error) => { if (guard.active() && error instanceof ApiError && error.status === 409) return refreshCalendar(cache, owner) },
   })
   const reload = useMutation({
     mutationKey: ['reload-calendar', owner],
-    mutationFn: async (): Promise<CalendarEditorState> => {
+    mutationFn: () => guard.run<CalendarEditorState>(async () => {
       if (!record) throw new Error('请先选择已有记录。')
       return isEvent ? { kind: 'event', record: await calendarApi.event(owner, record.id) }
         : { kind: 'window', record: await calendarApi.window(owner, record.id) }
-    },
+    }),
     onSuccess: (next) => {
-      if (!isCurrentUser(owner)) return
+      if (!guard.active()) return
       setBasis(next); form.reset(initial(next, date, zone)); save.reset(); cancel.reset(); setLocalError(null); setConfirmCancel(false)
     },
   })

@@ -10,6 +10,7 @@ import { learningApi, taskStatuses } from '../../api/learning'
 import type { ChangeTaskStatus, LearningTask, Question, TaskInput, TaskStatus } from '../../api/learning'
 import { ErrorNotice, FieldError, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
+import { usePrivateDataGuard } from '../../privateData'
 import { CalendarLinks } from '../calendar/CalendarLinks'
 import { formatRange } from '../calendar/time'
 import { recordedAt, refreshLearning, useCreateRecord } from './shared'
@@ -54,7 +55,7 @@ function CreateTaskForm({ owner, question, application }: { owner: string; quest
     },
   })
   const save = useCreateRecord<TaskInput>(owner, (input, key) => learningApi.createTask(owner, input, key),
-    (id) => { void navigate(`/learning/tasks/${id}`, { replace: true }) })
+    (id) => { void navigate(`/learning/tasks/${id}`, { replace: true }) }, 'learning_tasks')
   return <form className="panel form-stack" noValidate onSubmit={form.handleSubmit((values) => save.submit({
     title: values.title, notes: values.notes || null, application_id: values.application_id || null, question_id: question?.id ?? null,
   }))}>
@@ -151,17 +152,18 @@ export function TaskDetailPage() {
 
 function TaskEditor({ owner, task, onSaved, onClose }: { owner: string; task: LearningTask; onSaved: () => void; onClose: () => void }) {
   const cache = useQueryClient()
+  const guard = usePrivateDataGuard(owner, ['learning_tasks'])
   const [basis, setBasis] = useState(task)
   const form = useForm<TaskValues>({ resolver: zodResolver(taskFormSchema), defaultValues: { title: task.title, notes: task.notes ?? '', application_id: task.application_id ?? '' } })
   const save = useMutation({
     mutationKey: ['edit-learning-task', owner],
-    mutationFn: (values: TaskValues) => learningApi.editTask(owner, task.id, { title: values.title, notes: values.notes || null, version: basis.version }),
-    onSuccess: async () => { await refreshLearning(cache, owner); if (isCurrentUser(owner)) onSaved() },
+    mutationFn: (values: TaskValues) => guard.run(() => learningApi.editTask(owner, task.id, { title: values.title, notes: values.notes || null, version: basis.version })),
+    onSuccess: async () => { if (!guard.active()) return; await refreshLearning(cache, owner); if (guard.active()) onSaved() },
   })
   const reload = useMutation({
-    mutationKey: ['reload-learning-task', owner], mutationFn: () => learningApi.task(owner, task.id),
+    mutationKey: ['reload-learning-task', owner], mutationFn: () => guard.run(() => learningApi.task(owner, task.id)),
     onSuccess: (current) => {
-      if (!isCurrentUser(owner)) return
+      if (!guard.active()) return
       setBasis(current); form.reset({ title: current.title, notes: current.notes ?? '', application_id: current.application_id ?? '' }); save.reset()
     },
   })
@@ -180,15 +182,16 @@ function TaskAction({ owner, task, action, onSaved, onClose }: {
   owner: string; task: LearningTask; action: TaskStatus; onSaved: () => void; onClose: () => void
 }) {
   const cache = useQueryClient()
+  const guard = usePrivateDataGuard(owner, ['learning_tasks'])
   const [version] = useState(task.version)
   const form = useForm<z.infer<typeof completionSchema>>({ resolver: zodResolver(completionSchema), defaultValues: { actual_minutes: '', completion_notes: '' } })
   const save = useMutation({
-    mutationKey: ['learning-task-status', owner], mutationFn: (input: ChangeTaskStatus) => learningApi.changeStatus(owner, task.id, input),
-    onSuccess: async () => { await refreshLearning(cache, owner); if (isCurrentUser(owner)) onSaved() },
+    mutationKey: ['learning-task-status', owner], mutationFn: (input: ChangeTaskStatus) => guard.run(() => learningApi.changeStatus(owner, task.id, input)),
+    onSuccess: async () => { if (!guard.active()) return; await refreshLearning(cache, owner); if (guard.active()) onSaved() },
   })
   const reload = useMutation({
-    mutationKey: ['reload-task-status', owner], mutationFn: () => learningApi.task(owner, task.id),
-    onSuccess: async () => { await refreshLearning(cache, owner); if (isCurrentUser(owner)) onClose() },
+    mutationKey: ['reload-task-status', owner], mutationFn: () => guard.run(() => learningApi.task(owner, task.id)),
+    onSuccess: async () => { if (!guard.active()) return; await refreshLearning(cache, owner); if (guard.active()) onClose() },
   })
   return <form className="panel form-stack" noValidate onSubmit={form.handleSubmit((values) => save.mutate({
     status: action, version, actual_minutes: action === 'COMPLETED' && values.actual_minutes !== '' ? Number(values.actual_minutes) : null,

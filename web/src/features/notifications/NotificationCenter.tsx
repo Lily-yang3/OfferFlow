@@ -6,6 +6,7 @@ import { notificationsApi } from '../../api/notifications'
 import type { NotificationItem } from '../../api/notifications'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
+import { usePrivateDataGuard } from '../../privateData'
 import { useUnread } from './NotificationNav'
 
 const contexts: Record<NotificationItem['context'], string> = {
@@ -16,6 +17,7 @@ const time = (value: string, zone: string) => new Date(value).toLocaleString('zh
 export function NotificationCenter() {
   const user = useOutletContext<User>()
   const cache = useQueryClient()
+  const guard = usePrivateDataGuard(user.id, ['notifications'])
   const count = useUnread(user.id)
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [message, setMessage] = useState('')
@@ -27,13 +29,13 @@ export function NotificationCenter() {
   })
   const read = useMutation({
     mutationKey: ['read-notification', user.id],
-    mutationFn: (id: string) => notificationsApi.read(user.id, id),
+    mutationFn: (id: string) => guard.run(() => notificationsApi.read(user.id, id)),
     onSuccess: () => {
-      if (!isCurrentUser(user.id)) return
+      if (!guard.active()) return
       setMessage('这条通知已标记为已读。')
     },
     onSettled: () => {
-      if (!isCurrentUser(user.id)) return
+      if (!guard.active()) return
       void cache.invalidateQueries({ queryKey: ['notifications', user.id] })
       void cache.invalidateQueries({ queryKey: ['notification-count', user.id] })
     },

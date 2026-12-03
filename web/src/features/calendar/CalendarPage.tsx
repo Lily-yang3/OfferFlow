@@ -9,6 +9,7 @@ import { learningApi } from '../../api/learning'
 import type { Availability, CalendarEvent, CalendarSettings } from '../../api/calendar'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
+import { usePrivateDataGuard } from '../../privateData'
 import { CalendarEditor } from './CalendarEditor'
 import type { CalendarEditorState } from './CalendarEditor'
 import { refreshCalendar, TimeZoneField } from './shared'
@@ -193,20 +194,21 @@ function SettingsEditor({ owner, settings, onClose, onReload }: {
   const [error, setError] = useState<Error | null>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const cache = useQueryClient()
+  const guard = usePrivateDataGuard(owner, ['calendar'])
   useEffect(() => { titleRef.current?.focus() }, [])
   const save = useMutation({
     mutationKey: ['save-calendar-settings', owner],
-    mutationFn: () => calendarApi.confirmZone(owner, zone, settings.revision),
+    mutationFn: () => guard.run(() => calendarApi.confirmZone(owner, zone, settings.revision)),
     onSuccess: async (updated) => {
-      if (!isCurrentUser(owner)) return
+      if (!guard.active()) return
       cache.setQueryData<User | null>(['session'], (current) => current ? { ...current, time_zone: updated.time_zone } : current)
       await refreshCalendar(cache, owner)
-      if (isCurrentUser(owner)) onClose()
+      if (guard.active()) onClose()
     },
   })
   const reload = useMutation({
-    mutationKey: ['reload-calendar-settings', owner], mutationFn: () => calendarApi.settings(owner),
-    onSuccess: (current) => { if (isCurrentUser(owner)) onReload(current) },
+    mutationKey: ['reload-calendar-settings', owner], mutationFn: () => guard.run(() => calendarApi.settings(owner)),
+    onSuccess: (current) => { if (guard.active()) onReload(current) },
   })
   return <form id="calendar-timezone-editor" className="panel form-stack timezone-editor" onSubmit={(event) => {
     event.preventDefault()

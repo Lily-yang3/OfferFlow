@@ -1,11 +1,15 @@
 import { QueryClientProvider, useMutation } from '@tanstack/react-query'
-import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
+import type { ReactNode } from 'react'
+import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useOutletContext } from 'react-router'
 import { api, ApiError, resetSessionRequests } from './api/client'
+import type { User } from './api/client'
 import { queryClient, setSession, useSession } from './session'
 import { ErrorNotice, Loading } from './components/Feedback'
 import { lazyPage, RouteLoading } from './components/RouteLoading'
 import { LoginPage } from './features/LoginPage'
 import { NotificationNav } from './features/notifications/NotificationNav'
+import { PrivateDataBoundary } from './privateData'
+import type { PrivateDataDomain } from './privateData'
 
 const ApplicationBoard = lazyPage(() => import('./features/ApplicationBoard').then((module) => module.ApplicationBoard))
 const CreateApplicationPage = lazyPage(() => import('./features/ApplicationForms').then((module) => module.CreateApplicationPage))
@@ -29,6 +33,11 @@ const InterviewRemindersPage = lazyPage(() => import('./features/notifications/I
 
 function Brand() {
   return <Link className="brand" to="/applications" aria-label="OfferFlow 投递看板"><span className="brand-mark" aria-hidden="true">OF</span><span>OfferFlow</span></Link>
+}
+
+function PrivateRoute({ domains, children }: { domains: readonly PrivateDataDomain[]; children: ReactNode }) {
+  const user = useOutletContext<User>()
+  return <PrivateDataBoundary owner={user.id} domains={domains}>{children}</PrivateDataBoundary>
 }
 
 function AuthenticatedLayout() {
@@ -56,7 +65,7 @@ function AuthenticatedLayout() {
       <nav className="workspace-nav" aria-label="工作台导航">
         <NavLink to="/overview">我的总览</NavLink><NavLink to="/applications">投递看板</NavLink>
         <NavLink to="/calendar">日历与可用时间</NavLink><NavLink to="/learning">问题与学习</NavLink>
-        <NotificationNav owner={session.data.id} />
+        <PrivateDataBoundary owner={session.data.id} domains={['notifications']}><NotificationNav owner={session.data.id} /></PrivateDataBoundary>
       </nav>
       <ErrorNotice error={logout.error} />
       <RouteLoading key={`${session.data.id}:${pathname}`}>
@@ -82,15 +91,15 @@ export function AppRoutes() {
           <Route path="/applications/:id/interviews/:interview/analyses/:analysis" element={<AnalysisDetailPage />} />
           <Route path="/applications/:id/interviews/:interview/analyses/:analysis/plans" element={<AnalysisPlansPage />} />
           <Route path="/applications/:id/interviews/:interview/analyses/:analysis/plans/:plan" element={<PlanDetailPage />} />
-          <Route path="/applications/:id/interviews/:interview/reminders" element={<InterviewRemindersPage />} />
-          <Route path="/notifications" element={<NotificationCenter />} />
-          <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/overview" element={<OverviewPage />} />
-          <Route path="/learning" element={<LearningPage />} />
+          <Route path="/applications/:id/interviews/:interview/reminders" element={<PrivateRoute domains={['reminders']}><InterviewRemindersPage /></PrivateRoute>} />
+          <Route path="/notifications" element={<PrivateRoute domains={['notifications']}><NotificationCenter /></PrivateRoute>} />
+          <Route path="/calendar" element={<PrivateRoute domains={['calendar', 'learning_tasks']}><CalendarPage /></PrivateRoute>} />
+          <Route path="/overview" element={<PrivateRoute domains={['learning_tasks', 'calendar']}><OverviewPage /></PrivateRoute>} />
+          <Route path="/learning" element={<PrivateRoute domains={['learning_tasks']}><LearningPage /></PrivateRoute>} />
           <Route path="/learning/questions/new" element={<CreateQuestionPage />} />
           <Route path="/learning/questions/:id" element={<QuestionDetailPage />} />
-          <Route path="/learning/tasks/new" element={<CreateTaskPage />} />
-          <Route path="/learning/tasks/:id" element={<TaskDetailPage />} />
+          <Route path="/learning/tasks/new" element={<PrivateRoute domains={['learning_tasks']}><CreateTaskPage /></PrivateRoute>} />
+          <Route path="/learning/tasks/:id" element={<PrivateRoute domains={['learning_tasks']}><TaskDetailPage /></PrivateRoute>} />
           <Route path="/" element={<Navigate to="/applications" replace />} />
         </Route>
         <Route path="*" element={<main className="page"><h1>页面不存在</h1><Link className="back-link" to="/applications">返回投递看板</Link></main>} />
