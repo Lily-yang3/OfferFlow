@@ -1,0 +1,72 @@
+{
+  "id": "CR-EVAL-RUNNER-006",
+  "method": "direct_self_review",
+  "reviewer": "integrating Copilot agent; direct mainline rebind review, not independent review",
+  "reviewed_at": "2026-12-03T10:15:14.767Z",
+  "decision": "approved_for_local_validation",
+  "scope": "Rebind the accepted unit runner and calendar recipe to the current mainline POM",
+  "application_source_baseline": "182734144cce8d3e3c6554b32bd926822e7592fc",
+  "accepted_increment": "d8158ea608ec9db1b70e17141bdbfeee12369a07",
+  "previous_review": {
+    "file": "evals/records/runner-review-v5.json",
+    "sha256": "7888234dc6c2777703ff47d136b72eb64c8c5246225151f949ecbedd06dc0d44"
+  },
+  "review": [
+    "Mechanically verified all sixteen transplanted files against the accepted d815 increment; no extra parent history was transplanted. The runner, its self-tests and every selected Java assertion retain those accepted bytes.",
+    "The only changed recipe source pin is server/pom.xml: the T29 baseline adds **/ReminderSchedulerIT.java to ordinary unit excludes. The explicit exact class/method recipe, offline test goal, dependencies, compiler, fail-if-empty and failure handling are unchanged. CalendarRules and CalendarRulesTest match all prior reviewed hashes.",
+    "Directly read the trusted recipe allowlist, complete mapping/review pin checks, launch order and report-to-result boundary. Review validation precedes runtime probes and Maven. Current registry/protocol bytes remain mandatory pins; source snapshots are not a substitute for semantic review.",
+    "Two actual current-mainline stale-POM probes exited 1 before runtime launch, with zero application tests and zero passed designs. Their original result seals, old reviews, source copies and errors remain intact; this is expected rejection, not a calendar/parsing assertion failure.",
+    "Change only the review references, application baseline and POM pins. Retain all case IDs, exact selectors, all-of requirements, assertion reviews and unit-only capabilities. The previous accepted direct review remains byte-pinned, not represented as a new independent review.",
+    "Freeze the new four-file binding before formal execution. The mapping revision identifies the reviewed application baseline; each new result independently records its actual executing Git HEAD and complete source bytes."
+  ],
+  "stale_preflight": [
+    {
+      "directory": ".cache/verification/runner-rebind-2026-12-03/calendar-stale-v1/run",
+      "result_sha256": "5a189b03fbbf1843fba06324c1c5247b446b3228fafac37ee8f413878bb04d3e",
+      "application_tests": 0
+    },
+    {
+      "directory": ".cache/verification/runner-rebind-2026-12-03/parsing-stale-v1/run",
+      "result_sha256": "53ae313d83c9445fd8b41b4393540410b91aa8349c7e785329f4a5a1c408caf1",
+      "application_tests": 0
+    }
+  ],
+  "validation_driver": {
+    "file": ".cache/verification/runner-rebind-2026-12-03/capture.mjs",
+    "sha256": "fdbe4f99fcfe436d6d9e6aea3afdbb5254fb7e0165a66eabf6515ab514bacefa",
+    "config_sha256": "85cf51234e5028e94e97ccfb3109f083403ec2626757f9d9c5462ac5cc1849ad",
+    "review": "Fixed commands only; clean frozen worktree; exclusive output and full tracked source capture; raw status/stdout/stderr; original external seal verification; source plus existing live JAR/dist comparisons. No root build or service action."
+  },
+  "required_validation": [
+    "Run the unchanged foundation, runner and semantic-review/archive tests; inspect actual distinct TAP counts.",
+    "Validate the unchanged eighty-design registry without changing its not_run statuses.",
+    "Run calendar-rules-unit and parsing-budget-unit as two separate offline Maven invocations with fresh output, nonce and external seals.",
+    "Inspect exact Surefire selectors/counts, before/after source and runtime identity, and verify all four stale/new archives. Do not accumulate the two recipes into a fictitious combined result."
+  ],
+  "boundaries": [
+    "Calendar evidence remains eight Java methods, two unit designs and seventy-eight not_run designs.",
+    "No DB/HTTP/browser/provider/quality evidence, whole-system acceptance, downloads, dependency changes, service/preview switch, push or PR.",
+    "All prior reviews, validation records, registry/protocol/legacy fixtures and sealed historical evidence remain unchanged."
+  ],
+  "files": [
+    {"file":"evals/contracts.mjs","sha256":"239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757"},
+    {"file":"evals/prepare.mjs","sha256":"55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef"},
+    {"file":"evals/cli.mjs","sha256":"d2d370c252785f5094fca3d4c2f21ffbfec0734f3b792a9b11b7c7b6e2298b37"},
+    {"file":"evals/runner.mjs","sha256":"6a0a05eb36719e08c2d4a01c23bfdb91d521393f8d77f4eb5dc0873b3beeb76e"},
+    {"file":"evals/junit.mjs","sha256":"61047336e314e69e92b26ffa81fa5e0c9c638828cd0a28c76d8fae36bc14ef07"},
+    {"file":"evals/process.mjs","sha256":"26b1cfbc05d250a2362cf952756f0011130cfd7faa2bdc1ba2a1245d9b58c519"},
+    {"file":"evals/foundation.test.mjs","sha256":"8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b"},
+    {"file":"evals/runner.test.mjs","sha256":"6b239dde653aab47932b2347d60b17ad9b3c7ce70aa70d1a65b0023b3e92628f"},
+    {"file":"evals/review-binding.test.mjs","sha256":"83417d88dfd8ee7a9f46552a4cf38f137e0d6b2ca8bb02bda00c3e13e6a2a282"},
+    {"file":"evals/deterministic-cases.v1.jsonl","sha256":"e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"},
+    {"file":"evals/protocol.md","sha256":"4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"},
+    {"file":"evals/application-mappings.v1.json","sha256":"3a6c8f101394177e20a521f6dd7e477481cd50da79318e22df0153130d0a7cc9"},
+    {"file":"server/pom.xml","sha256":"d349ec5dfa76bf5a570f31b36fe1a21d2a2f9f571af7e891ee9370eb9cdc2176"},
+    {"file":"server/.mvn/settings.xml","sha256":"6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"},
+    {"file":"server/.mvn/wrapper/maven-wrapper.properties","sha256":"4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"},
+    {"file":"server/src/main/java/dev/offerflow/common/AppException.java","sha256":"031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"},
+    {"file":"server/src/main/java/dev/offerflow/calendar/CalendarRules.java","sha256":"34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"},
+    {"file":"server/src/main/java/dev/offerflow/calendar/CalendarModels.java","sha256":"058195c51bc9f5a445064c88390a85292090a036436cd1466777cf5c828fd603"},
+    {"file":"server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java","sha256":"0f214d8ffbf03506f3b312a30907eae1ef1ea70d3d89fa98c9dfc17c9e2cb957"}
+  ]
+}

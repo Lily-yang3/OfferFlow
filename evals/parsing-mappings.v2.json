@@ -2,12 +2,12 @@
   "schema_version": "offerflow-local-mappings/2",
   "recipe_id": "parsing-budget-unit",
   "review": {
-    "id": "CR-EVAL-PARSING-002",
-    "file": "evals/records/parsing-review-v2.json",
-    "source_revision": "f9f379e2f3b89469730d9a543a62eee425530579"
+    "id": "CR-EVAL-PARSING-003",
+    "file": "evals/records/parsing-review-v3.json",
+    "source_revision": "182734144cce8d3e3c6554b32bd926822e7592fc"
   },
   "sources": [
-    {"file":"server/pom.xml","sha256":"066b48d711b5b30c9d9fc85163a32e0c3364a8c20887a7f47197868a43e83cdd"},
+    {"file":"server/pom.xml","sha256":"d349ec5dfa76bf5a570f31b36fe1a21d2a2f9f571af7e891ee9370eb9cdc2176"},
     {"file":"server/.mvn/settings.xml","sha256":"6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"},
     {"file":"server/.mvn/wrapper/maven-wrapper.properties","sha256":"4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"},
     {"file":"server/src/main/java/dev/offerflow/common/AppException.java","sha256":"031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"},
