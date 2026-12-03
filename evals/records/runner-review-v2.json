@@ -1,0 +1,73 @@
+{
+  "id": "CR-EVAL-RUNNER-002",
+  "method": "direct_self_review",
+  "reviewer": "implementing Copilot agent; not an independent reviewer",
+  "reviewed_at": "2026-12-03T04:00:57Z",
+  "decision": "approved_for_local_validation",
+  "scope": "Re-review of local JVM argument quoting, strict Surefire flakes handling, report inventory errors and the added regression",
+  "parent_baseline": "b0bc564a7eaaad2a9b1233e670b3524e9e013301",
+  "accepted_T12_baseline": "40b959fa0e06b1ce072a6a63b82378e19ee497d2",
+  "previous_review": {
+    "file": "evals/records/runner-review-v1.json",
+    "sha256": "b74e9d5c670cc33e6c5aab28078a4b95b1b40209589095aac1e07458de91e9b3"
+  },
+  "prior_real_results": {
+    "node_suite": "31/31 (14 unchanged foundation + 17 runner self-tests), not application coverage",
+    "application_run": {
+      "directory": ".cache/eval-runs/calendar-r1",
+      "result_sha256": "798d9786d3c65a5b8899d2f03b6291887c12cfd86ffa545a171c0a186448fd28",
+      "result": "8 existing CalendarRules tests passed; exactly CONF-001 and CONF-005 passed; 78 not_run. Actual XML flakes=0."
+    },
+    "portability_failure": {
+      "directory": ".cache/eval-runs/calendar space-r1",
+      "result_sha256": "aa8b6af91ea09d60aad580a99657c70b75907bcbff68e58a93fcf92b2ba0459a",
+      "result": "Maven version probe exited 1 with ClassNotFoundException: space-r1.home; test phase not started, zero designs passed. Failure and original raw stderr retained."
+    }
+  },
+  "findings": [
+    {
+      "id": "R6",
+      "severity": "correctness",
+      "finding": "Maven's launcher word-splits MAVEN_OPTS, breaking the private user.home property when the accepted output path contains spaces.",
+      "resolution": "Use the JDK launcher's own quoted JDK_JAVA_OPTIONS parser instead of shell-split JVM options. Reject line breaks or simultaneous quote types explicitly. Keep the private HOME/cache/temp scope and a fixed English/UTC runtime; retain normal JVM notices.",
+      "required_verification": "Execute the actual offline unit recipe into a new directory containing spaces, preserving the earlier failed directory."
+    },
+    {
+      "id": "R7",
+      "severity": "evidence_accuracy",
+      "finding": "The real Surefire 3.5.6 XML has a flakes summary. V1 rejects flaky child elements but did not inspect a nonzero flakes count when all final testcases claim success.",
+      "resolution": "Require flakes=0 when the attribute is present; reject malformed and positive values. Add a focused regression. No retries are enabled by the recipe.",
+      "required_verification": "After this review, retrospectively replay only the new flaky-summary regression with the exact V1 parser retained in calendar-r1, in a disposable local copy. Record the expected failure, then run the current full suite."
+    },
+    {
+      "id": "R8",
+      "severity": "error_reporting",
+      "finding": "An ENOENT inside an existing source-report inventory could be mistaken for the absence of the report directory.",
+      "resolution": "Only an absent directory is optional. Errors reading an existing report inventory now fail explicitly instead of emitting an empty inventory."
+    }
+  ],
+  "review_order": "Read actual raw first-run XML and the real path-space failure; revise implementation and regression; directly re-review changed code/tests and freeze these hashes before replay or formal rerun. V1 files and its successful/failed runs are not overwritten.",
+  "unchanged_boundaries": [
+    "Only two unit design mappings; 78 not_run; no higher-evidence substitution or acceptance of T-13+ development.",
+    "No dependency download, application source/test edits, service/database/broker/storage operations, real data/model calls, publication or remote Git operations.",
+    "Same POSIX, trusted local toolchain and unsigned external-seal boundary as CR-EVAL-RUNNER-001."
+  ],
+  "files": [
+    {"file": "evals/contracts.mjs", "sha256": "239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757"},
+    {"file": "evals/prepare.mjs", "sha256": "55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef"},
+    {"file": "evals/cli.mjs", "sha256": "ed4a3fd68aaf769fdcbe091dc89c7639d0013d2873b69390837b4c9489827fd8"},
+    {"file": "evals/runner.mjs", "sha256": "ad465c3a3e8423013afa902cddd8c6e1cf1a8fcc20008920ec931d206bdcb126"},
+    {"file": "evals/junit.mjs", "sha256": "61047336e314e69e92b26ffa81fa5e0c9c638828cd0a28c76d8fae36bc14ef07"},
+    {"file": "evals/process.mjs", "sha256": "26b1cfbc05d250a2362cf952756f0011130cfd7faa2bdc1ba2a1245d9b58c519"},
+    {"file": "evals/foundation.test.mjs", "sha256": "8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b"},
+    {"file": "evals/runner.test.mjs", "sha256": "0261a3933416ca546b7ce03561f15b85322dbff3f8fdaf59b0f2c628316fbfb7"},
+    {"file": "evals/application-mappings.v1.json", "sha256": "bdba330c5de66cb8eae5b77242ba48c8064f083732c74d989330a97d249a5398"},
+    {"file": "server/pom.xml", "sha256": "74ac368f5ac4d3e8d13b17cb16efb6aebc5c2f1288b179151e7fab9296c92497"},
+    {"file": "server/.mvn/settings.xml", "sha256": "6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"},
+    {"file": "server/.mvn/wrapper/maven-wrapper.properties", "sha256": "4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"},
+    {"file": "server/src/main/java/dev/offerflow/calendar/CalendarRules.java", "sha256": "34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"},
+    {"file": "server/src/main/java/dev/offerflow/calendar/CalendarModels.java", "sha256": "058195c51bc9f5a445064c88390a85292090a036436cd1466777cf5c828fd603"},
+    {"file": "server/src/main/java/dev/offerflow/common/AppException.java", "sha256": "031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"},
+    {"file": "server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java", "sha256": "0f214d8ffbf03506f3b312a30907eae1ef1ea70d3d89fa98c9dfc17c9e2cb957"}
+  ]
+}

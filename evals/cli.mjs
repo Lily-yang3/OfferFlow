@@ -4,13 +4,48 @@ import { fileURLToPath } from 'node:url'
 import { CONTRACT_VERSION, defaults, groups, loadFoundation, sha256 } from './contracts.mjs'
 import { prepareFiles } from './prepare.mjs'
 
-const usage = 'Usage: node evals/cli.mjs validate|prepare [--registry FILE] [--fixtures FILE] [--links FILE] [--out NEW_DIRECTORY (prepare only)]'
+const usage = [
+  'Usage: node evals/cli.mjs validate|prepare [--registry FILE] [--fixtures FILE] [--links FILE] [--out NEW_DIRECTORY (prepare only)]',
+  '       node evals/cli.mjs run --config FILE --out NEW_DIRECTORY [--mapping FILE]',
+  '       node evals/cli.mjs verify-run --out RUN_DIRECTORY --seal ORIGINAL_RESULT_SHA256',
+].join('\n')
 const startedAt = new Date().toISOString()
 
 try {
   const [command, ...args] = process.argv.slice(2)
   if (command === '--help' && args.length === 0) {
     console.log(usage)
+  } else if (command === 'run' || command === 'verify-run') {
+    const allowed = command === 'run' ? ['--config', '--out', '--mapping'] : ['--out', '--seal']
+    const options = {}
+    for (let index = 0; index < args.length; index += 2) {
+      const flag = args[index]
+      const value = args[index + 1]
+      if (!allowed.includes(flag) || Object.hasOwn(options, flag) || !value || value.startsWith('--')) {
+        throw new Error(`Invalid or repeated option. ${usage}`)
+      }
+      options[flag] = value
+    }
+    if (!options['--out'] || !(command === 'run' ? options['--config'] : options['--seal'])) throw new Error(usage)
+    const { loadRun, runFiles, verifyRun } = await import('./runner.mjs')
+    if (command === 'verify-run') {
+      console.log(JSON.stringify(await verifyRun(resolve(options['--out']), options['--seal']), null, 2))
+    } else {
+      const controller = new AbortController()
+      const interrupt = () => controller.abort('SIGINT')
+      const terminate = () => controller.abort('SIGTERM')
+      process.once('SIGINT', interrupt)
+      process.once('SIGTERM', terminate)
+      try {
+        const loaded = await loadRun({ configFile: options['--config'], mappingFile: options['--mapping'] })
+        const result = await runFiles(loaded, options['--out'], { signal: controller.signal })
+        console.log(JSON.stringify(result, null, 2))
+        process.exitCode = result.exit_code
+      } finally {
+        process.removeListener('SIGINT', interrupt)
+        process.removeListener('SIGTERM', terminate)
+      }
+    }
   } else {
     if (!['validate', 'prepare'].includes(command)) throw new Error(usage)
     const paths = { ...defaults }

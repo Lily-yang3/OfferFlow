@@ -1,9 +1,12 @@
-# Offline evaluation foundation
+# Offline evaluation foundation and local runner
 
 This is a bounded **T-23** implementation against `task.md`, `prd.md` (NF-04,
 NF-07, BR-07/08), and `design.md` DES-10. It does not complete T-23 in its entirety,
 T-25's application runner, T-26 system verification, or T-24/T-27 model-quality
-evaluation. T-31 through T-35 remain conditional enhancements, not prerequisites.
+evaluation. A bounded, runnable **T-25** slice is described under
+[Local deterministic execution](#local-deterministic-execution); it does not
+retroactively turn the foundation checks into application results.
+T-31 through T-35 remain conditional enhancements, not prerequisites.
 
 ## Preserved inputs
 
@@ -192,12 +195,187 @@ The original protocol has two intentional Markdown hard-break lines.
 that byte-preserved file. All newly authored code/test/document files pass the
 targeted whitespace check.
 
-The local commit contains only `evals/`; cherry-pick it onto the integration branch
+The original foundation commits contain only `evals/`; cherry-pick them onto the integration branch
 without overwriting concurrent application or root-document work. This slice does
 not depend on calendar completion. It is based on the preserved `59a7825` T-01
 through T-04 baseline, not a new upstream fetch. The coordinator owns updates to
 root task/PRD/design/README and must not mark T-23/T-25/T-26 complete from these counts.
-Remaining work includes reviewed application adapters, actual test file/selectors
+At that historical foundation boundary, remaining work included reviewed application adapters, actual test file/selectors
 and source/CR/result mappings at the required evidence levels, authorized and
 annotated 40-scene data, real media, input/gold access isolation, scoring and frozen
 protocol decisions. Do not retrofit existing test totals into the 80 registry IDs.
+
+## Local deterministic execution
+
+This slice adds one reviewed, **offline, unit-only** recipe. It runs the existing
+`CalendarRulesTest` with Maven/Surefire in a fresh private source copy, not by
+importing a hand-filled success report. Node built-ins implement the runner,
+subprocess capture and a strict Surefire XML subset; no new package is needed.
+Only macOS/Linux process-group cleanup is supported by this first local recipe.
+
+`application-mappings.v1.json` is separate from the unchanged design links.
+Reviewing the actual assertions supports exactly these mappings:
+
+| Design | Required exact test methods | Evidence boundary |
+|---|---|---|
+| CONF-001 | `adjacentEventsAreAllowedButPartialAndContainingOverlapsAreNot` | Both orders of adjacent half-open intervals are non-conflicting. |
+| CONF-005 | `nonexistentSpringForwardLocalTimeIsRejectedRatherThanShifted` **and** `theTwoFallBackOccurrencesAreDistinctAndRequireValidOffsets` | Missing local time is rejected; explicit repeated offsets identify distinct instants; invalid offset is rejected. |
+
+The class has eight tests, but this is **two mapped designs**, not eight of the
+80. The other **78 remain unmapped/not_run** in each run's results. In particular,
+an overlap predicate is insufficient for CONF-002's rejected write and unchanged
+calendar; coverage/deadline predicates do not prove CONF-003/006's complete
+candidate/draft behavior; instant conversion does not prove CONF-004's persistence,
+date labels and UI. No T-13+, Agent, SSE, deletion, real-database or browser case
+is supplied by this unit recipe. The 80 design records always stay `not_run`.
+
+### Local setup and commands
+
+Use an **already-installed** JDK 25 and Maven 3.10.1 (the wrapper-pinned version).
+Copy an already-authorized dependency cache into this worktree, without symlinks
+or hard links. Never run the wrapper to obtain a missing distribution: its own
+download happens before Maven's offline flag. Missing packages fail visibly;
+this runner never installs, fetches or downloads. Any new download still needs
+separate consent.
+
+`local-config.example.json` names the cache copies used on the development
+machine. On another machine, make a separate local JSON config with the same five
+fields and paths to its installed JDK and independent cache copies. Cache paths
+must be relative paths under this worktree's `.cache/`; `java_home` is an absolute
+installed JDK path. Configuration can select **paths and a bounded timeout**, not
+a shell command, test selector, arbitrary arguments, environment, plugin or model.
+
+After freezing and directly reviewing the implementation, tests, mapping and
+adapter (see the mapping's current record, `records/runner-review-v2.json`):
+
+```sh
+node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs
+node evals/cli.mjs validate
+mkdir -p .cache/eval-runs
+node evals/cli.mjs run --config evals/local-config.example.json \
+  --out .cache/eval-runs/calendar-r1
+```
+
+Every invocation requires a **new** output directory and an existing parent.
+An existing, even incomplete directory is rejected, never overwritten/reused.
+Use a new name after a fix or interruption. Save the printed `result_sha256`
+outside that run directory; it binds the result and its full artifact inventory:
+
+```sh
+node evals/cli.mjs verify-run --out .cache/eval-runs/calendar-r1 \
+  --seal ORIGINAL_RESULT_SHA256
+```
+
+`verify-run` checks archival integrity against that original seal; it neither
+reruns tests nor certifies a changed checkout. A replaced seal is not trusted.
+No command accepts an imported report as a new application execution.
+`--mapping FILE` accepts an explicitly reviewed local mapping of the same recipe,
+with matching review/source hashes; it is not an arbitrary-command extension.
+Paths with spaces are supported. JVM options use the JDK's own quoted-option
+parser, not shell-expanded `MAVEN_OPTS`; paths containing line breaks or both
+single and double quote characters are rejected explicitly. The JDK may print
+its normal `JDK_JAVA_OPTIONS` notice in the retained stderr.
+
+### Binding and failure contract
+
+`loadRun` privately binds the foundation, configuration, mapping, review and actual
+source bytes at load time. `runFiles` requires the original unchanged handle and
+uses a private snapshot across awaits, like the foundation's preparation API.
+The mapping pins the test, relevant application classes, POM/settings/wrapper
+versions and a direct review reference. The review separately pins runner code,
+tests and mapping. Changes require a new review record; old runs retain their
+own frozen bytes. Source and Git dirty-state checks before/after execution also
+detect observed live changes; copied application sources and runtime artifacts
+are checked again after execution. Unrelated in-progress work is not accepted
+merely because its revision is recorded.
+
+The only spawned test command is constructed by reviewed local code, with
+`shell: false`, offline Maven, exact class selection, no automatic retries,
+failure-ignore disabled, a private HOME/temp directory, an allowlisted environment
+and an independent cache. It runs `test`, never `verify`, ITs, a service, DB,
+broker or object store. Fixture/answer/material text never becomes a command,
+argument, selector or environment entry. Existing input/control/gold preparation
+and private load-time provenance remain unchanged; no model is invoked.
+
+Source-checkout reports are inventoried as **ineligible** and never copied into
+the build. A new build target must not exist before launch. The current Surefire
+report must have the expected exact suite/selectors, consistent summary counts,
+fresh filesystem timestamps, no links, and the unique `offerflow.eval.runId`
+system property from this invocation. DTDs/entities, nested tests, duplicate
+selectors, inconsistent counts, unsupported/flaky outcome elements and stale
+nonces fail closed. A nonzero Surefire `flakes` summary also fails, even if every
+final testcase claims success. Raw reports are saved before interpretation and sealed along
+with stdout/stderr; edits, additions, missing files and result tampering fail
+archive verification.
+
+`passed` requires **every** mapped selector to pass, valid provenance and a
+successful subprocess. Any required failure/error, skip or missing selector
+blocks that design; a zero exit without a valid report is not evidence. Nonzero
+exit, signal, timeout, cancellation, surviving child processes, source/runtime
+changes and adapter errors cannot be overridden by good-looking XML. The
+runner terminates only its own process group, escalating after 250 ms; it does
+not kill services by name. A SIGKILL/machine loss can leave `started.json` without
+`result.json`: that is an incomplete run, not a pass.
+
+Evidence kinds are not an ordered score: unit evidence cannot replace integration,
+and browser/mock-HTTP evidence cannot substitute for a real database. This recipe
+declares `unit`, `database: none`, `http: none`, `browser: none`; no capability is
+inferred from test names or counts.
+
+Each result preserves all 80 design IDs with `passed`, `failed`, `error`,
+`skipped` or `not_run`, explicit reasons and every required selector's outcome.
+Unmapped/insufficient evidence stays in the denominator. Successful execution of
+this partial mapping emits `outcome: partial` and exit 0, **not full-suite success**.
+Any mapped execution/evidence failure exits nonzero. Repeated runs remain separate;
+their counts must never be summed into new design coverage.
+
+### Artifact layout and trust boundary
+
+Each new private run contains `started.json`, source/config/mapping/review bytes
+under `control/` and `project/`, a source manifest and Git dirty-state evidence,
+preexisting-report inventory, exact commands/environment, version-probe logs,
+runtime/dependency hashes before/after, original `test.stdout`/`test.stderr`,
+execution status/timestamps, raw reports and parsed selector results, and
+`result.json` with hashes of **all** other files. A failed preflight retains its
+error and available evidence without launching tests. Raw reports can contain
+local paths; keep the run directory private, not in a public repository.
+
+This is reproducible local evidence, not a hostile-process sandbox or a signed
+attestation. Maven/JDK/cache binaries and the explicitly reviewed local code are
+trusted; an adversarial same-user process can replace both artifacts and their
+external seal. Java runtime identity records its version, launcher and release
+metadata, not every OS/JDK library. Hashes do not prove semantic oracle coverage:
+that is the purpose of the recorded direct assertion review.
+
+`runner.test.mjs` uses synthetic XML, reviewed child snippets and **SELF-*** IDs
+to exercise failures, isolation and integrity. Those tests are runner self-tests,
+not application mappings, real media, quality scenes, or extra system passes.
+Temporary self-test fixtures are cleaned up; formal test-run logs and application
+execution directories are retained separately. `protocol.md` remains the original
+unfrozen draft; this runnable slice does not freeze quality data or close the
+remaining T-23/T-25/T-26/T-27 work.
+
+### Recorded local verification
+
+[runner-validation-v1.json](records/runner-validation-v1.json) is the artifact
+index: exact commands, source/review hashes, every real run's original result
+seal, raw logs/reports, failure/fix chronology and private portable archive hash.
+The actual parent was `b0bc564a7eaaad2a9b1233e670b3524e9e013301`, not the earlier
+reported `7caf954`; accepted T-12 remains `40b959fa`. Neither recording nor
+compiling that parent's T-13 development is acceptance of it.
+
+CR-EVAL-RUNNER-001's first formal suite passed 31 checks and its real application
+recipe passed eight methods. A subsequent **actual** run with a space-containing
+output path failed at the Maven version probe, before application tests started.
+CR-EVAL-RUNNER-002 fixed JVM-option quoting and reviewed a strict `flakes`-summary
+check informed by the actual Surefire XML dialect. Replaying the new regression
+against the preserved V1 parser really failed (`Missing expected exception.`);
+the final suite passed **32/32: 14 unchanged foundation + 18 runner checks**.
+
+The corrected real recipe passed **8/8** with the space-containing path, yielding
+**2 passed designs and 78 not_run**, not additional coverage from reruns.
+The failed directory, original successful directory and corrected directory all
+remain separate and externally sealed. Attempted reuse failed with `EEXIST`.
+All three extracted archive copies verified, as did the raw TAP/validation hashes.
+Only `evals/` changes are intended for local transplantation; no application code,
+tests, manifests, root documents, services, data or old eval records were changed.

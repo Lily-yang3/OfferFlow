@@ -1,0 +1,196 @@
+{
+  "schema_version": "offerflow-local-validation-record/1",
+  "purpose": "Portable evidence index for the bounded T-25 local runner slice, not full system acceptance",
+  "parent_baseline": "b0bc564a7eaaad2a9b1233e670b3524e9e013301",
+  "previously_reported_parent": "7caf9549c063be6f1cf3bcd3c1396eea2c42fbbf",
+  "accepted_T12_baseline": "40b959fa0e06b1ce072a6a63b82378e19ee497d2",
+  "baseline_boundary": "The worktree was actually created at b0bc564, including T-13 development and a frontend lazy-loading change. This runner records that source, but does not accept those changes. Its own changes are confined to evals/.",
+  "review_records": [
+    {
+      "file": "evals/records/runner-review-v1.json",
+      "sha256": "b74e9d5c670cc33e6c5aab28078a4b95b1b40209589095aac1e07458de91e9b3"
+    },
+    {
+      "file": "evals/records/runner-review-v2.json",
+      "sha256": "d8d48d443d790c9d9a7000fb2a3bb6c6a2e86e264f91de4432c005daeb895d58"
+    }
+  ],
+  "environment": {
+    "node": "v24.14.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "java": "Oracle JDK 25.0.4",
+    "compiler_release": 25,
+    "maven": "3.10.1",
+    "surefire": "3.5.6",
+    "dependency_policy": "Existing Maven and Maven Central cache files were copied, without links, to this worktree's .cache/eval-tools/. Maven always ran offline. No new download, install, fetch, clone, dependency-manifest edit or lockfile edit.",
+    "runtime_provenance": "Each real run contains exact commands, allowlisted environment, version-probe stdout/stderr, and before/after Maven/JAR/POM/JDK-launcher/release hashes."
+  },
+  "formal_checks": [
+    {
+      "id": "contracts-r1",
+      "command": "node evals/cli.mjs validate",
+      "exit_code": 0,
+      "raw_directory": ".cache/eval-validation/contracts-r1",
+      "stdout_file": "stdout.json",
+      "stdout_sha256": "8b399193cfc9a3776cdcdf7c9f711cafb8adb06c0e652826a3ebfa11203ca653",
+      "result": "80 registry designs, all not_run; 8 historical synthetic text fixtures; 17 design-only links; no application/model execution by this validation command."
+    },
+    {
+      "id": "node-r1",
+      "review": "CR-EVAL-RUNNER-001",
+      "command": "node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs",
+      "exit_code": 0,
+      "raw_directory": ".cache/eval-validation/node-r1",
+      "stdout_file": "stdout.tap",
+      "stdout_sha256": "690d82b3f4db305c5ae350e684b3f47ad8c6bdf5629998ee81eb13b906961457",
+      "tests": 31,
+      "passed": 31,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "duration_ms": 1496.816667,
+      "boundary": "14 unchanged foundation checks and 17 synthetic runner self-tests; zero system-design coverage credit."
+    },
+    {
+      "id": "flakes-red-v1",
+      "review": "CR-EVAL-RUNNER-002",
+      "command": "node --test --test-reporter=tap --test-name-pattern='rejects a flaky suite summary' .cache/eval-replay/flakes-v1/evals/runner.test.mjs",
+      "preparation": "Copied the current evals directory to a disposable worktree-cache directory, replacing only its junit.mjs with the exact V1 file from calendar-r1/control/evals/junit.mjs. Neither the live code nor any historical run was reverted or overwritten.",
+      "parser_sha256": "583e2a5f75629b61efb7af1756161f7965602ac6f50b9af54b2b11220bdad4d8",
+      "test_sha256": "0261a3933416ca546b7ce03561f15b85322dbff3f8fdaf59b0f2c628316fbfb7",
+      "expected_exit_code": 1,
+      "actual_exit_code": 1,
+      "raw_directory": ".cache/eval-validation/flakes-red-v1",
+      "stdout_file": "stdout.tap",
+      "stdout_sha256": "8734de775c8c6118e1596e28561afdb308b28623d464fa764933239b0a1c88ff",
+      "tests": 1,
+      "failed": 1,
+      "failure": "Missing expected exception.",
+      "boundary": "Actual retrospective red reproduction after review, not a failing business test or a claim that the first formal suite failed. The disposable replay copy is cleaned up; old source bytes and raw failure remain preserved."
+    },
+    {
+      "id": "node-r2",
+      "review": "CR-EVAL-RUNNER-002",
+      "command": "node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs",
+      "exit_code": 0,
+      "raw_directory": ".cache/eval-validation/node-r2",
+      "stdout_file": "stdout.tap",
+      "stdout_sha256": "7530427f144bf6771d71ddb4bdff07f39bfbd08344bfc6c89935b7e7403395ff",
+      "tests": 32,
+      "passed": 32,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "duration_ms": 1438.670875,
+      "boundary": "Final 14 foundation checks plus 18 runner self-tests, including the corrected flaky-summary regression; not 63 distinct checks accumulated across reruns and not application case passes."
+    }
+  ],
+  "real_recipe_runs": [
+    {
+      "id": "6a9a2b5c-c2ea-47e3-b874-1babced45805",
+      "review": "CR-EVAL-RUNNER-001",
+      "command": "node evals/cli.mjs run --config evals/local-config.example.json --out .cache/eval-runs/calendar-r1",
+      "directory": ".cache/eval-runs/calendar-r1",
+      "cli_record": ".cache/eval-validation/calendar-r1",
+      "result_sha256": "798d9786d3c65a5b8899d2f03b6291887c12cfd86ffa545a171c0a186448fd28",
+      "exit_code": 0,
+      "outcome": "partial",
+      "reported_application_tests": 8,
+      "passed_designs": ["CONF-001", "CONF-005"],
+      "not_run_designs": 78,
+      "source_sha256": "2669c8196cd4083ec176fe05b77cfbf7bc507bc13a81a0b368fc7cf53d422600",
+      "dirty_sha256": "7ee7787377104a8d94907e649d96c2397a4bb43f99ffd86e2fb12f5ac4a3827a"
+    },
+    {
+      "id": "6848870d-9c89-4942-b08b-beb91acc1eb2",
+      "review": "CR-EVAL-RUNNER-001",
+      "command": "node evals/cli.mjs run --config evals/local-config.example.json --out '.cache/eval-runs/calendar space-r1'",
+      "directory": ".cache/eval-runs/calendar space-r1",
+      "cli_record": ".cache/eval-validation/path-space-r1",
+      "result_sha256": "aa8b6af91ea09d60aad580a99657c70b75907bcbff68e58a93fcf92b2ba0459a",
+      "exit_code": 1,
+      "outcome": "failed",
+      "test_phase_started": false,
+      "reported_application_tests": 0,
+      "passed_designs": [],
+      "error_designs": ["CONF-001", "CONF-005"],
+      "not_run_designs": 78,
+      "failure": "Maven version probe: nonzero_exit 1; shell-split MAVEN_OPTS made space-r1.home a Java main class. This was a real runner preflight failure, not an application assertion failure.",
+      "failure_stderr": "maven_version.stderr",
+      "failure_stderr_sha256": "f4b014c247d7b18b0e6aac079006da9fc9374a41f5ba2f42c98824ecc51e0aca",
+      "fix": "CR-EVAL-RUNNER-002 uses the JDK's quoted option parser; retry uses a different directory."
+    },
+    {
+      "id": "9a89b52f-a450-4426-b514-2c167a88d1be",
+      "review": "CR-EVAL-RUNNER-002",
+      "command": "node evals/cli.mjs run --config evals/local-config.example.json --out '.cache/eval-runs/calendar space-r2'",
+      "directory": ".cache/eval-runs/calendar space-r2",
+      "cli_record": ".cache/eval-validation/path-space-r2",
+      "result_sha256": "6d06f66164ae955b9eb28d2318e8cdc4785d3f86b2c7f7d4f7daa05d4abb6db3",
+      "started_at": "2026-12-03T04:02:04.884Z",
+      "finished_at": "2026-12-03T04:02:08.879Z",
+      "subprocess_duration_ms": 3347,
+      "exit_code": 0,
+      "outcome": "partial",
+      "reported_application_tests": 8,
+      "reported_test_statuses": {"passed": 8, "failed": 0, "error": 0, "skipped": 0},
+      "passed_designs": ["CONF-001", "CONF-005"],
+      "not_run_designs": 78,
+      "source_sha256": "2c6c2c513414f9de9e9aaa715e72d2a405326728b14fda01a614c4b812f7a084",
+      "dirty_sha256": "5e2dce0909ab71040965a1f319f69d86a9a1952ec69ff4bf9c3bbaff9dcc5124",
+      "issues": [],
+      "sealed_artifacts": 529,
+      "raw_stdout": {"file": "test.stdout", "sha256": "44f4ddc68fb42a293acc7d4ba39c1c57d895e0ce5831eb0e22bb4fc9d3221d5f"},
+      "raw_stderr": {"file": "test.stderr", "sha256": "5ca90e9eb1c1ce797cc6e21fe1418b71ce58afb759ed22d8fb9815703ff925b6"},
+      "raw_report": {"file": "raw-reports/TEST-dev.offerflow.calendar.CalendarRulesTest.xml", "sha256": "e0dd1c3840f7b0cda565178692dd146da051b98a3531d07aaec3691fd72e8d58"},
+      "boundary": "Eight existing unit methods, still only two distinct mapped designs. Rerunning the class does not create sixteen methods or four design passes."
+    }
+  ],
+  "integrity_checks": {
+    "reuse_attempt": {
+      "command": "node evals/cli.mjs run --config evals/local-config.example.json --out '.cache/eval-runs/calendar space-r2'",
+      "raw_directory": ".cache/eval-validation/reuse-rejected-r1",
+      "exit_code": 1,
+      "result": "EEXIST before execution; the completed directory and original seal remained unchanged."
+    },
+    "verification_command_shape": "node evals/cli.mjs verify-run --out RUN_DIRECTORY --seal ORIGINAL_RESULT_SHA256",
+    "raw_directories": [
+      ".cache/eval-validation/integrity-r1",
+      ".cache/eval-validation/integrity-final-v1",
+      ".cache/eval-validation/integrity-failure-v1",
+      ".cache/eval-validation/integrity-final-v2"
+    ],
+    "result": "All three original run directories verified. After portable archive extraction, every artifact of all three extracted runs also verified against the same original seals. The failed run stays failed."
+  },
+  "artifact_archive": {
+    "session_file": "offerflow-eval-runner-2026-12-03.tar.gz",
+    "bytes": 2586342,
+    "sha256": "03f67917a4f013b17e447b1343f1d3d5f4e3419c18c7dd15206504f22e61fc50",
+    "mode": "0600",
+    "contents": [
+      ".cache/eval-runs/calendar-r1",
+      ".cache/eval-runs/calendar space-r1",
+      ".cache/eval-runs/calendar space-r2",
+      ".cache/eval-validation",
+      "evals/records/runner-review-v1.json",
+      "evals/records/runner-review-v2.json"
+    ],
+    "excludes": "No dependency cache, private .env files, database records, broker/storage data, real personal materials or browser profiles. Raw logs retain local filesystem paths and remain private.",
+    "verification": "Archive extracted to a disposable worktree-cache directory; three external seals and all four TAP/validation raw fingerprints verified; disposable extraction cleaned up."
+  },
+  "preserved_inputs": [
+    {"file": "evals/deterministic-cases.v1.jsonl", "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"},
+    {"file": "evals/design-links.v1.json", "sha256": "ea18bbb964bbd180daa78ea1fb03d80a583067975ee680de2f6207b6880654c7"},
+    {"file": "evals/legacy/0.1.0/cases.example.jsonl", "sha256": "b39e4ea14abbb07942dadb4cb07e3b52f79e8075682cd2fd5167a512bcb54d17"},
+    {"file": "evals/legacy/0.1.0/case.schema.json", "sha256": "42e7e123688374811e5477ad59047f513b8612584791abd497bffc34a3c4e89b"}
+  ],
+  "scope_verification": "Byte-preservation checked against b0bc564 for server/, web/, four root documents, foundation contracts/preparer/tests, protocol, design registry, legacy fixtures/schema, design links and every old record. No server/target was created in the source checkout; builds and reports exist only in the new run directories.",
+  "remaining_mapping_gaps": {
+    "count": 78,
+    "ranges": ["AUTH-001..AUTH-020", "UPLOAD-001..UPLOAD-012", "JOB-001..JOB-012", "CONF-002..CONF-004", "CONF-006..CONF-016", "BUD-001..BUD-010", "DEL-001..DEL-010"],
+    "minimum_evidence": {"unit": 10, "integration": 63, "browser": 5},
+    "owner": "Application assertions, all 80 formal system executions and final integration remain with the main business coordinator.",
+    "not_completed": ["Full T-23", "Full T-25", "T-26", "40 quality scenes/T-24/T-27", "T-13+ application acceptance", "Agent/SSE/deletion mappings", "Real providers/media/cost/licensing", "Deployment/publication"]
+  }
+}

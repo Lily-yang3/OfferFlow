@@ -1,0 +1,7 @@
+{
+  "schema_version": "offerflow-local-config/1",
+  "maven_home": ".cache/eval-tools/maven",
+  "maven_repository": ".cache/eval-tools/m2",
+  "java_home": "/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home",
+  "timeout_ms": 120000
+}

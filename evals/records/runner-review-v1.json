@@ -1,0 +1,74 @@
+{
+  "id": "CR-EVAL-RUNNER-001",
+  "method": "direct_self_review",
+  "reviewer": "implementing Copilot agent; not an independent reviewer",
+  "reviewed_at": "2026-12-03T03:53:18Z",
+  "decision": "approved_for_local_validation",
+  "scope": "T-25 local deterministic execution slice; evals-only implementation and review of existing CalendarRules assertions",
+  "parent_baseline": "b0bc564a7eaaad2a9b1233e670b3524e9e013301",
+  "accepted_T12_baseline": "40b959fa0e06b1ce072a6a63b82378e19ee497d2",
+  "baseline_boundary": "The actual parent also includes 7caf954 T-13 development and b0bc564 frontend lazy loading. Recording that source revision does not accept either workstream.",
+  "review_order": "Implementation and tests written; direct source/contract/assertion review; findings fixed and re-reviewed; these exact hashes frozen before the first formal Node or application recipe test.",
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "correctness",
+      "finding": "A mapped pass must not hide an unmapped failing/skipped test in the same fixed recipe, even if a program exits zero.",
+      "resolution": "All-of exact selectors plus process/provenance gates; other nonpassing recipe tests also block a design pass. Focused synthetic regression added."
+    },
+    {
+      "id": "R2",
+      "severity": "correctness",
+      "finding": "Locale collation of source paths differs from bytewise snapshot ordering, especially migration names.",
+      "resolution": "Executed-source comparison now uses the same lexical ordering as source snapshots."
+    },
+    {
+      "id": "R3",
+      "severity": "correctness",
+      "finding": "Suite-level output must not contain nested XML tests that are silently ignored.",
+      "resolution": "Reject nested suite/test output, duplicate selectors, ambiguous outcomes, summary mismatches, DTDs/entities and unsupported/flaky elements; CDATA stays inert text."
+    },
+    {
+      "id": "R4",
+      "severity": "correctness",
+      "finding": "Hashing artifacts only at the end could seal a report modified after its interpretation.",
+      "resolution": "Capture original/raw report identities at interpretation, bind them and source copies to the final artifact inventory, and verify the external result seal."
+    },
+    {
+      "id": "R5",
+      "severity": "evidence_accuracy",
+      "finding": "Initial assertion notes had imprecise source line ranges.",
+      "resolution": "Read numbered CalendarRulesTest source; bind CONF-001 to lines 15-20 and CONF-005 to lines 31-33 plus 36-42. Other calendar tests lack full registry oracle coverage and remain unmapped."
+    }
+  ],
+  "unresolved_nonblocking_boundaries": [
+    "One POSIX local unit recipe, not an extensible runner platform or hostile-process sandbox.",
+    "Only CONF-001 and CONF-005 are mapped. Remaining 78 designs, real DB/browser evidence, T-13+/Agent/SSE/deletion application gaps and full T-23/T-25/T-26 remain integration-owner work.",
+    "Protocol and quality data remain unfrozen. No ASR/OCR, models, real personal materials, suppliers or billing were exercised.",
+    "Local Maven/JDK/cache binaries are trusted installed inputs, not independently re-attested third-party software. Source/cache changes observed before/after execution are fail-closed; hostile same-user replacement of evidence and external seal is outside this local trust boundary."
+  ],
+  "permitted_validation": [
+    "node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs",
+    "node evals/cli.mjs validate",
+    "node evals/cli.mjs run --config evals/local-config.example.json --out a-new-worktree-cache-directory",
+    "node evals/cli.mjs verify-run --out the-recorded-run-directory --seal the-original-result-sha256"
+  ],
+  "files": [
+    {"file": "evals/contracts.mjs", "sha256": "239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757"},
+    {"file": "evals/prepare.mjs", "sha256": "55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef"},
+    {"file": "evals/cli.mjs", "sha256": "ed4a3fd68aaf769fdcbe091dc89c7639d0013d2873b69390837b4c9489827fd8"},
+    {"file": "evals/runner.mjs", "sha256": "1a66503fbaaf71ef434e074d005454857525959fbe5b932305a0d11c599616a3"},
+    {"file": "evals/junit.mjs", "sha256": "583e2a5f75629b61efb7af1756161f7965602ac6f50b9af54b2b11220bdad4d8"},
+    {"file": "evals/process.mjs", "sha256": "26b1cfbc05d250a2362cf952756f0011130cfd7faa2bdc1ba2a1245d9b58c519"},
+    {"file": "evals/foundation.test.mjs", "sha256": "8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b"},
+    {"file": "evals/runner.test.mjs", "sha256": "a23cd3b7d100c7825b90ba2c7bcbccc7fe51c2d49132a3662a4d0a2e8657ab33"},
+    {"file": "evals/application-mappings.v1.json", "sha256": "0af38603937c8573ee2171af678a994c11b3d8c1c3a31640d0b81361e82c42b2"},
+    {"file": "server/pom.xml", "sha256": "74ac368f5ac4d3e8d13b17cb16efb6aebc5c2f1288b179151e7fab9296c92497"},
+    {"file": "server/.mvn/settings.xml", "sha256": "6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"},
+    {"file": "server/.mvn/wrapper/maven-wrapper.properties", "sha256": "4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"},
+    {"file": "server/src/main/java/dev/offerflow/calendar/CalendarRules.java", "sha256": "34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"},
+    {"file": "server/src/main/java/dev/offerflow/calendar/CalendarModels.java", "sha256": "058195c51bc9f5a445064c88390a85292090a036436cd1466777cf5c828fd603"},
+    {"file": "server/src/main/java/dev/offerflow/common/AppException.java", "sha256": "031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"},
+    {"file": "server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java", "sha256": "0f214d8ffbf03506f3b312a30907eae1ef1ea70d3d89fa98c9dfc17c9e2cb957"}
+  ]
+}
