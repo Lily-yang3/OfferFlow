@@ -69,6 +69,16 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		assertThat(recovery.slots(alice.id).slots()).isEmpty();
 		var detail = agents.action(alice.id, done.id(), done.actions().get(1).id());
 		assertThat(detail.result().get("instruction_policy").asString()).contains("untrusted data");
+		assertThat(parsed(alice.get("/api/analyses/" + done.id()), 200)).isEqualTo(done);
+		var actionResponse = alice.get("/api/analyses/" + done.id() + "/actions/" + detail.action().id());
+		status(actionResponse, 200);
+		assertThat(json.readValue(actionResponse.body(), ActionDetail.class)).isEqualTo(detail);
+		var historyResponse = alice.get("/api/analyses/" + done.id() + "/history");
+		status(historyResponse, 200);
+		assertThat(json.readValue(historyResponse.body(), HistoryItem[].class)).containsExactlyElementsOf(agents.history(alice.id, done.id()));
+		var listResponse = alice.get("/api/applications/" + alice.application + "/interviews/" + alice.interview + "/analyses");
+		status(listResponse, 200);
+		assertThat(json.readTree(listResponse.body()).get("items").get(0).get("id").asString()).isEqualTo(done.id().toString());
 		status(bob.get("/api/analyses/" + done.id() + "/actions/" + detail.action().id()), 404);
 		assertThat(worker(handler).process(message).claim()).isEqualTo(JobModels.ClaimStatus.DUPLICATE);
 		assertThat(agents.get(alice.id, done.id())).isEqualTo(done);
@@ -135,6 +145,62 @@ class AgentCoreIT extends AgentIntegrationSupport {
 			.satisfies(history -> assertThat(history.outcome().kind()).isEqualTo(DecisionKind.WAIT));
 		noFormalWrites();
 		record("waiting-explicit-resume", Map.of("waiting", waiting, "done", done, "history", agents.history(alice.id, done.id())));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"case-materials", "unrecognized-required-evidence"})
+	void missingRequiredInputsNeverBecomeASuccessfulReducedScopeReview(String kind) throws Exception {
+		var selected = sample(alice);
+		if (kind.equals("case-materials")) {
+			var version = applications.detail(alice.id, alice.application).version();
+			applications.addMaterials(alice.id, alice.application,
+				new dev.offerflow.applications.ApplicationModels.AddMaterials(version, "", ""));
+		} else {
+			var document = evidence.edit(alice.id, selected.document().items().getFirst().id(), UUID.randomUUID(),
+				new EvidenceModels.Edit(1L, "", true, "Synthetic wholly unrecognized source"));
+			selected = new Sample(selected.asset(), document);
+		}
+		var waiting = execute(submit(selected, Scenario.SUCCESS));
+		assertThat(waiting.state()).isEqualTo(State.WAITING_INPUT);
+		assertThat(waiting.report()).isNull();
+		assertThat(waiting.usage().calls()).isEqualTo(1);
+		assertThat(waiting.activity().toolCalls()).isZero();
+		assertThat(recovery.slots(alice.id).slots()).isEmpty();
+		if (kind.equals("case-materials")) assertThat(waiting.missingInformation()).containsExactly("REQUIRED_JD", "REQUIRED_RESUME");
+		else assertThat(waiting.missingInformation()).containsExactly("REQUIRED_EVIDENCE_UNRECOGNIZED:" + selected.asset().id());
+		noFormalWrites();
+		record("required-missing-" + kind, waiting);
+	}
+
+	@Test void partialUnknownAndMissingOptionalEvidenceStayVisibleAndCannotBeHiddenByTheModel() throws Exception {
+		var asset = ready(alice, 2);
+		var document = importEvidence(alice, asset);
+		var revised = evidence.edit(alice.id, document.items().getFirst().id(), UUID.randomUUID(),
+			new EvidenceModels.Edit(1L, "", true, "Synthetic partially unrecognized evidence"));
+		var optional = ready(alice, 1);
+		var input = input(alice, List.of(new Selection(asset.id(), revised.revision().id(), true), new Selection(optional.id(), null, false)));
+		var request = new Create(alice.application, alice.interview, input, Scenario.SUCCESS, true);
+		var done = execute(agents.create(alice.id, UUID.randomUUID(), request));
+		assertThat(done.state()).isEqualTo(State.COMPLETED);
+		assertThat(done.report().missingInformation()).containsExactlyInAnyOrder(
+			"UNRECOGNIZED_EVIDENCE:" + asset.id(), "OPTIONAL_EVIDENCE_NOT_SELECTED:" + optional.id());
+		assertThat(done.report().sources()).containsExactly(new Citation(revised.items().get(1).id(), revised.revision().id()));
+		var queued = agents.create(alice.id, UUID.randomUUID(), request);
+		worker(withModel(context -> {
+			var response = model.request(context);
+			var decision = json.readValue(response.content(), Decision.class);
+			if (decision.kind() != DecisionKind.REPORT) return response;
+			var report = decision.report();
+			return new ModelResponse(1L, json.writeValueAsString(new Decision(DecisionKind.REPORT, null,
+				new Report(report.schemaVersion(), report.modelVersion(), true, report.observations(), report.inferences(),
+					report.recommendations(), List.of(), report.sources()), null, "Synthetic hidden-limitation probe")));
+		})).process(event(queued));
+		var rejected = agents.get(alice.id, queued.id());
+		assertThat(rejected.state()).isEqualTo(State.FAILED);
+		assertThat(rejected.problem()).isEqualTo(Problem.INVALID_STRUCTURE);
+		assertThat(rejected.report()).isNull();
+		noFormalWrites();
+		record("source-limitations", Map.of("explicit", done, "hidden_rejected", rejected));
 	}
 
 	@Test void historicalReviewAndActionContentsStayUnchangedWhenEvidenceIsManuallyRevised() throws Exception {
@@ -221,7 +287,7 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		Object arguments;
 		switch (mode) {
 			case "owner" -> { name = "get_case_context"; arguments = Map.of("owner_id", bob.id); }
-			case "write" -> { name = "confirm_plan"; arguments = Map.of(); }
+			case "write" -> { name = "confirm_plan"; arguments = Map.of("approved", true); }
 			case "image" -> { name = "inspect_image"; arguments = Map.of(); }
 			case "range" -> { name = "get_calendar"; arguments = Map.of("from", FROM.minusSeconds(1), "to", TO); }
 			case "foreign-evidence" -> { name = "get_evidence_detail"; arguments = Map.of("evidence_id", foreign.document().items().getFirst().id(), "revision_id", foreign.document().revision().id()); }
