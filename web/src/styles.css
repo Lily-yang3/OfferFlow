@@ -502,3 +502,6 @@ input::placeholder, textarea::placeholder { color: #8a9b8d; font-weight: 400; }
   .parsing-usage { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
   .parsing-record { padding: 14px; }
 }
+@media (max-width: 360px) {
+  .parsing-usage { grid-template-columns: minmax(0, 1fr); }
+}
