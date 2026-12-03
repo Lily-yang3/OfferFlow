@@ -19,6 +19,7 @@ import org.springframework.transaction.support.*;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.assets.*;
 import dev.offerflow.common.AppException;
+import dev.offerflow.evidence.*;
 import dev.offerflow.jobs.*;
 import dev.offerflow.parsing.ParsingModels.*;
 import static org.assertj.core.api.Assertions.*;
@@ -34,6 +35,9 @@ class ParsingCoreIT {
 	@Autowired UsageMapper usageMapper;
 	@Autowired UsageBudgetService usage;
 	@Autowired AssetService assets;
+	@Autowired AssetMapper originalMapper;
+	@Autowired EvidenceService evidence;
+	@Autowired EvidenceMapper evidenceMapper;
 	@Autowired JobService jobs;
 	@Autowired JobMapper jobMapper;
 	@Autowired JdbcTemplate db;
@@ -51,6 +55,12 @@ class ParsingCoreIT {
 	@AfterEach void cleanup() {
 		for (var client : new Client[]{alice, bob}) {
 			if (client == null) continue;
+			db.update("DELETE FROM evidence_bodies WHERE owner_id=?", client.id.toString());
+			for (var id : db.queryForList("SELECT id FROM evidence_revisions WHERE owner_id=? ORDER BY version DESC", String.class, client.id.toString())) {
+				db.update("DELETE FROM evidence_revisions WHERE owner_id=? AND id=?", client.id.toString(), id);
+			}
+			db.update("DELETE FROM evidence_fragments WHERE owner_id=?", client.id.toString());
+			db.update("DELETE FROM evidence_documents WHERE owner_id=?", client.id.toString());
 			db.update("DELETE FROM usage_reservations WHERE owner_id=?", client.id.toString());
 			for (var id : db.queryForList("SELECT id FROM material_parses WHERE owner_id=? ORDER BY created_at DESC,id DESC", String.class, client.id.toString())) {
 				db.update("DELETE FROM material_parses WHERE owner_id=? AND id=?", client.id.toString(), id);
@@ -292,18 +302,23 @@ class ParsingCoreIT {
 	}
 
 	@Test void expiredLeaseCannotPublishAfterItsReplacementButBothRealInvocationsRemainAccounted() throws Exception {
-		var queued = submit(ready(alice, 1), Scenario.SUCCESS);
+		var asset = ready(alice, 1);
+		var queued = submit(asset, Scenario.SUCCESS);
 		var barrier = new BlockingProvider();
 		UUID checkpoint;
+		EvidenceModels.Document accepted;
 		try (var pool = Executors.newSingleThreadExecutor()) {
 			var old = pool.submit(() -> worker(blockingHandler(barrier)).process(event(queued)));
 			try {
 				assertThat(barrier.entered.await(10, TimeUnit.SECONDS)).isTrue();
+				assertCode(() -> evidence.importParse(alice.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, parses.get(alice.id, queued.id()), 0)),
+					"PARSING_NOT_COMPLETE");
 				expire(queued.job().id());
 				assertThat(jobs.recover(queued.job().id())).isTrue();
 				due(queued.job().id());
 				assertThat(worker(handler).process(event(parses.get(alice.id, queued.id()))).persistence()).isEqualTo(JobModels.FinishStatus.COMMITTED);
 				checkpoint = jobMapper.steps(alice.id, queued.job().id()).getFirst().resultId();
+				accepted = evidence.importParse(alice.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, parses.get(alice.id, queued.id()), 0));
 				assertThat(parses.get(alice.id, queued.id()).usage().unknownMicros()).isEqualTo(1_000_000);
 			} finally { barrier.release.countDown(); }
 			assertThat(old.get(15, TimeUnit.SECONDS).persistence()).isEqualTo(JobModels.FinishStatus.STALE);
@@ -313,6 +328,8 @@ class ParsingCoreIT {
 		assertThat(completed.usage().calls()).isEqualTo(2);
 		assertThat(completed.usage().settledMicros()).isEqualTo(2_000_000);
 		assertThat(completed.result().reservationId()).isNotNull();
+		assertThat(evidence.get(alice.id, asset.id()).document()).isEqualTo(accepted);
+		assertThat(count("evidence_revisions", alice.id)).isEqualTo(1);
 	}
 
 	@Test void globalBudgetAtomicallyAdmitsOnlyOneOfTwoCompetingOwners() throws Exception {
@@ -410,8 +427,301 @@ class ParsingCoreIT {
 		assertThat(jobMapper.steps(alice.id, first.job().id()).getFirst().resultJson()).isNotNull();
 	}
 
-	private AssetModels.View ready(Client client, int pages) {
-		var fresh = assets.initialize(client.id, UUID.randomUUID(), new AssetModels.Initialize(client.application, client.interview,
+	@Test void evidenceRequiresCompleteConsentedOwnedSourceAndFreshVersionsOverHttp() throws Exception {
+		var asset = ready(alice, 2);
+		var pending = submit(asset, Scenario.SUCCESS);
+		var path = "/api/assets/" + asset.id() + "/evidence";
+		assertThat(json.readTree(alice.get(path).body()).get("document").isNull()).isTrue();
+		assertThat(count("evidence_documents", alice.id)).isZero();
+		assertStatus(alice.write(path, evidenceInput(asset, pending, 0), UUID.randomUUID()), 409);
+		assertStatus(bob.write(path, evidenceInput(asset, pending, 0), UUID.randomUUID()), 404);
+		worker(handler).process(event(pending));
+		var complete = parses.get(alice.id, pending.id());
+		var input = evidenceInput(asset, complete, 0);
+		assertStatus(alice.write(path, new EvidenceModels.Import(complete.id(), asset.version(), complete.job().version(), 0L, false), UUID.randomUUID()), 400);
+		assertStatus(alice.write(path, new EvidenceModels.Import(complete.id(), asset.version() - 1, complete.job().version(), 0L, true), UUID.randomUUID()), 409);
+		assertStatus(alice.write(path, new EvidenceModels.Import(complete.id(), asset.version(), complete.job().version() - 1, 0L, true), UUID.randomUUID()), 409);
+		assertStatus(alice.send("POST", path, json.writeValueAsBytes(input), Map.of("Content-Type", "application/json",
+			"X-CSRF-TOKEN", "invalid", "Idempotency-Key", UUID.randomUUID().toString())), 403);
+		assertStatus(bob.send("POST", path, json.writeValueAsBytes(input), Map.of("Content-Type", "application/json",
+			"X-CSRF-TOKEN", bob.csrf(), "Idempotency-Key", UUID.randomUUID().toString(), "X-Expected-User", alice.id.toString())), 401);
+		var imported = evidenceDocument(alice.write(path, input, UUID.randomUUID()), 201);
+		assertThat(imported.items()).hasSize(2).allSatisfy(item -> assertThat(item.locator().available()).isFalse());
+		assertThat(imported.revision().simulated()).isTrue();
+		assertThat(imported.revision().processorVersion()).isEqualTo("demo-v1");
+		assertThat(imported.revision().sourceSha256()).isEqualTo(asset.media().sha256());
+		assertStatus(bob.get(path), 404);
+		assertStatus(bob.get(path + "/revisions"), 404);
+		assertStatus(bob.get("/api/evidence/" + imported.items().getFirst().id() + "?revision=" + imported.revision().id()), 404);
+		assertStatus(alice.get("/api/evidence/" + imported.items().getFirst().id()), 400);
+		assertStatus(alice.get(path + "/revisions?cursor=invalid"), 400);
+		assertThat(count("evidence_documents", alice.id)).isEqualTo(1);
+		assertThat(count("evidence_revisions", alice.id)).isEqualTo(1);
+	}
+
+	@Test void evidenceStableIdentitiesAndReplayNeverOverwriteLaterManualRevisions() throws Exception {
+		var asset = ready(alice, 2);
+		var source = completed(alice, asset);
+		var importKey = UUID.randomUUID();
+		var first = evidence.importParse(alice.id, asset.id(), importKey, evidenceInput(asset, source, 0));
+		var id = first.items().getFirst().id();
+		var key = UUID.randomUUID();
+		var edit = new EvidenceModels.Edit(1L, "Manual correction without real-source claims", false, "Corrected wording");
+		var second = evidenceDocument(alice.write("/api/evidence/" + id + "/revisions", edit, key), 201);
+		var third = evidence.edit(alice.id, id, UUID.randomUUID(), new EvidenceModels.Edit(2L, "Newer correction", false, "Reviewed again"));
+		var replay = evidence.edit(alice.id, id, key, edit);
+		assertThat(replay.revision().id()).isEqualTo(second.revision().id());
+		assertThat(replay.revision().current()).isFalse();
+		assertThat(replay.currentVersion()).isEqualTo(3);
+		assertThat(replay.items().getFirst().text()).isEqualTo(edit.text());
+		assertThat(third.items()).extracting(EvidenceModels.Fragment::id).containsExactlyElementsOf(first.items().stream().map(EvidenceModels.Fragment::id).toList());
+		assertThat(third.items().getLast()).isEqualTo(first.items().getLast());
+		assertThat(third.revision().simulated()).isTrue();
+		assertThat(third.revision().previousId()).isEqualTo(second.revision().id());
+		assertThat(evidence.get(alice.id, asset.id()).document().items().getFirst().text()).isEqualTo("Newer correction");
+		assertThat(evidence.reference(alice.id, id, first.revision().id()).item().text()).isEqualTo(first.items().getFirst().text());
+		assertThat(evidence.reference(alice.id, id, first.revision().id()).revision().current()).isFalse();
+		assertThat(evidence.importParse(alice.id, asset.id(), importKey, evidenceInput(asset, source, 0)).revision().id()).isEqualTo(first.revision().id());
+		assertThat(evidence.importParse(alice.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, source, 3)).revision().id()).isEqualTo(third.revision().id());
+		assertCode(() -> evidence.edit(alice.id, id, key, new EvidenceModels.Edit(1L, "Other request", false, "Changed")), "IDEMPOTENCY_CONFLICT");
+		assertCode(() -> evidence.edit(alice.id, id, UUID.randomUUID(), new EvidenceModels.Edit(3L, "Newer correction", false, "No content change")), "EVIDENCE_NO_CHANGE");
+		assertThat(count("evidence_revisions", alice.id)).isEqualTo(3);
+		var page = evidence.history(alice.id, asset.id(), null, 2);
+		assertThat(page.items()).extracting(EvidenceModels.Revision::version).containsExactly(3L, 2L);
+		assertThat(evidence.history(alice.id, asset.id(), page.nextCursor(), 2).items()).extracting(EvidenceModels.Revision::version).containsExactly(1L);
+		assertThat(parses.get(alice.id, source.id()).result()).isEqualTo(source.result());
+	}
+
+	@Test void evidenceSwitchingBackToAnOlderParseDoesNotReviveItsOldReference() {
+		var asset = ready(alice, 1);
+		var one = completed(alice, asset);
+		var first = evidence.importParse(alice.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, one, 0));
+		var two = completed(alice, asset);
+		var second = evidence.importParse(alice.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, two, 1));
+		assertThat(second.items().getFirst().id()).isNotEqualTo(first.items().getFirst().id());
+		assertCode(() -> evidence.edit(alice.id, first.items().getFirst().id(), UUID.randomUUID(),
+			new EvidenceModels.Edit(2L, "Must not edit old source", false, "Old source")), "EVIDENCE_OUTDATED");
+		var restored = evidence.importParse(alice.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, one, 2));
+		assertThat(restored.items()).isEqualTo(first.items());
+		assertThat(restored.revision().version()).isEqualTo(3);
+		assertThat(evidence.reference(alice.id, first.items().getFirst().id(), first.revision().id()).revision().current()).isFalse();
+		assertThat(evidence.reference(alice.id, first.items().getFirst().id(), restored.revision().id()).revision().current()).isTrue();
+		assertCode(() -> evidence.reference(alice.id, second.items().getFirst().id(), restored.revision().id()), "NOT_FOUND");
+	}
+
+	@Test void evidenceSearchFiltersScopeCurrentSourceAndUnknownBeforePaginationAndTreatsWildcardsLiterally() throws Exception {
+		var asset = ready(alice, 2);
+		var first = importCompleted(alice, asset);
+		var id = first.items().getFirst().id();
+		evidence.edit(alice.id, id, UUID.randomUUID(), new EvidenceModels.Edit(1L, "legacy-word", false, "Earlier version"));
+		evidence.edit(alice.id, id, UUID.randomUUID(), new EvidenceModels.Edit(2L, "needle_100%!", false, "Literal markers"));
+		evidence.edit(alice.id, first.items().getLast().id(), UUID.randomUUID(), new EvidenceModels.Edit(3L, "needleX100Y!", false, "Not the literal match"));
+		for (var query : List.of("needle_100%!", "_", "%")) {
+			assertThat(evidence.search(alice.id, alice.application, alice.interview, query, null, 1).items())
+				.extracting(EvidenceModels.Reference::id).containsExactly(id);
+		}
+		assertThat(evidence.search(alice.id, alice.application, alice.interview, "legacy-word", null, 20).items()).isEmpty();
+		var sameRound = importCompleted(alice, ready(alice, 1));
+		evidence.edit(alice.id, sameRound.items().getFirst().id(), UUID.randomUUID(), new EvidenceModels.Edit(1L, "needle_100%!", false, "Second source"));
+		var otherRound = UUID.randomUUID();
+		db.update("INSERT INTO interviews (id,owner_id,application_id,round_name,status,created_at,updated_at) VALUES (?,?,?,'Other synthetic round','COMPLETED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+			otherRound.toString(), alice.id.toString(), alice.application.toString());
+		var outside = importCompleted(alice, ready(alice, 1, otherRound));
+		evidence.edit(alice.id, outside.items().getFirst().id(), UUID.randomUUID(), new EvidenceModels.Edit(1L, "needle_100%!", false, "Excluded round"));
+		var foreign = importCompleted(bob, ready(bob, 1));
+		evidence.edit(bob.id, foreign.items().getFirst().id(), UUID.randomUUID(), new EvidenceModels.Edit(1L, "needle_100%!", false, "Excluded owner"));
+		var page1 = evidence.search(alice.id, alice.application, alice.interview, "needle_100%!", null, 1);
+		assertThat(page1.items()).hasSize(1);
+		assertThat(page1.nextCursor()).isNotNull();
+		var page2 = evidence.search(alice.id, alice.application, alice.interview, "needle_100%!", page1.nextCursor(), 1);
+		assertThat(page2.items()).hasSize(1);
+		assertThat(page2.nextCursor()).isNull();
+		assertThat(List.of(page1.items().getFirst().id(), page2.items().getFirst().id()))
+			.containsExactlyInAnyOrder(id, sameRound.items().getFirst().id());
+		evidence.edit(alice.id, id, UUID.randomUUID(), new EvidenceModels.Edit(4L, "", true, "Cannot confirm"));
+		assertThat(evidence.search(alice.id, alice.application, alice.interview, "needle_100%!", null, 20).items()).hasSize(1);
+		assertStatus(bob.get("/api/applications/" + alice.application + "/interviews/" + alice.interview + "/evidence?q=needle"), 404);
+		assertStatus(alice.get("/api/applications/" + alice.application + "/interviews/" + alice.interview + "/evidence?limit=0"), 400);
+	}
+
+	@Test void evidenceSameKeyImportsAndConcurrentCasEditsDoNotDuplicateOrLoseARevision() throws Exception {
+		var asset = ready(alice, 1);
+		var source = completed(alice, asset);
+		var key = UUID.randomUUID();
+		var same = concurrent(() -> evidence.importParse(alice.id, asset.id(), key, evidenceInput(asset, source, 0)),
+			() -> evidence.importParse(alice.id, asset.id(), key, evidenceInput(asset, source, 0)));
+		assertThat(same.getFirst().revision().id()).isEqualTo(same.getLast().revision().id());
+		var id = same.getFirst().items().getFirst().id();
+		var outcomes = concurrent(() -> evidenceEditOutcome(id, "First edit"), () -> evidenceEditOutcome(id, "Second edit"));
+		assertThat(outcomes).containsExactlyInAnyOrder("saved", "VERSION_CONFLICT");
+		assertThat(count("evidence_documents", alice.id)).isEqualTo(1);
+		assertThat(count("evidence_fragments", alice.id)).isEqualTo(1);
+		assertThat(count("evidence_revisions", alice.id)).isEqualTo(2);
+		assertThat(count("evidence_bodies", alice.id)).isEqualTo(2);
+		assertThat(evidence.get(alice.id, asset.id()).document().revision().version()).isEqualTo(2);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM idempotency_records WHERE owner_id=? AND operation='EDIT_EVIDENCE'", Integer.class, alice.id.toString())).isEqualTo(1);
+	}
+
+	@Test void evidenceImportAndEditRollBackEveryProjectionRowCounterAndSubmissionKey() {
+		var asset = ready(alice, 1);
+		var source = completed(alice, asset);
+		var key = UUID.randomUUID();
+		long before = count("idempotency_records", alice.id);
+		var tx = new TransactionTemplate(transactions);
+		tx.executeWithoutResult(status -> {
+			evidence.importParse(alice.id, asset.id(), key, evidenceInput(asset, source, 0));
+			assertThat(count("evidence_bodies", alice.id)).isEqualTo(1);
+			status.setRollbackOnly();
+		});
+		for (var table : List.of("evidence_documents", "evidence_revisions", "evidence_fragments", "evidence_bodies")) {
+			assertThat(count(table, alice.id)).isZero();
+		}
+		assertThat(count("idempotency_records", alice.id)).isEqualTo(before);
+		var first = evidence.importParse(alice.id, asset.id(), key, evidenceInput(asset, source, 0));
+		tx.executeWithoutResult(status -> {
+			evidence.edit(alice.id, first.items().getFirst().id(), UUID.randomUUID(), new EvidenceModels.Edit(1L, "Rolled back", false, "Rollback"));
+			status.setRollbackOnly();
+		});
+		assertThat(evidence.get(alice.id, asset.id()).document()).isEqualTo(first);
+		assertThat(count("evidence_revisions", alice.id)).isEqualTo(1);
+		assertThat(count("idempotency_records", alice.id)).isEqualTo(before + 1);
+		assertThat(parses.get(alice.id, source.id())).isEqualTo(source);
+	}
+
+	@Test void evidenceEditAndDeleteSerializeAndEveryHistoricalBodyReadStopsAtTheTombstone() throws Exception {
+		var asset = ready(alice, 1);
+		var first = importCompleted(alice, asset);
+		var id = first.items().getFirst().id();
+		var outcomes = concurrent(() -> {
+			try { evidence.edit(alice.id, id, UUID.randomUUID(), new EvidenceModels.Edit(1L, "Concurrent edit", false, "Racing deletion")); return "saved"; }
+			catch (AppException failure) { assertThat(failure.code()).isEqualTo("NOT_FOUND"); return "deleted-first"; }
+		}, () -> {
+			assets.delete(alice.id, asset.id(), UUID.randomUUID(), new AssetModels.VersionInput(asset.version())); return "deleted";
+		});
+		assertThat(outcomes).contains("deleted");
+		var path = "/api/assets/" + asset.id() + "/evidence";
+		assertStatus(alice.get(path), 404);
+		assertStatus(alice.get(path + "/revisions"), 404);
+		assertStatus(alice.get(path + "/revisions/" + first.revision().id()), 404);
+		assertStatus(alice.get("/api/evidence/" + id + "?revision=" + first.revision().id()), 404);
+		assertThat(evidence.search(alice.id, alice.application, alice.interview, null, null, 20).items()).isEmpty();
+		assertThat(count("evidence_bodies", alice.id)).isGreaterThanOrEqualTo(1);
+	}
+
+	@Test void evidenceImportReallyWaitsForAnUncommittedDeletionAndCannotPublishBehindIt() throws Exception {
+		var asset = ready(alice, 1);
+		var source = completed(alice, asset);
+		var locked = new CountDownLatch(1);
+		var release = new CountDownLatch(1);
+		try (var pool = Executors.newFixedThreadPool(2)) {
+			var deletion = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+				originalMapper.lock(alice.id, asset.id());
+				assets.delete(alice.id, asset.id(), UUID.randomUUID(), new AssetModels.VersionInput(asset.version()));
+				locked.countDown();
+				try { assertThat(release.await(15, TimeUnit.SECONDS)).isTrue(); }
+				catch (InterruptedException failure) { Thread.currentThread().interrupt(); throw new IllegalStateException(failure); }
+			}));
+			try {
+				assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+				var importing = pool.submit(() -> {
+					try { evidence.importParse(alice.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, source, 0)); return "imported"; }
+					catch (AppException failure) { return failure.code(); }
+				});
+				var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+				int waits;
+				do {
+					waits = db.queryForObject("""
+						SELECT COUNT(*) FROM performance_schema.data_lock_waits w
+						JOIN performance_schema.data_locks b ON b.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID
+						WHERE b.OBJECT_SCHEMA=DATABASE() AND b.OBJECT_NAME='assets'
+						""", Integer.class);
+					if (waits == 0) Thread.sleep(40);
+				} while (waits == 0 && System.nanoTime() < deadline);
+				assertThat(waits).isGreaterThan(0);
+				release.countDown();
+				deletion.get(10, TimeUnit.SECONDS);
+				assertThat(importing.get(10, TimeUnit.SECONDS)).isEqualTo("NOT_FOUND");
+			} finally { release.countDown(); }
+		}
+		assertThat(count("evidence_documents", alice.id)).isZero();
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM idempotency_records WHERE owner_id=? AND operation='IMPORT_EVIDENCE'", Integer.class, alice.id.toString())).isZero();
+	}
+
+	@Test void evidenceInvalidatedParsingAndVerificationInputsDisappearBeforeSearchPagination() {
+		var asset = ready(alice, 1);
+		var source = completed(alice, asset);
+		var first = evidence.importParse(alice.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, source, 0));
+		jobs.invalidateInput(alice.id, source.job().inputSnapshotId(), source.job().inputRevision());
+		assertCode(() -> evidence.get(alice.id, asset.id()), "EVIDENCE_SOURCE_UNAVAILABLE");
+		assertCode(() -> evidence.reference(alice.id, first.items().getFirst().id(), first.revision().id()), "EVIDENCE_SOURCE_UNAVAILABLE");
+		assertThat(evidence.search(alice.id, alice.application, alice.interview, null, null, 1).items()).isEmpty();
+		var other = ready(alice, 1);
+		importCompleted(alice, other);
+		assertThat(evidence.search(alice.id, alice.application, alice.interview, null, null, 1).items()).hasSize(1);
+		jobs.invalidateInput(alice.id, other.verification().inputSnapshotId(), other.verification().inputRevision());
+		assertCode(() -> evidence.get(alice.id, other.id()), "ORIGINAL_NOT_AVAILABLE");
+		assertThat(evidence.search(alice.id, alice.application, alice.interview, null, null, 1).items()).isEmpty();
+	}
+
+	@Test void evidenceForeignKeysDemoConstraintAndContentDigestRejectCrossSourceAndCorruptBodies() throws Exception {
+		var first = importCompleted(alice, ready(alice, 1));
+		var other = importCompleted(bob, ready(bob, 1));
+		assertThatThrownBy(() -> db.update("UPDATE evidence_bodies SET evidence_id=? WHERE revision_id=?",
+			other.items().getFirst().id().toString(), first.revision().id().toString())).isInstanceOf(DataIntegrityViolationException.class);
+		assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(() -> db.update(
+			"UPDATE evidence_revisions SET simulated=FALSE WHERE id=?", first.revision().id().toString()))
+			.satisfies(failure -> {
+				Assertions.assertNotNull(failure.getSQLException());
+				assertThat(failure.getSQLException().getErrorCode()).isEqualTo(3819);
+				assertThat(failure.getSQLException().getMessage()).contains("ck_evidence_revision_origin");
+			});
+		db.update("UPDATE evidence_bodies SET content='corrupt replacement' WHERE revision_id=?", first.revision().id().toString());
+		assertThatThrownBy(() -> evidence.get(alice.id, first.assetId())).isInstanceOf(IllegalStateException.class)
+			.hasMessage("Evidence revision contents changed");
+		var failed = alice.get("/api/assets/" + first.assetId() + "/evidence");
+		assertStatus(failed, 500);
+		assertThat(new String(failed.body(), StandardCharsets.UTF_8)).doesNotContain("corrupt replacement");
+	}
+
+	@Test void evidenceWholeDocumentLimitAcceptsExactlyTwentyThousandAndRollsBackTheNextCharacter() throws Exception {
+		var asset = ready(alice, 11);
+		var first = importCompleted(alice, asset);
+		var last = first.items().getLast().id();
+		var current = evidence.edit(alice.id, last, UUID.randomUUID(), new EvidenceModels.Edit(1L, "", true, "Unknown final fragment"));
+		for (int index = 0; index < 10; index++) {
+			current = evidence.edit(alice.id, first.items().get(index).id(), UUID.randomUUID(),
+				new EvidenceModels.Edit(current.revision().version(), "a".repeat(2000), false, "Bounded correction"));
+		}
+		assertThat(current.items().stream().mapToInt(item -> item.text().length()).sum()).isEqualTo(20000);
+		var keys = count("idempotency_records", alice.id);
+		assertStatus(alice.write("/api/evidence/" + last + "/revisions",
+			new EvidenceModels.Edit(current.revision().version(), "a", false, "Would exceed total"), UUID.randomUUID()), 422);
+		assertThat(evidence.get(alice.id, asset.id()).document()).isEqualTo(current);
+		assertThat(count("idempotency_records", alice.id)).isEqualTo(keys);
+	}
+
+	private EvidenceModels.Document evidenceDocument(HttpResponse<byte[]> response, int status) {
+		assertStatus(response, status); return json.readValue(response.body(), EvidenceModels.Document.class);
+	}
+	private static EvidenceModels.Import evidenceInput(AssetModels.View asset, View source, long version) {
+		return new EvidenceModels.Import(source.id(), asset.version(), source.job().version(), version, true);
+	}
+	private View completed(Client client, AssetModels.View asset) {
+		var queued = parses.create(client.id, asset.id(), UUID.randomUUID(), create(asset));
+		assertThat(worker(handler).process(event(queued)).persistence()).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		return parses.get(client.id, queued.id());
+	}
+	private EvidenceModels.Document importCompleted(Client client, AssetModels.View asset) {
+		return evidence.importParse(client.id, asset.id(), UUID.randomUUID(), evidenceInput(asset, completed(client, asset), 0));
+	}
+	private String evidenceEditOutcome(UUID id, String text) {
+		try { evidence.edit(alice.id, id, UUID.randomUUID(), new EvidenceModels.Edit(1L, text, false, "Concurrent correction")); return "saved"; }
+		catch (AppException failure) { return failure.code(); }
+	}
+
+	private AssetModels.View ready(Client client, int pages) { return ready(client, pages, client.interview); }
+	private AssetModels.View ready(Client client, int pages, UUID interview) {
+		var fresh = assets.initialize(client.id, UUID.randomUUID(), new AssetModels.Initialize(client.application, interview,
 			"synthetic.pdf", "application/pdf", AssetModels.Kind.PDF, 100));
 		var upload = assets.beginUpload(client.id, fresh.id(), fresh.version());
 		var digest = new AssetModels.Digest("a".repeat(64), 100);

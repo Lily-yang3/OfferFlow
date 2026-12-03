@@ -978,6 +978,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/{assetId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        /** @description Read only. A live asset with no explicitly imported source returns document null. Deleted or foreign assets return 404; an invalidated source never returns cached body text. */
+        get: operations["currentEvidenceDocument"];
+        put?: never;
+        /** @description Explicitly import an available committed parse checkpoint, under the asset, verification/input, parse/input and document locks. Creates an append-only whole-document revision; source switches retain history. Selecting the current parse does not reset manual edits. Re-selecting a historical parse retains its evidence IDs but creates a new revision from the parsed text, never reviving older references. Same-key replay returns the original revision, which may now be outdated. */
+        post: operations["importEvidenceSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/evidence/revisions": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        get: operations["evidenceRevisionHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/evidence/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+                revision: string;
+            };
+            cookie?: never;
+        };
+        /** @description A specific revision, including the latest document version and an explicit current flag. Old revisions are read-only. Tombstones and source availability are rechecked for every read. */
+        get: operations["evidenceRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evidence/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        /** @description Resolve the evidence UUID and exact revision together. Never silently substitute current text for an older reference. Source/version/identity mismatches are rejected. */
+        get: operations["evidenceReference"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evidence/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Append a whole-document revision after changing one current fragment. Stable evidence IDs, source metadata and locator are immutable. Requires the current document version, a reason, and a real content/unknown-state change. Unknown text must be empty. Per-fragment limit is 2000 UTF-16 code units and document total is 20000. Manual edits never turn simulated sources into real evidence. */
+        post: operations["reviseEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{id}/interviews/{interview}/evidence": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                interview: string;
+            };
+            cookie?: never;
+        };
+        /** @description Literal substring search, not semantic retrieval. Owner, interview, live original, current revision and available completed source are filtered before ordering/pagination. Unknown/empty and historical fragments are excluded. Percent, underscore and exclamation are literal input, not wildcards. */
+        get: operations["searchInterviewEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1409,6 +1543,101 @@ export interface components {
             /** Format: date-time */
             checked_at: string;
         };
+        ImportEvidence: {
+            /** Format: uuid */
+            parse_id: string;
+            asset_version: number;
+            parse_job_version: number;
+            /** @description Zero only before a document has been created */
+            document_version: number;
+            /** @constant */
+            demo_acknowledged: true;
+        };
+        EditEvidence: {
+            document_version: number;
+            text: string;
+            /** @description True requires empty text; false requires nonblank text */
+            unrecognized: boolean;
+            reason: string;
+        };
+        /** @description No reliable original-content location exists for demo-v1. Synthetic page/time coordinates are not exposed as clickable evidence locations. */
+        EvidenceLocator: {
+            /** @constant */
+            available: false;
+            /** @constant */
+            reason: "SIMULATED_SOURCE";
+        };
+        EvidenceFragment: {
+            /** Format: uuid */
+            id: string;
+            position: number;
+            text: string;
+            unrecognized: boolean;
+            locator: components["schemas"]["EvidenceLocator"];
+        };
+        EvidenceRevision: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** Format: uuid */
+            parse_id: string;
+            /** Format: uuid */
+            previous_id: string | null;
+            source_version: number;
+            source_sha256: string;
+            /** @constant */
+            processor_version: "demo-v1";
+            /** @constant */
+            simulated: true;
+            checkpoint_sha256: string;
+            content_sha256: string;
+            /** @enum {string} */
+            change_kind: "PARSE_IMPORT" | "MANUAL_EDIT";
+            reason: string;
+            /** Format: date-time */
+            created_at: string;
+            current: boolean;
+        };
+        EvidenceDocument: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            asset_id: string;
+            /** Format: uuid */
+            application_id: string;
+            /** Format: uuid */
+            interview_id: string;
+            file_name: string;
+            modality: components["schemas"]["AssetKind"];
+            current_version: number;
+            revision: components["schemas"]["EvidenceRevision"];
+            items: components["schemas"]["EvidenceFragment"][];
+        };
+        EvidenceReference: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            document_id: string;
+            /** Format: uuid */
+            asset_id: string;
+            /** Format: uuid */
+            application_id: string;
+            /** Format: uuid */
+            interview_id: string;
+            file_name: string;
+            modality: components["schemas"]["AssetKind"];
+            current_version: number;
+            revision: components["schemas"]["EvidenceRevision"];
+            item: components["schemas"]["EvidenceFragment"];
+        };
+        EvidenceRevisionPage: {
+            items: components["schemas"]["EvidenceRevision"][];
+            next_cursor: string | null;
+        };
+        EvidenceReferencePage: {
+            items: components["schemas"]["EvidenceReference"][];
+            next_cursor: string | null;
+        };
         ParsingCapabilities: {
             demo_enabled: boolean;
             /** @constant */
@@ -1643,6 +1872,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Source-bound immutable revision and latest document version. All demo text, including manual edits, retains simulated provenance. A false current flag is not a current analysis input. */
+        EvidenceDocument: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["EvidenceDocument"];
+            };
+        };
         /** @description Persistent job and simulated usage. Result text appears only for an available committed checkpoint whose run/source/generation/settled invocation match. No source body, provider credential or external URL is returned. */
         MaterialParse: {
             headers: {
@@ -1661,7 +1899,7 @@ export interface components {
                 "application/json": components["schemas"]["Asset"];
             };
         };
-        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 429 bounded transfer capacity, 503 temporary dependency failure */
+        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 503 temporary dependency failure */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -3477,6 +3715,189 @@ export interface operations {
         requestBody: components["requestBodies"]["AssetVersion"];
         responses: {
             200: components["responses"]["MaterialParse"];
+            default: components["responses"]["Error"];
+        };
+    };
+    currentEvidenceDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current evidence document or an explicit empty state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        document: components["schemas"]["EvidenceDocument"] | null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    importEvidenceSource: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportEvidence"];
+            };
+        };
+        responses: {
+            201: components["responses"]["EvidenceDocument"];
+            default: components["responses"]["Error"];
+        };
+    };
+    evidenceRevisionHistory: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: number;
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Immutable revision metadata, newest created_at/id first. No historical body is included. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRevisionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    evidenceRevision: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                assetId: components["parameters"]["AssetId"];
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["EvidenceDocument"];
+            default: components["responses"]["Error"];
+        };
+    };
+    evidenceReference: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Source-bound reference with explicit simulated provenance, current status and unavailable demo locator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceReference"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reviseEvidence: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditEvidence"];
+            };
+        };
+        responses: {
+            201: components["responses"]["EvidenceDocument"];
+            default: components["responses"]["Error"];
+        };
+    };
+    searchInterviewEvidence: {
+        parameters: {
+            query?: {
+                q?: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: number;
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                interview: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current, source-validated fragments; newest revision creation time then evidence UUID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceReferencePage"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };

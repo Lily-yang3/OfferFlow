@@ -119,6 +119,7 @@ function InterviewAssets({ applicationId, interviewId }: { applicationId: string
       <span className="stage-pill">{interviewStatuses.find((status) => status.value === interview.data.status)?.label}</span></div>
     <div className="asset-scope-note"><strong>私有原件 · 先核验，再访问</strong>
       <p>仅本人可访问这轮素材。后台检查真实格式和资源限制，不会转写录音、识别图片文字或调用 AI；核验后可单独体验明确标记的模拟解析。请仅上传你有权使用的文件。</p></div>
+    <Link className="back-link" to={`/applications/${applicationId}/interviews/${interviewId}/evidence`}>查看本轮证据、修订与检索 →</Link>
     <section className="panel asset-upload" aria-labelledby="upload-title">
       <span className="section-label">添加到当前面试</span><h2 id="upload-title">上传一份素材</h2>
       <form className="form-stack" onSubmit={(event) => { event.preventDefault(); setMessage(''); upload.mutate() }}>
@@ -201,6 +202,8 @@ function AssetCard({ asset, owner, timeZone, changed }: { asset: Asset; owner: s
         onClick={() => download.mutate()}>{download.isPending ? '正在核对原件…' : '下载已核验原件'}</button>}
       {asset.can_download && <button className="button button--small button--plain" disabled={action.isPending}
         aria-expanded={parsingOpen} onClick={() => setParsingOpen(value => !value)}>{parsingOpen ? '收起解析演示' : '查看解析演示'}</button>}
+      {asset.can_download && <Link className="button button--small button--plain"
+        to={`/applications/${asset.application_id}/interviews/${asset.interview_id}/evidence?asset=${asset.id}`}>整理证据与修订</Link>}
       {asset.can_confirm && <button className="button button--small" disabled={action.isPending} onClick={() => action.mutate('complete')}>提交后台核验</button>}
       {asset.can_recover_upload && <button className="button button--small button--plain" disabled={action.isPending} onClick={() => action.mutate('recover')}>核对存储回执</button>}
       {asset.can_retry && <button className="button button--small button--plain" disabled={action.isPending} onClick={() => action.mutate('retry')}>

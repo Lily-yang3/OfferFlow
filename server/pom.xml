@@ -142,6 +142,7 @@
 						<exclude>**/ParsingCoreIT.java</exclude>
 						<exclude>**/ParsingMigrationIT.java</exclude>
 						<exclude>**/ParsingDeliveryIT.java</exclude>
+						<exclude>**/EvidenceMigrationIT.java</exclude>
 					</excludes>
 				</configuration>
 				<executions>

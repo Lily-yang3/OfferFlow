@@ -18,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 import software.amazon.awssdk.services.s3.S3Client;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.jobs.*;
+import dev.offerflow.evidence.*;
 import dev.offerflow.parsing.*;
 import dev.offerflow.parsing.ParsingModels.*;
 import static org.assertj.core.api.Assertions.*;
@@ -34,6 +35,7 @@ class ParsingDeliveryIT {
 	@Autowired S3Client s3;
 	@Autowired ParsingService parses;
 	@Autowired UsageBudgetService usage;
+	@Autowired EvidenceService evidenceService;
 	@Autowired JobService jobs;
 	@Autowired JobMapper jobMapper;
 	@Autowired JdbcTemplate db;
@@ -50,7 +52,7 @@ class ParsingDeliveryIT {
 		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_upgrade_parsinglive_[a-f0-9]{12}");
 		assertThat(settings.endpoint().toString()).isEqualTo("http://127.0.0.1:9007");
 		assertThat(settings.bucket()).matches("offerflow-parsing-it-[a-f0-9]{12}");
-		assertThat(settings.spoolDirectory().toString()).contains("parsing-2026-12-02");
+		assertThat(settings.spoolDirectory().toString()).containsPattern("(parsing-2026-12-02|evidence-2026-12-03)");
 		assertThat(parses.capabilities().demoEnabled()).isTrue();
 		assertThat(parses.capabilities().realProviderEnabled()).isFalse();
 		rabbit = new RabbitSettings("127.0.0.1", Integer.parseInt(System.getenv("OFFERFLOW_RABBIT_PORT")),
@@ -78,6 +80,12 @@ class ParsingDeliveryIT {
 			}
 		}
 		if (client == null) return;
+		db.update("DELETE FROM evidence_bodies WHERE owner_id=?", client.id.toString());
+		for (var id : db.queryForList("SELECT id FROM evidence_revisions WHERE owner_id=? ORDER BY version DESC", String.class, client.id.toString())) {
+			db.update("DELETE FROM evidence_revisions WHERE owner_id=? AND id=?", client.id.toString(), id);
+		}
+		db.update("DELETE FROM evidence_fragments WHERE owner_id=?", client.id.toString());
+		db.update("DELETE FROM evidence_documents WHERE owner_id=?", client.id.toString());
 		for (var key : db.queryForList("SELECT object_key FROM assets WHERE owner_id=?", String.class, client.id.toString())) {
 			s3.deleteObject(b -> b.bucket(settings.bucket()).key(key));
 		}
@@ -131,7 +139,18 @@ class ParsingDeliveryIT {
 				case IMAGE -> assertThat(done.result().segments().getFirst().page()).isNull();
 				case PDF -> assertThat(done.result().segments()).extracting(Segment::page).containsExactly(1, 2);
 			}
-			results.add(Map.of("file", entry.getKey(), "verified_media", ready.media(), "parse", done));
+			var originalEvidence = importEvidence(ready, done);
+			var fragment = originalEvidence.items().getFirst();
+			assertThat(fragment.locator().available()).isFalse();
+			assertThat(fragment.locator().reason()).isEqualTo("SIMULATED_SOURCE");
+			var corrected = evidenceDocument(client.write("/api/evidence/" + fragment.id() + "/revisions",
+				new EvidenceModels.Edit(1L, "Synthetic manual correction for " + entry.getKey(), false, "Synthetic provenance retained"), UUID.randomUUID()), 201);
+			assertThat(corrected.revision().simulated()).isTrue();
+			assertThat(corrected.items().getFirst().id()).isEqualTo(fragment.id());
+			assertThat(evidenceService.reference(client.id, fragment.id(), originalEvidence.revision().id()).revision().current()).isFalse();
+			assertThat(client.get("/api/assets/" + ready.id() + "/original").body()).isEqualTo(sources.get(entry.getKey()));
+			results.add(Map.of("file", entry.getKey(), "verified_media", ready.media(), "parse", done,
+				"evidence_import", originalEvidence, "manual_revision", corrected, "real_original_location_available", false));
 		}
 		Files.writeString(evidence.resolve("three-kind-results.json"), json.writeValueAsString(results));
 	}
@@ -146,6 +165,7 @@ class ParsingDeliveryIT {
 		assertThat(queued.usage().calls()).isZero();
 		startWorker();
 		var complete = waitParse(queued.id(), JobModels.JobState.COMPLETED, 1);
+		var imported = importEvidence(ready, complete);
 		var event = jobMapper.envelope(complete.job().dispatches().getFirst().id());
 		var publisher = new RabbitPublisher(rabbit, json);
 		for (int n = 0; n < 2; n++) assertThat(publisher.publish(event)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
@@ -157,10 +177,11 @@ class ParsingDeliveryIT {
 		assertThat(restored.result()).isEqualTo(complete.result());
 		assertThat(restored.usage()).isEqualTo(complete.usage());
 		assertThat(restored.job().steps().getFirst().resultId()).isEqualTo(complete.job().steps().getFirst().resultId());
+		assertThat(evidenceService.get(client.id, ready.id()).document()).isEqualTo(imported);
 		Files.writeString(evidence.resolve("restart-redelivery.json"), json.writeValueAsString(Map.of(
 			"job", restored.job().id(), "checkpoint", restored.job().steps().getFirst().resultId(),
 			"attempts", restored.job().steps().getFirst().attempt(), "calls", restored.usage().calls(),
-			"duplicate_messages", 2, "queue_before_worker_restart", true)));
+			"duplicate_messages", 2, "queue_before_worker_restart", true, "evidence_revision", imported.revision().id())));
 	}
 
 	@Test void productionDemoFailuresKeepTheirUsageAndShareTheFiniteAutomaticAndExplicitRetryBudget() throws Exception {
@@ -262,6 +283,42 @@ class ParsingDeliveryIT {
 			"job", complete.job().id(), "attempts", 2, "durable_invocations", 1, "settled_micros", 1_000_000,
 			"fault", "SIGKILL of the owned production worker blocked before admission commit on a real usage-budget row lock",
 			"lease", "The isolated lease timestamp was accelerated after the killed transaction rolled back")));
+	}
+
+	@Test void completedEvidenceStaysUnreadableAfterRealOriginalCleanupLateRedeliveryAndWorkerRestart() throws Exception {
+		var uploaded = upload("synthetic-evidence.pdf", SyntheticAssets.pdf(1, false, 1));
+		startWorker();
+		var ready = waitAsset(uploaded.id(), AssetModels.State.READY);
+		var parsed = waitParse(create(ready, Scenario.SUCCESS).id(), JobModels.JobState.COMPLETED, 1);
+		var document = importEvidence(ready, parsed);
+		var reference = "/api/evidence/" + document.items().getFirst().id() + "?revision=" + document.revision().id();
+		assertStatus(client.get(reference), 200);
+		var event = jobMapper.envelope(parsed.job().dispatches().getFirst().id());
+		assertStatus(client.write("/api/assets/" + ready.id() + "/delete",
+			new AssetModels.VersionInput(ready.version()), UUID.randomUUID()), 200);
+		assertStatus(client.get(reference), 404);
+		waitAsset(ready.id(), AssetModels.State.DELETED);
+		assertThat(new RabbitPublisher(rabbit, json).publish(event)).isEqualTo(OutboxDispatcher.Confirmation.CONFIRMED);
+		until(() -> receipts(event.eventId(), "DUPLICATE") >= 1, Duration.ofSeconds(15));
+		stopWorker(false);
+		startWorker();
+		assertStatus(client.get(reference), 404);
+		assertStatus(client.get("/api/assets/" + ready.id() + "/evidence/revisions/" + document.revision().id()), 404);
+		assertThat(evidenceService.search(client.id, client.application, client.interview, null, null, 20).items()).isEmpty();
+		assertThat(s3.headObject(b -> b.bucket(settings.bucket()).key(assetMapper.row(client.id, ready.id()).objectKey())).contentLength()).isZero();
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM evidence_bodies WHERE owner_id=?", Integer.class, client.id.toString())).isEqualTo(1);
+		Files.writeString(evidence.resolve("evidence-deletion-restart.json"), json.writeValueAsString(Map.of(
+			"asset", ready.id(), "evidence", document.items().getFirst().id(), "revision", document.revision().id(),
+			"read_status_after_restart", 404, "late_event", event.eventId(), "retained_original_bytes", 0,
+			"evidence_rows_retained_but_unreadable", true, "full_derived_cleanup", "Deferred to T14")));
+	}
+
+	private EvidenceModels.Document importEvidence(AssetModels.View asset, View parsed) throws Exception {
+		return evidenceDocument(client.write("/api/assets/" + asset.id() + "/evidence",
+			new EvidenceModels.Import(parsed.id(), asset.version(), parsed.job().version(), 0L, true), UUID.randomUUID()), 201);
+	}
+	private EvidenceModels.Document evidenceDocument(HttpResponse<byte[]> response, int status) {
+		assertStatus(response, status); return json.readValue(response.body(), EvidenceModels.Document.class);
 	}
 
 	private AssetModels.View upload(String name, byte[] bytes) throws Exception {

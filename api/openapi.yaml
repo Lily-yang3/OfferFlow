@@ -1026,6 +1026,118 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/MaterialParse'}
         default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/evidence:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: currentEvidenceDocument
+      description: Read only. A live asset with no explicitly imported source returns document null. Deleted or foreign assets return 404; an invalidated source never returns cached body text.
+      responses:
+        '200':
+          description: Current evidence document or an explicit empty state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [document]
+                properties:
+                  document: {oneOf: [{$ref: '#/components/schemas/EvidenceDocument'}, {type: 'null'}]}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: importEvidenceSource
+      description: Explicitly import an available committed parse checkpoint, under the asset, verification/input, parse/input and document locks. Creates an append-only whole-document revision; source switches retain history. Selecting the current parse does not reset manual edits. Re-selecting a historical parse retains its evidence IDs but creates a new revision from the parsed text, never reviving older references. Same-key replay returns the original revision, which may now be outdated.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ImportEvidence'}
+      responses:
+        '201': {$ref: '#/components/responses/EvidenceDocument'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/evidence/revisions:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: evidenceRevisionHistory
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 10}}
+      responses:
+        '200':
+          description: Immutable revision metadata, newest created_at/id first. No historical body is included.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EvidenceRevisionPage'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{assetId}/evidence/revisions/{revision}:
+    parameters:
+      - {$ref: '#/components/parameters/AssetId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {name: revision, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: evidenceRevision
+      description: A specific revision, including the latest document version and an explicit current flag. Old revisions are read-only. Tombstones and source availability are rechecked for every read.
+      responses:
+        '200': {$ref: '#/components/responses/EvidenceDocument'}
+        default: {$ref: '#/components/responses/Error'}
+  /evidence/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: evidenceReference
+      parameters:
+        - {name: revision, in: query, required: true, schema: {type: string, format: uuid}}
+      description: Resolve the evidence UUID and exact revision together. Never silently substitute current text for an older reference. Source/version/identity mismatches are rejected.
+      responses:
+        '200':
+          description: Source-bound reference with explicit simulated provenance, current status and unavailable demo locator
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EvidenceReference'}
+        default: {$ref: '#/components/responses/Error'}
+  /evidence/{id}/revisions:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: reviseEvidence
+      description: Append a whole-document revision after changing one current fragment. Stable evidence IDs, source metadata and locator are immutable. Requires the current document version, a reason, and a real content/unknown-state change. Unknown text must be empty. Per-fragment limit is 2000 UTF-16 code units and document total is 20000. Manual edits never turn simulated sources into real evidence.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EditEvidence'}
+      responses:
+        '201': {$ref: '#/components/responses/EvidenceDocument'}
+        default: {$ref: '#/components/responses/Error'}
+  /applications/{id}/interviews/{interview}/evidence:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {name: interview, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: searchInterviewEvidence
+      description: Literal substring search, not semantic retrieval. Owner, interview, live original, current revision and available completed source are filtered before ordering/pagination. Unknown/empty and historical fragments are excluded. Percent, underscore and exclamation are literal input, not wildcards.
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 200}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+      responses:
+        '200':
+          description: Current, source-validated fragments; newest revision creation time then evidence UUID
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EvidenceReferencePage'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: OFFERFLOW_SESSION}
@@ -1050,6 +1162,11 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/VersionInput'}
   responses:
+    EvidenceDocument:
+      description: Source-bound immutable revision and latest document version. All demo text, including manual edits, retains simulated provenance. A false current flag is not a current analysis input.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/EvidenceDocument'}
     MaterialParse:
       description: Persistent job and simulated usage. Result text appears only for an available committed checkpoint whose run/source/generation/settled invocation match. No source body, provider credential or external URL is returned.
       content:
@@ -1061,7 +1178,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Asset'}
     Error:
-      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 429 bounded transfer capacity, 503 temporary dependency failure
+      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 503 temporary dependency failure
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ApiError'}
@@ -1503,6 +1620,99 @@ components:
       properties:
         unread_count: {type: integer, minimum: 0}
         checked_at: {type: string, format: date-time}
+    ImportEvidence:
+      type: object
+      additionalProperties: false
+      required: [parse_id, asset_version, parse_job_version, document_version, demo_acknowledged]
+      properties:
+        parse_id: {type: string, format: uuid}
+        asset_version: {type: integer, minimum: 0}
+        parse_job_version: {type: integer, minimum: 0}
+        document_version: {type: integer, minimum: 0, description: Zero only before a document has been created}
+        demo_acknowledged: {type: boolean, const: true}
+    EditEvidence:
+      type: object
+      additionalProperties: false
+      required: [document_version, text, unrecognized, reason]
+      properties:
+        document_version: {type: integer, minimum: 1}
+        text: {type: string, maxLength: 2000}
+        unrecognized: {type: boolean, description: True requires empty text; false requires nonblank text}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    EvidenceLocator:
+      type: object
+      additionalProperties: false
+      required: [available, reason]
+      description: No reliable original-content location exists for demo-v1. Synthetic page/time coordinates are not exposed as clickable evidence locations.
+      properties:
+        available: {type: boolean, const: false}
+        reason: {type: string, const: SIMULATED_SOURCE}
+    EvidenceFragment:
+      type: object
+      required: [id, position, text, unrecognized, locator]
+      properties:
+        id: {type: string, format: uuid}
+        position: {type: integer, minimum: 1, maximum: 100}
+        text: {type: string, maxLength: 2000}
+        unrecognized: {type: boolean}
+        locator: {$ref: '#/components/schemas/EvidenceLocator'}
+    EvidenceRevision:
+      type: object
+      required: [id, version, parse_id, previous_id, source_version, source_sha256, processor_version, simulated, checkpoint_sha256, content_sha256, change_kind, reason, created_at, current]
+      properties:
+        id: {type: string, format: uuid}
+        version: {type: integer, minimum: 1}
+        parse_id: {type: string, format: uuid}
+        previous_id: {type: [string, 'null'], format: uuid}
+        source_version: {type: integer, minimum: 0}
+        source_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        processor_version: {type: string, const: demo-v1}
+        simulated: {type: boolean, const: true}
+        checkpoint_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        content_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        change_kind: {type: string, enum: [PARSE_IMPORT, MANUAL_EDIT]}
+        reason: {type: string, minLength: 1, maxLength: 500}
+        created_at: {type: string, format: date-time}
+        current: {type: boolean}
+    EvidenceDocument:
+      type: object
+      required: [id, asset_id, application_id, interview_id, file_name, modality, current_version, revision, items]
+      properties:
+        id: {type: string, format: uuid}
+        asset_id: {type: string, format: uuid}
+        application_id: {type: string, format: uuid}
+        interview_id: {type: string, format: uuid}
+        file_name: {type: string}
+        modality: {$ref: '#/components/schemas/AssetKind'}
+        current_version: {type: integer, minimum: 1}
+        revision: {$ref: '#/components/schemas/EvidenceRevision'}
+        items: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/EvidenceFragment'}}
+    EvidenceReference:
+      type: object
+      required: [id, document_id, asset_id, application_id, interview_id, file_name, modality, current_version, revision, item]
+      properties:
+        id: {type: string, format: uuid}
+        document_id: {type: string, format: uuid}
+        asset_id: {type: string, format: uuid}
+        application_id: {type: string, format: uuid}
+        interview_id: {type: string, format: uuid}
+        file_name: {type: string}
+        modality: {$ref: '#/components/schemas/AssetKind'}
+        current_version: {type: integer, minimum: 1}
+        revision: {$ref: '#/components/schemas/EvidenceRevision'}
+        item: {$ref: '#/components/schemas/EvidenceFragment'}
+    EvidenceRevisionPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/EvidenceRevision'}}
+        next_cursor: {type: [string, 'null']}
+    EvidenceReferencePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/EvidenceReference'}}
+        next_cursor: {type: [string, 'null']}
     ParsingCapabilities:
       type: object
       required: [demo_enabled, real_provider_enabled, processor_version]

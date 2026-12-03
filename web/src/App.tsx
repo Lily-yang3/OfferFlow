@@ -15,6 +15,7 @@ import { OverviewPage } from './features/OverviewPage'
 import { InterviewAssetsPage } from './features/assets/InterviewAssets'
 import { NotificationCenter, NotificationNav } from './features/notifications/NotificationCenter'
 import { InterviewRemindersPage } from './features/notifications/InterviewReminders'
+import { InterviewEvidencePage } from './features/evidence/InterviewEvidence'
 
 function Brand() {
   return <Link className="brand" to="/applications" aria-label="OfferFlow 投递看板"><span className="brand-mark" aria-hidden="true">OF</span><span>OfferFlow</span></Link>
@@ -62,6 +63,7 @@ export function AppRoutes() {
           <Route path="/applications/new" element={<CreateApplicationPage />} />
           <Route path="/applications/:id" element={<ApplicationDetailPage />} />
           <Route path="/applications/:id/interviews/:interview/materials" element={<InterviewAssetsPage />} />
+          <Route path="/applications/:id/interviews/:interview/evidence" element={<InterviewEvidencePage />} />
           <Route path="/applications/:id/interviews/:interview/reminders" element={<InterviewRemindersPage />} />
           <Route path="/notifications" element={<NotificationCenter />} />
           <Route path="/calendar" element={<CalendarPage />} />
