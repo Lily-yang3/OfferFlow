@@ -25,7 +25,8 @@ class RecoveryFilterTest {
 	void aQuarantinedGateClosesHealthAndBusinessBeforeTheInnerChain() throws Exception {
 		doThrow(new RecoveryJournal.Blocked()).when(journal).assertReady();
 		for (var path : List.of("/api/health", "/api/assets/private-fixture")) {
-			try (var metrics = new SimpleMeterRegistry()) {
+			var metrics = new SimpleMeterRegistry();
+			try {
 				var request = new MockHttpServletRequest("GET", path);
 				request.addHeader("Cookie", "synthetic-private-cookie");
 				var response = new MockHttpServletResponse();
@@ -36,7 +37,7 @@ class RecoveryFilterTest {
 				assertThat(body.get("retryable").asBoolean()).isFalse();
 				assertThat(body.get("request_id").asString()).isEqualTo(response.getHeader("X-Request-Id"));
 				assertThat(response.getContentAsString()).doesNotContain("private-fixture", "synthetic-private-cookie");
-			}
+			} finally { metrics.close(); }
 		}
 		verifyNoInteractions(business);
 	}

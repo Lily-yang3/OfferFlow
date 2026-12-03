@@ -1988,3 +1988,5 @@ T-19 生产冻结 `6546cc9`；`9058957` 仅修正一个测试文件的浏览器 
 此范围不是完整 T-29、离站容灾、整卷同时回滚检测、自动备份保留政策或最终发布。旧未受管开发实例明确不宣称 restore-safe。T-28、当前源码全80绑定、认证受阻项及展示门禁仍分别保留；§34 的正常流和浏览器缓存删除不替代 DEL-004/JOB-011/CONF-009/UPLOAD-009 的精确 oracle。
 
 候选首先冻结为 `a9261fc`。随后直接自审发现：未指定端口的 JDBC URL 会被 Node 按 33077 检查而被 JDBC 按默认端口连接，已改为必须显式端口；journal 在外层已有 REPEATABLE READ 快照时不能把最新锁定水位与旧 binding/旧记录混读，已统一为事务内当前锁定读取，并把并发用例改成两方先真正建立旧快照再放行。正常素材服务原本使用 READ COMMITTED，此处不宣称已观察到普通删除丢失。脚本夹具也先记录自有 PID 再断言，以确保失败时仍能确认退出。上述仍是审查修订，正式执行与结果尚待记录。
+
+`bb48ab8` 已按复查记录执行首轮：Node 启停/恢复共 23 项通过，生成类型的 `tsc -b` 通过。后端私有副本的 135 个生产源编译通过，但 `RecoveryFilterTest` 把并非 AutoCloseable 的 `SimpleMeterRegistry` 放进 try-with-resources，72 个测试源编译在此失败，JUnit 尚未执行。保留 `backend-unit-v1` 原始日志，按既有 `RequestIdsTest` 改为 finally 显式 close 后重新冻结复查；不把编译失败记成已跑单元。三轮均保存 378 个原 Git 来源、实际依赖及旧展示前后摘要，全部未改变；TypeScript 自身 `.cache` build-info 明确不作安装依赖统计。
