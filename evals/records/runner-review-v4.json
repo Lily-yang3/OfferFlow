@@ -1,0 +1,58 @@
+{
+  "id": "CR-EVAL-RUNNER-004",
+  "method": "direct_self_review",
+  "reviewer": "implementing Copilot agent; direct review, not independent review",
+  "reviewed_at": "2026-12-03T06:54:20.525Z",
+  "decision": "approved_for_local_validation",
+  "scope": "Trusted multi-file offline Java unit recipes and default calendar compatibility",
+  "parent_baseline": "a65c8f6db860550d035b6c73b6c9c9dbd007d3ec",
+  "application_source_baseline": "f9f379e2f3b89469730d9a543a62eee425530579",
+  "baseline_note": "The local merge preserves 7df3093 history and has exactly f9f379e2's tree. Its inherited backend/T-14 files are not newly accepted by this review. Only post-merge increments are portable.",
+  "previous_review": "evals/records/runner-review-v3.json",
+  "review_order": "Implement the extension and focused Java assertions; directly review execution, mapping/report parsing, source/review binding, tests and docs; freeze these hashes before the new formal self-tests and actual recipe invocations.",
+  "review": [
+    "The only selectable recipes are the two frozen objects in runner.mjs. The CLI recipe ID selects reviewed code; mapping/config/fixture content cannot become commands, method patterns or environment. Unit capabilities belong to that code and cannot be upgraded by mapping fields.",
+    "Default calendar CLI and v1 case-level test_file remain supported. The same eight exact methods are now selected explicitly, with CONF-001 and CONF-005 retaining their original all-of assertions and two-design boundary.",
+    "V2 mappings bind each required selector to its own exact file/class/method. Unknown/duplicate selectors and file aliases are rejected before launch. The fixed recipe, not mapping claims, defines every method executed.",
+    "The adapter captures raw reports, then requires exactly the expected class reports, a fresh shared run nonce, strict per-report counts/outcomes and each class's complete exact selector set. A missing, extra, stale, duplicated or substituted report/selector prevents any mapped pass. Every required cross-file assertion must pass; other nonpassing selected regression methods also fail the recipe.",
+    "Source and dependency snapshots, private loadRun identity, pre-load registry/protocol review pins, fresh output/target paths, original stdout/stderr, timeout/interruption/nonzero/orphan handling and external seals remain in the execution path. The current real POM is pinned, not the historical POM.",
+    "Node self-tests cover cross-file pass/fail/error/skip, missing/extra reports, missing/duplicate selectors, wrong class, stale nonce, recipe/capability/selector injection and both recipes' pre-load semantic mutation. All prior source/process/integrity and 14 foundation tests remain.",
+    "verify-run still checks only the externally sealed result/inventory, not live mapping/protocol semantics. Historical runs are not rerun or relabeled."
+  ],
+  "validation_driver": {
+    "file": ".cache/eval-validation/parsing-extension-driver.mjs",
+    "sha256": "faaa7183c3e51b145ab1599b1342c5c4b698629f28a2eea7b789d92e6800860e",
+    "review": "Local-only fixed commands, unique rN labels, exclusive logs and before/after source identities; stops on the first failure. Runs self-tests/contract validation then separate parsing/calendar invocations, never a combined case total."
+  },
+  "required_validation": [
+    "node .cache/eval-validation/parsing-extension-driver.mjs r1",
+    "Check actual raw per-class Surefire reports, command selectors, nonce/run IDs, source/runtime before-after identities and external seals.",
+    "Verify old archived integrity without rerunning old applications; preserve old records/runs/archive bytes.",
+    "If source/test semantics change after this gate, create a new review/label and rerun the affected self-tests and both actual recipes."
+  ],
+  "boundaries": [
+    "No downloads/installations/fetches, services, DB/broker/storage, real data/providers, push/PR/publication.",
+    "The companion CR-EVAL-PARSING-001 reviews only four unit designs; calendar remains two designs. No full T-23/T-25/T-26/T-14 or system acceptance."
+  ],
+  "files": [
+    {"file":"evals/contracts.mjs","sha256":"239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757"},
+    {"file":"evals/prepare.mjs","sha256":"55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef"},
+    {"file":"evals/cli.mjs","sha256":"d2d370c252785f5094fca3d4c2f21ffbfec0734f3b792a9b11b7c7b6e2298b37"},
+    {"file":"evals/runner.mjs","sha256":"6a0a05eb36719e08c2d4a01c23bfdb91d521393f8d77f4eb5dc0873b3beeb76e"},
+    {"file":"evals/junit.mjs","sha256":"61047336e314e69e92b26ffa81fa5e0c9c638828cd0a28c76d8fae36bc14ef07"},
+    {"file":"evals/process.mjs","sha256":"26b1cfbc05d250a2362cf952756f0011130cfd7faa2bdc1ba2a1245d9b58c519"},
+    {"file":"evals/foundation.test.mjs","sha256":"8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b"},
+    {"file":"evals/runner.test.mjs","sha256":"3f84d3826a6913d4d18f360ac23345aecb2b52c714507bb05653915ca1b8418b"},
+    {"file":"evals/review-binding.test.mjs","sha256":"83417d88dfd8ee7a9f46552a4cf38f137e0d6b2ca8bb02bda00c3e13e6a2a282"},
+    {"file":"evals/deterministic-cases.v1.jsonl","sha256":"e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"},
+    {"file":"evals/protocol.md","sha256":"4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"},
+    {"file":"evals/application-mappings.v1.json","sha256":"94481bc7316b3bfd9e983624d7bfc312e7a949c99ace41c86aa8d29b6cd8216c"},
+    {"file":"server/pom.xml","sha256":"066b48d711b5b30c9d9fc85163a32e0c3364a8c20887a7f47197868a43e83cdd"},
+    {"file":"server/.mvn/settings.xml","sha256":"6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"},
+    {"file":"server/.mvn/wrapper/maven-wrapper.properties","sha256":"4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"},
+    {"file":"server/src/main/java/dev/offerflow/common/AppException.java","sha256":"031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"},
+    {"file":"server/src/main/java/dev/offerflow/calendar/CalendarRules.java","sha256":"34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"},
+    {"file":"server/src/main/java/dev/offerflow/calendar/CalendarModels.java","sha256":"058195c51bc9f5a445064c88390a85292090a036436cd1466777cf5c828fd603"},
+    {"file":"server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java","sha256":"0f214d8ffbf03506f3b312a30907eae1ef1ea70d3d89fa98c9dfc17c9e2cb957"}
+  ]
+}

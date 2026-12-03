@@ -215,9 +215,11 @@ against its separately retained original seal. This is a new run, not reuse of
 the sibling branch's results; see
 [runner-integration-v1.json](records/runner-integration-v1.json).
 
-This slice adds one reviewed, **offline, unit-only** recipe. It runs the existing
-`CalendarRulesTest` with Maven/Surefire in a fresh private source copy, not by
-importing a hand-filled success report. Node built-ins implement the runner,
+This slice provides two explicit, reviewed, **offline, unit-only** recipes.
+The default `calendar-rules-unit` remains compatible with its v1 mapping and CLI;
+`parsing-budget-unit` adds a bounded multi-file v2 mapping. Each runs Maven/Surefire
+in a fresh private source copy, not by importing a hand-filled success report.
+Node built-ins implement the runner,
 subprocess capture and a strict Surefire XML subset; no new package is needed.
 Only macOS/Linux process-group cleanup is supported by this first local recipe.
 
@@ -230,12 +232,39 @@ Reviewing the actual assertions supports exactly these mappings:
 | CONF-005 | `nonexistentSpringForwardLocalTimeIsRejectedRatherThanShifted` **and** `theTwoFallBackOccurrencesAreDistinctAndRequireValidOffsets` | Missing local time is rejected; explicit repeated offsets identify distinct instants; invalid offset is rejected. |
 
 The class has eight tests, but this is **two mapped designs**, not eight of the
-80. The other **78 remain unmapped/not_run** in each run's results. In particular,
+80. The other **78 remain unmapped/not_run** in each calendar run's results. In particular,
 an overlap predicate is insufficient for CONF-002's rejected write and unchanged
 calendar; coverage/deadline predicates do not prove CONF-003/006's complete
 candidate/draft behavior; instant conversion does not prove CONF-004's persistence,
 date labels and UI. No T-13+, Agent, SSE, deletion, real-database or browser case
 is supplied by this unit recipe. The 80 design records always stay `not_run`.
+
+### Parsing, retry and budget unit recipe
+
+`parsing-mappings.v2.json` binds each required selector to its own exact
+`test_file`, `classname` and `name`. Across files these are **all-of**, never
+alternative evidence. The trusted recipe selects 16 methods in six classes;
+the four unchanged handler methods are regression guards, not extra design IDs.
+
+| Design | Required assertion boundaries | Limit |
+|---|---|---|
+| UPLOAD-011 | Reordered supplied chunks, exact overlap deduplication, both original-relative interval endpoints, missing/invalid chunks and explicit unknown speech | Deterministic supplied text/intervals, not ASR quality |
+| JOB-010 | Bounded delays, actual `JobService` scheduling/exhaustion/claim decisions, typed demo failures, one provider call per actual Worker/handler delivery | Mocked persistence and demo adapter, not broker/SDK/DB integration |
+| BUD-001 | Rules plus actual connected handler/preparation/budget services reject all three over-budget scopes before provider execution; exact-limit admission reserves first | Mocked ledger/leases/assets; no transaction rollback claim |
+| BUD-005 | Unknown quote/price/currency/unit-price version or changed quote yields `PRICE_UNKNOWN`, no provider execution and no fabricated usage writes | Simulated `DEMO_CREDIT`, not real prices or payment consent |
+
+This recipe leaves **76 not_run**, including CONF-001/005 because the calendar
+recipe is a separate invocation. Calendar runs still leave the four parsing
+designs `not_run`. Never merge the two executions into a fictional six-design
+single run or add rerun/test-method counts to coverage. BUD-007/008, T-18,
+real DB/HTTP/browser and the remaining system mappings are outside this batch.
+
+The local source baseline for this extension is
+`f9f379e2f3b89469730d9a543a62eee425530579`. Merge
+`a65c8f6db860550d035b6c73b6c9c9dbd007d3ec` preserves the old delivery history
+and has exactly that baseline's tree. Only subsequent increments are portable;
+inherited backend/T-14 files are not newly accepted by compiling them here.
+Registry, protocol, legacy/design links and all prior records remain unchanged.
 
 ### Local setup and commands
 
@@ -254,14 +283,16 @@ installed JDK path. Configuration can select **paths and a bounded timeout**, no
 a shell command, test selector, arbitrary arguments, environment, plugin or model.
 
 After freezing and directly reviewing the implementation, tests, mapping and
-adapter (see the mapping's current record, `records/runner-review-v3.json`):
+adapter (see `records/runner-review-v5.json` and `records/parsing-review-v2.json`):
 
 ```sh
 node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs evals/review-binding.test.mjs
 node evals/cli.mjs validate
 mkdir -p .cache/eval-runs
 node evals/cli.mjs run --config evals/local-config.example.json \
-  --out .cache/eval-runs/calendar-r1
+  --out .cache/eval-runs/calendar-next
+node evals/cli.mjs run --config evals/local-config.example.json \
+  --recipe parsing-budget-unit --out .cache/eval-runs/parsing-next
 ```
 
 Every invocation requires a **new** output directory and an existing parent.
@@ -270,7 +301,7 @@ Use a new name after a fix or interruption. Save the printed `result_sha256`
 outside that run directory; it binds the result and its full artifact inventory:
 
 ```sh
-node evals/cli.mjs verify-run --out .cache/eval-runs/calendar-r1 \
+node evals/cli.mjs verify-run --out .cache/eval-runs/calendar-next \
   --seal ORIGINAL_RESULT_SHA256
 ```
 
@@ -279,6 +310,10 @@ reruns tests nor certifies a changed checkout. A replaced seal is not trusted.
 No command accepts an imported report as a new application execution.
 `--mapping FILE` accepts an explicitly reviewed local mapping of the same recipe,
 with matching review/source hashes; it is not an arbitrary-command extension.
+`--recipe` accepts only the two IDs declared in reviewed local code. A mapping
+cannot choose another recipe, add methods, alias a class to a different file or
+upgrade the recipe's frozen unit capabilities. V1 mappings retain their single
+case-level `test_file`; v2 requires that field on each exact selector.
 Paths with spaces are supported. JVM options use the JDK's own quoted-option
 parser, not shell-expanded `MAVEN_OPTS`; paths containing line breaks or both
 single and double quote characters are rejected explicitly. The JDK may print
@@ -302,7 +337,7 @@ are checked again after execution. Unrelated in-progress work is not accepted
 merely because its revision is recorded.
 
 The only spawned test command is constructed by reviewed local code, with
-`shell: false`, offline Maven, exact class selection, no automatic retries,
+`shell: false`, offline Maven, exact class **and method** selection, no automatic retries,
 failure-ignore disabled, a private HOME/temp directory, an allowlisted environment
 and an independent cache. It runs `test`, never `verify`, ITs, a service, DB,
 broker or object store. Fixture/answer/material text never becomes a command,
@@ -311,7 +346,8 @@ and private load-time provenance remain unchanged; no model is invoked.
 
 Source-checkout reports are inventoried as **ineligible** and never copied into
 the build. A new build target must not exist before launch. The current Surefire
-report must have the expected exact suite/selectors, consistent summary counts,
+reports must contain exactly the recipe's suites and each class's selectors,
+consistent summary counts,
 fresh filesystem timestamps, no links, and the unique `offerflow.eval.runId`
 system property from this invocation. DTDs/entities, nested tests, duplicate
 selectors, inconsistent counts, unsupported/flaky outcome elements and stale
@@ -330,7 +366,7 @@ not kill services by name. A SIGKILL/machine loss can leave `started.json` witho
 `result.json`: that is an incomplete run, not a pass.
 
 Evidence kinds are not an ordered score: unit evidence cannot replace integration,
-and browser/mock-HTTP evidence cannot substitute for a real database. This recipe
+and browser/mock-HTTP evidence cannot substitute for a real database. Each recipe
 declares `unit`, `database: none`, `http: none`, `browser: none`; no capability is
 inferred from test names or counts.
 
@@ -420,3 +456,32 @@ One new actual offline recipe run passed the same **8 methods / 2 mapped designs
 CLI copy whose live registry and protocol had both changed; this was integrity
 verification, not a historical application rerun. No counts are accumulated, and
 no previous two-case evidence is retroactively invalidated.
+
+### Multi-file unit extension verification
+
+[runner-validation-v3.json](records/runner-validation-v3.json) records the local
+`f9f379e2` baseline, direct reviews, exact source/dependency summaries, commands,
+raw evidence, original seals and a new private archive. The corrected final
+Node suite passed **40 distinct tests: 14 foundation, 21 runner, five semantic
+review/archive checks**. Both recipes reject pre-load unreviewed oracle/protocol
+edits; old sealed runs still verify without consulting current semantics.
+
+Two separate final application invocations passed:
+
+| Invocation | Actual selected Java methods | Design results |
+|---|---:|---|
+| `parsing-extension-r2` | 16 in six classes | UPLOAD-011, JOB-010, BUD-001, BUD-005 passed as unit; 76 not_run |
+| `calendar-extension-r2` | 8 in one class | CONF-001, CONF-005 passed as unit; 78 not_run |
+
+R1 also passed, but direct inspection found a self-test registered inside a loop,
+producing three executions of one cross-file regression and an inflated **42**
+self-test count. R10 moved it to a single sibling test without weakening any
+assertion. New reviews preceded a fresh full self-test and both actual recipe
+runs; r1's raw TAP, two runs and seals remain intact. There was no failing r1
+command, and the repeated self-test executions are not distinct coverage.
+
+All four new run seals and all 2,731 extracted evidence files verified. The
+temporary extraction/self-test copies were removed; actual runs and worktree
+remain. The original four run seals, eleven inherited record files, two old
+archives and two old indexes were also checked unchanged. No download,
+production/API/web/dependency change, service operation or publication occurred.

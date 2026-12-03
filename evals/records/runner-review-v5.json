@@ -1,0 +1,58 @@
+{
+  "id": "CR-EVAL-RUNNER-005",
+  "method": "direct_self_review",
+  "reviewer": "implementing Copilot agent; direct self-review of actual TAP hierarchy and corrected registration",
+  "reviewed_at": "2026-12-03T06:57:45.608Z",
+  "decision": "approved_for_local_validation",
+  "scope": "Correct duplicated cross-file self-test registration, retaining the reviewed runner and application assertions",
+  "parent_baseline": "a65c8f6db860550d035b6c73b6c9c9dbd007d3ec",
+  "application_source_baseline": "f9f379e2f3b89469730d9a543a62eee425530579",
+  "previous_review": {
+    "file": "evals/records/runner-review-v4.json",
+    "sha256": "0332c8cc93dcbc0739cbeb5f6986be222e3b740a60ddd7de0b541a7f1e220fff"
+  },
+  "finding": {
+    "id": "R10",
+    "problem": "The r1 TAP report had 42 passing executions, not 40 distinct self-test definitions: the new cross-file it() was accidentally registered inside the three-element capability loop, so it ran three times. This inflated the self-test count, though it did not alter application results or permit a case pass.",
+    "resolution": "Move the same cross-file regression to its own sibling it() in the all-of suite. Keep all pass/fail/error/skip assertions, with one execution of this regression and the original three capability checks.",
+    "evidence": ".cache/eval-validation/parsing-extension-r1/self-tests.stdout lines 198-223 retain the actual nested TAP hierarchy. The r1 command exited zero; this is a post-run review finding, not a fabricated failing test run.",
+    "unchanged": "runner.mjs, CLI, parser, process helper, foundation, Java tests/production and the two recipes' method lists retain exactly their r1 bytes. Only self-test registration and current review references change."
+  },
+  "review_order": "Inspect real r1 counts and nested TAP, correct registration, directly reread the corrected sibling boundaries and validation driver, freeze new source/mapping hashes, then run a fresh r2 self-test and both application-recipe invocations.",
+  "validation_driver": {
+    "file": ".cache/eval-validation/parsing-extension-v2-driver.mjs",
+    "sha256": "69b84bab6e637611c2112160e30971a09d49b80f1d37de025f7cf67c64238505",
+    "review": "The prior driver is retained unchanged. This copy watches the two new review files and has otherwise identical fixed commands, exclusive output and before/after source checks."
+  },
+  "required_validation": [
+    "node .cache/eval-validation/parsing-extension-v2-driver.mjs r2",
+    "Expected distinct self-tests: 14 unchanged foundation, 21 runner, five semantic-review/archive tests. Check actual TAP before reporting a count.",
+    "Rerun parsing and calendar into distinct fresh r2 directories despite unchanged business assertions; do not backfill r1 records or accumulate method/design counts."
+  ],
+  "boundaries": [
+    "The broader direct execution review remains in the byte-pinned CR-EVAL-RUNNER-004. No runtime capability or command expansion is introduced by this correction.",
+    "Preserve r1 logs, both r1 runs and their original seals, all prior reviews/records/archives, and the registry/protocol/legacy boundaries.",
+    "No downloads, dependency changes, services, DB/broker/storage, models/real data, push, PR or publication."
+  ],
+  "files": [
+    {"file":"evals/contracts.mjs","sha256":"239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757"},
+    {"file":"evals/prepare.mjs","sha256":"55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef"},
+    {"file":"evals/cli.mjs","sha256":"d2d370c252785f5094fca3d4c2f21ffbfec0734f3b792a9b11b7c7b6e2298b37"},
+    {"file":"evals/runner.mjs","sha256":"6a0a05eb36719e08c2d4a01c23bfdb91d521393f8d77f4eb5dc0873b3beeb76e"},
+    {"file":"evals/junit.mjs","sha256":"61047336e314e69e92b26ffa81fa5e0c9c638828cd0a28c76d8fae36bc14ef07"},
+    {"file":"evals/process.mjs","sha256":"26b1cfbc05d250a2362cf952756f0011130cfd7faa2bdc1ba2a1245d9b58c519"},
+    {"file":"evals/foundation.test.mjs","sha256":"8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b"},
+    {"file":"evals/runner.test.mjs","sha256":"6b239dde653aab47932b2347d60b17ad9b3c7ce70aa70d1a65b0023b3e92628f"},
+    {"file":"evals/review-binding.test.mjs","sha256":"83417d88dfd8ee7a9f46552a4cf38f137e0d6b2ca8bb02bda00c3e13e6a2a282"},
+    {"file":"evals/deterministic-cases.v1.jsonl","sha256":"e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"},
+    {"file":"evals/protocol.md","sha256":"4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"},
+    {"file":"evals/application-mappings.v1.json","sha256":"c8c757d23d2e32020ce39f6fbe84aa3e00ca15393982a2c0b9d5570845b3d2bc"},
+    {"file":"server/pom.xml","sha256":"066b48d711b5b30c9d9fc85163a32e0c3364a8c20887a7f47197868a43e83cdd"},
+    {"file":"server/.mvn/settings.xml","sha256":"6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"},
+    {"file":"server/.mvn/wrapper/maven-wrapper.properties","sha256":"4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"},
+    {"file":"server/src/main/java/dev/offerflow/common/AppException.java","sha256":"031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"},
+    {"file":"server/src/main/java/dev/offerflow/calendar/CalendarRules.java","sha256":"34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"},
+    {"file":"server/src/main/java/dev/offerflow/calendar/CalendarModels.java","sha256":"058195c51bc9f5a445064c88390a85292090a036436cd1466777cf5c828fd603"},
+    {"file":"server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java","sha256":"0f214d8ffbf03506f3b312a30907eae1ef1ea70d3d89fa98c9dfc17c9e2cb957"}
+  ]
+}

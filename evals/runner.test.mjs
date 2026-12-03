@@ -9,34 +9,44 @@ import { describe, it } from 'node:test'
 import { sha256 } from './contracts.mjs'
 import { parseSurefire } from './junit.mjs'
 import { captureProcess } from './process.mjs'
-import { evaluateCases, loadRun, readExecutionReport, RECIPE, RUN_VERSION, runFiles, verifyRun, verifySourceFiles } from './runner.mjs'
+import { evaluateCases, loadRun, readExecutionReport, RECIPE, RECIPES, RUN_VERSION, runFiles, verifyRun, verifySourceFiles } from './runner.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+const calendar = RECIPE.tests[0]
+const parsing = RECIPES.find((recipe) => recipe.id === 'parsing-budget-unit')
 const withTemp = async (action) => {
   await mkdir(join(root, '.cache'), { recursive: true })
   const directory = await mkdtemp(join(root, '.cache/eval-runner-self-test-'))
   try { return await action(directory) } finally { await rm(directory, { recursive: true, force: true }) }
 }
 const escape = (value) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-const xml = ({ tests = [{ name: 'first', status: 'passed' }], nonce = 'self-test-nonce', output = '' } = {}) => {
+const xml = ({ tests = [{ name: 'first', status: 'passed' }], nonce = 'self-test-nonce', output = '', className = calendar.class_name } = {}) => {
   const count = (status) => tests.filter((test) => test.status === status).length
   return `<?xml version="1.0" encoding="UTF-8"?>
-<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="${RECIPE.class_name}"
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="${className}"
  tests="${tests.length}" failures="${count('failed')}" errors="${count('error')}" skipped="${count('skipped')}">
  <properties><property name="offerflow.eval.runId" value="${escape(nonce)}"/></properties>
- ${tests.map(({ name, status }) => `<testcase classname="${RECIPE.class_name}" name="${escape(name)}">`
+ ${tests.map(({ name, status }) => `<testcase classname="${className}" name="${escape(name)}">`
    + (status === 'passed' ? '' : `<${{ failed: 'failure', error: 'error', skipped: 'skipped' }[status]} message="synthetic self-test"/>`)
    + '</testcase>').join('\n')}
  ${output}
 </testsuite>`
 }
-const parse = (source, nonce = 'self-test-nonce') => parseSurefire(source, { className: RECIPE.class_name, runId: nonce })
+const parse = (source, nonce = 'self-test-nonce') => parseSurefire(source, { className: calendar.class_name, runId: nonce })
+const recipeXml = (test) => xml({ className: test.class_name, tests: test.methods.map((name) => ({ name, status: 'passed' })) })
+const writeReports = async (directory, recipe, edit = (source) => source) => {
+  const target = join(directory, 'project/server/target/surefire-reports')
+  await mkdir(target, { recursive: true })
+  for (const test of recipe.tests) await writeFile(join(target, `TEST-${test.class_name}.xml`), edit(recipeXml(test), test))
+  return target
+}
+const executionWindow = () => ({ started_at: new Date().toISOString(), finished_at: new Date(Date.now() + 1000).toISOString() })
 const syntheticRegistry = [
   { id: 'SELF-ALL', minimum_level: 'unit' }, { id: 'SELF-GAP', minimum_level: 'integration' },
 ]
 const syntheticMappings = [{
   case_id: 'SELF-ALL', test_file: 'self-test-only.java', evidence_level: 'unit',
-  selectors: [{ classname: RECIPE.class_name, name: 'first' }, { classname: RECIPE.class_name, name: 'second' }],
+  selectors: [{ classname: calendar.class_name, name: 'first' }, { classname: calendar.class_name, name: 'second' }],
 }]
 const evaluate = (report, options = {}) => evaluateCases(syntheticRegistry, syntheticMappings, {
   evidence: RECIPE.evidence, execution: { outcome: 'succeeded' }, report, ...options,
@@ -139,6 +149,28 @@ describe('all-of case evidence (SELF-* IDs are never part of the 80 designs)', (
       assert.equal(cases[0].reason, 'insufficient_evidence_kind')
     }
   })
+
+  it('requires all exact cross-file assertions instead of crediting one passing class', async () => withTemp(async (directory) => {
+    const required = parsing.tests.slice(0, 2).map((test) => ({
+      test_file: test.test_file, classname: test.class_name, name: test.methods[0],
+    }))
+    const mapping = { case_id: 'SELF-CROSS-FILE', evidence_level: 'unit', selectors: required }
+    for (const [status, expected] of [['passed', 'passed'], ['failed', 'failed'], ['error', 'failed'], ['skipped', 'skipped']]) {
+      const output = join(directory, status)
+      const execution = { ...executionWindow(), outcome: 'succeeded' }
+      await writeReports(output, parsing, (source, test) => test.class_name !== required[1].classname ? source : xml({
+        className: test.class_name, tests: test.methods.map((name, index) => ({ name, status: index === 0 ? status : 'passed' })),
+      }))
+      const report = await readExecutionReport(output, execution, 'self-test-nonce', parsing.id)
+      const cases = evaluateCases([{ id: mapping.case_id, minimum_level: 'unit' }], [mapping], {
+        evidence: parsing.evidence, execution, report,
+      })
+      assert.equal(cases[0].status, expected)
+      assert.deepEqual(cases[0].evidence.map((entry) => entry.test_file), required.map((entry) => entry.test_file))
+      assert.equal(report.suites.length, parsing.tests.length)
+      assert.equal(report.tests.length, parsing.tests.reduce((sum, test) => sum + test.methods.length, 0))
+    }
+  }))
 })
 
 describe('owned subprocess lifecycle (reviewed synthetic child code only)', () => {
@@ -226,12 +258,12 @@ describe('source/report provenance and immutable archives', () => {
   it('captures only a fresh report and rejects stale bytes, old timestamps and symlinks', async () => withTemp(async (directory) => {
     const target = join(directory, 'project/server/target/surefire-reports')
     await mkdir(target, { recursive: true })
-    const path = join(target, `TEST-${RECIPE.class_name}.xml`)
-    const execution = { started_at: new Date().toISOString(), finished_at: new Date(Date.now() + 1000).toISOString() }
-    const original = xml()
+    const path = join(target, `TEST-${calendar.class_name}.xml`)
+    const execution = executionWindow()
+    const original = recipeXml(calendar)
     await writeFile(path, original)
-    assert.equal((await readExecutionReport(directory, execution, 'self-test-nonce')).tests.length, 1)
-    assert.equal(await readFile(join(directory, `raw-reports/TEST-${RECIPE.class_name}.xml`), 'utf8'), original)
+    assert.equal((await readExecutionReport(directory, execution, 'self-test-nonce')).tests.length, calendar.methods.length)
+    assert.equal(await readFile(join(directory, `raw-reports/TEST-${calendar.class_name}.xml`), 'utf8'), original)
     await rm(join(directory, 'raw-reports'), { recursive: true })
     await assert.rejects(() => readExecutionReport(directory, execution, 'new-run-nonce'), /stale execution nonce/)
     await rm(join(directory, 'raw-reports'), { recursive: true })
@@ -241,6 +273,62 @@ describe('source/report provenance and immutable archives', () => {
     await writeFile(join(directory, 'old.xml'), original)
     await symlink(join(directory, 'old.xml'), path)
     await assert.rejects(() => readExecutionReport(directory, execution, 'self-test-nonce'), /symlinks/)
+  }))
+
+  it('rejects a missing, duplicated, stale or substituted report/selector in any recipe class', async () => withTemp(async (directory) => {
+    const chosen = parsing.tests[1]
+    for (const problem of ['missing-report', 'extra-report', 'stale-nonce', 'wrong-class', 'missing-selector', 'duplicate-selector']) {
+      const output = join(directory, problem)
+      const execution = executionWindow()
+      const target = await writeReports(output, parsing)
+      const path = join(target, `TEST-${chosen.class_name}.xml`)
+      const original = await readFile(path, 'utf8')
+      if (problem === 'missing-report') await rm(path)
+      if (problem === 'extra-report') await writeFile(join(target, 'TEST-untrusted.xml'), original)
+      if (problem === 'stale-nonce') await writeFile(path, original.replace('self-test-nonce', 'earlier-run'))
+      if (problem === 'wrong-class') await writeFile(path, recipeXml(parsing.tests[0]))
+      if (problem === 'missing-selector') await writeFile(path, xml({
+        className: chosen.class_name, tests: [{ name: chosen.methods[0], status: 'passed' }],
+      }))
+      if (problem === 'duplicate-selector') await writeFile(path, xml({
+        className: chosen.class_name, tests: [0, 1].map(() => ({ name: chosen.methods[0], status: 'passed' })),
+      }))
+      await assert.rejects(() => readExecutionReport(output, execution, 'self-test-nonce', parsing.id),
+        /expected exactly|stale execution nonce|unexpected test suite|recipe selectors|duplicate selector/, problem)
+      assert.equal(await readFile(join(output, 'raw-reports', `TEST-${parsing.tests[0].class_name}.xml`), 'utf8'),
+        recipeXml(parsing.tests[0]))
+    }
+  }))
+
+  it('rejects mapping attempts to select commands, change recipe capabilities or alias a test file', async () => withTemp(async (directory) => {
+    const configFile = 'evals/local-config.example.json'
+    assert.equal((await loadRun({ configFile })).recipe_id, RECIPE.id)
+    assert.equal((await loadRun({ configFile, recipeId: parsing.id })).recipe_id, parsing.id)
+    for (const recipeId of ['anything; echo fixture', 'constructor', '../external', 'browser']) {
+      await assert.rejects(() => loadRun({ configFile, recipeId }), /unknown trusted local recipe/)
+    }
+    const original = JSON.parse(await readFile(join(root, parsing.mapping_file), 'utf8'))
+    const edits = [
+      (mapping) => { mapping.cases[0].evidence_level = 'integration' },
+      (mapping) => { mapping.cases[0].evidence_level = 'browser' },
+      (mapping) => { mapping.cases[0].selectors[0].test_file = parsing.tests[1].test_file },
+      (mapping) => { mapping.cases[0].selectors[0].classname = 'unreviewed.Class' },
+      (mapping) => { mapping.cases[0].selectors[0].name = 'all*' },
+      (mapping) => { mapping.cases[0].selectors.push(mapping.cases[0].selectors[0]) },
+      (mapping) => { mapping.recipe_id = RECIPE.id },
+      (mapping) => { mapping.command = 'not-an-allowed-control' },
+      (mapping) => { mapping.sources.pop() },
+    ]
+    for (const [index, edit] of edits.entries()) {
+      const mapping = structuredClone(original)
+      edit(mapping)
+      const mappingFile = join(directory, `${index}.json`)
+      await writeFile(mappingFile, JSON.stringify(mapping))
+      await assert.rejects(() => loadRun({ configFile, recipeId: parsing.id, mappingFile }),
+        /reviewed unit recipe|unknown or duplicate exact selector|unsupported mapping|expected fields|pin every reviewed recipe input/)
+    }
+    assert.throws(() => { parsing.evidence.level = 'integration' }, TypeError)
+    assert.throws(() => { parsing.tests[0].methods.push('external') }, TypeError)
   }))
 
   it('detects report tampering, missing/extra artifacts, changed seals and incomplete runs', async () => withTemp(async (directory) => {

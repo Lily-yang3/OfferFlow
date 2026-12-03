@@ -2,12 +2,12 @@
   "schema_version": "offerflow-local-mappings/1",
   "recipe_id": "calendar-rules-unit",
   "review": {
-    "id": "CR-EVAL-RUNNER-003",
-    "file": "evals/records/runner-review-v3.json",
-    "source_revision": "b0bc564a7eaaad2a9b1233e670b3524e9e013301"
+    "id": "CR-EVAL-RUNNER-005",
+    "file": "evals/records/runner-review-v5.json",
+    "source_revision": "f9f379e2f3b89469730d9a543a62eee425530579"
   },
   "sources": [
-    {"file": "server/pom.xml", "sha256": "74ac368f5ac4d3e8d13b17cb16efb6aebc5c2f1288b179151e7fab9296c92497"},
+    {"file": "server/pom.xml", "sha256": "066b48d711b5b30c9d9fc85163a32e0c3364a8c20887a7f47197868a43e83cdd"},
     {"file": "server/.mvn/settings.xml", "sha256": "6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"},
     {"file": "server/.mvn/wrapper/maven-wrapper.properties", "sha256": "4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"},
     {"file": "server/src/main/java/dev/offerflow/calendar/CalendarRules.java", "sha256": "34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"},

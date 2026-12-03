@@ -11,34 +11,110 @@ import { parseSurefire } from './junit.mjs'
 import { captureProcess } from './process.mjs'
 
 export const RUN_VERSION = 'offerflow-local-run/1'
-export const RECIPE = Object.freeze({
-  id: 'calendar-rules-unit',
-  evidence: Object.freeze({ level: 'unit', database: 'none', http: 'none', browser: 'none' }),
-  test_file: 'server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java',
-  class_name: 'dev.offerflow.calendar.CalendarRulesTest',
-  methods: Object.freeze([
-    'adjacentEventsAreAllowedButPartialAndContainingOverlapsAreNot',
-    'crossDayEventsAreStoredAsInstantsWithoutMovingPureDateLabels',
-    'nonexistentSpringForwardLocalTimeIsRejectedRatherThanShifted',
-    'theTwoFallBackOccurrencesAreDistinctAndRequireValidOffsets',
-    'offsetsAndIanaZonesMustAgreeAndBareOffsetsAreNotZoneSettings',
-    'nonpositiveDurationAndUnrepresentablePrecisionAreRejected',
-    'preparationNeedsCompleteExplicitCoverageAndMayBridgeAdjacentWindows',
-    'endingExactlyAtTheDeadlineIsLegalButExceedingItIsNot',
-  ]),
+const UNIT_EVIDENCE = Object.freeze({ level: 'unit', database: 'none', http: 'none', browser: 'none' })
+const BUILD_FILES = [
+  'server/pom.xml', 'server/.mvn/settings.xml', 'server/.mvn/wrapper/maven-wrapper.properties',
+  'server/src/main/java/dev/offerflow/common/AppException.java',
+]
+const trustedRecipe = (id, mappingFile, tests, sources) => Object.freeze({
+  id, mapping_file: mappingFile, evidence: UNIT_EVIDENCE,
+  tests: Object.freeze(tests.map((test) => Object.freeze({ ...test, methods: Object.freeze(test.methods) }))),
+  source_files: Object.freeze([...BUILD_FILES, ...sources, ...tests.map((test) => test.test_file)]),
 })
+export const RECIPES = Object.freeze([
+  trustedRecipe('calendar-rules-unit', 'evals/application-mappings.v1.json', [{
+    test_file: 'server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java',
+    class_name: 'dev.offerflow.calendar.CalendarRulesTest',
+    methods: [
+      'adjacentEventsAreAllowedButPartialAndContainingOverlapsAreNot',
+      'crossDayEventsAreStoredAsInstantsWithoutMovingPureDateLabels',
+      'nonexistentSpringForwardLocalTimeIsRejectedRatherThanShifted',
+      'theTwoFallBackOccurrencesAreDistinctAndRequireValidOffsets',
+      'offsetsAndIanaZonesMustAgreeAndBareOffsetsAreNotZoneSettings',
+      'nonpositiveDurationAndUnrepresentablePrecisionAreRejected',
+      'preparationNeedsCompleteExplicitCoverageAndMayBridgeAdjacentWindows',
+      'endingExactlyAtTheDeadlineIsLegalButExceedingItIsNot',
+    ],
+  }], [
+    'server/src/main/java/dev/offerflow/calendar/CalendarRules.java',
+    'server/src/main/java/dev/offerflow/calendar/CalendarModels.java',
+  ]),
+  trustedRecipe('parsing-budget-unit', 'evals/parsing-mappings.v2.json', [
+    {
+      test_file: 'server/src/test/java/dev/offerflow/parsing/TranscriptAssemblerTest.java',
+      class_name: 'dev.offerflow.parsing.TranscriptAssemblerTest',
+      methods: [
+        'offsetsSortOutOfOrderChunksAndOnlyRemoveExactOverlapDuplicates',
+        'missingDuplicateOrOutOfRangeChunksCannotBecomePartialSuccess',
+        'unknownSpeechIsExplicitlyEmptyRatherThanInventedAndBlankSuccessIsRejected',
+      ],
+    },
+    {
+      test_file: 'server/src/test/java/dev/offerflow/jobs/JobStateMachineTest.java',
+      class_name: 'dev.offerflow.jobs.JobStateMachineTest',
+      methods: ['backoffIsBoundedAndOnlyTransientFailuresCanConsumeAnotherAttempt', 'retrySchedulingAndAdmissionStopAtTheAttemptLimit'],
+    },
+    {
+      test_file: 'server/src/test/java/dev/offerflow/parsing/ProviderAdapterTest.java',
+      class_name: 'dev.offerflow.parsing.ProviderAdapterTest',
+      methods: ['rateLimitAndTimeoutAreTypedFailuresWithoutAnInternalRetryOrSuccessFallback'],
+    },
+    {
+      test_file: 'server/src/test/java/dev/offerflow/parsing/ParsingHandlerTest.java',
+      class_name: 'dev.offerflow.parsing.ParsingHandlerTest',
+      methods: [
+        'resultIsAProposalBoundToTheDurableRunAndSettledInvocation',
+        'rateLimitHasKnownZeroUsageWhileTimeoutRetainsUnknownUsage',
+        'knownUsageFromAnInvalidBodyIsSettledButNoSuccessfulResultIsReturned',
+        'unclassifiedExecutionFailureDoesNotInventAReceiptOrDemoSuccess',
+        'workerInvokesProviderOnlyOnceForEachClaimedAttempt',
+      ],
+    },
+    {
+      test_file: 'server/src/test/java/dev/offerflow/parsing/UsageBudgetServiceTest.java',
+      class_name: 'dev.offerflow.parsing.UsageBudgetServiceTest',
+      methods: ['exactBudgetAdmissionIncludesHeldUnknownAmountsAndTheIndependentCallLimit', 'unknownPriceCurrencyOrQuoteCannotBeTreatedAsFree'],
+    },
+    {
+      test_file: 'server/src/test/java/dev/offerflow/parsing/ParsingAdmissionTest.java',
+      class_name: 'dev.offerflow.parsing.ParsingAdmissionTest',
+      methods: [
+        'overBudgetPreparationRejectsBeforeProviderAndCreatesNoUsage',
+        'unknownPricingPreparationRejectsBeforeProviderAndCreatesNoUsage',
+        'exactBudgetPreparationReservesBeforeInvokingProvider',
+      ],
+    },
+  ], [
+    'server/src/main/java/dev/offerflow/parsing/TranscriptAssembler.java',
+    'server/src/main/java/dev/offerflow/parsing/ParsingModels.java',
+    'server/src/main/java/dev/offerflow/parsing/ParsingFailure.java',
+    'server/src/main/java/dev/offerflow/parsing/ParsingSettings.java',
+    'server/src/main/java/dev/offerflow/parsing/ProviderAdapter.java',
+    'server/src/main/java/dev/offerflow/parsing/DemoProvider.java',
+    'server/src/main/java/dev/offerflow/parsing/ParsingHandler.java',
+    'server/src/main/java/dev/offerflow/parsing/ParsingService.java',
+    'server/src/main/java/dev/offerflow/parsing/ParsingMapper.java',
+    'server/src/main/java/dev/offerflow/parsing/UsageBudgetRules.java',
+    'server/src/main/java/dev/offerflow/parsing/UsageBudgetService.java',
+    'server/src/main/java/dev/offerflow/parsing/UsageModels.java',
+    'server/src/main/java/dev/offerflow/parsing/UsageMapper.java',
+    'server/src/main/java/dev/offerflow/jobs/JobRules.java',
+    'server/src/main/java/dev/offerflow/jobs/JobModels.java',
+    'server/src/main/java/dev/offerflow/jobs/JobMapper.java',
+    'server/src/main/java/dev/offerflow/jobs/JobService.java',
+    'server/src/main/java/dev/offerflow/jobs/JobWorker.java',
+    'server/src/main/java/dev/offerflow/jobs/JobLogContext.java',
+    'server/src/main/java/dev/offerflow/jobs/OutboxDispatcher.java',
+    'server/src/main/java/dev/offerflow/assets/AssetModels.java',
+  ]),
+])
+export const RECIPE = RECIPES[0]
 export const IMPLEMENTATION_FILES = Object.freeze([
   'evals/contracts.mjs', 'evals/prepare.mjs', 'evals/cli.mjs',
   'evals/runner.mjs', 'evals/junit.mjs', 'evals/process.mjs',
   'evals/foundation.test.mjs', 'evals/runner.test.mjs', 'evals/review-binding.test.mjs',
 ])
 const SEMANTIC_FILES = ['evals/deterministic-cases.v1.jsonl', 'evals/protocol.md']
-const APPLICATION_FILES = [
-  'server/pom.xml', 'server/.mvn/settings.xml', 'server/.mvn/wrapper/maven-wrapper.properties',
-  'server/src/main/java/dev/offerflow/calendar/CalendarRules.java',
-  'server/src/main/java/dev/offerflow/calendar/CalendarModels.java',
-  'server/src/main/java/dev/offerflow/common/AppException.java', RECIPE.test_file,
-]
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const implementationAtImport = new Map(IMPLEMENTATION_FILES.map((file) => [file, sha256(readFileSync(join(ROOT, file)))]))
 const loadedRuns = new WeakMap()
@@ -56,6 +132,12 @@ const localPath = (value, field) => {
     && !value.includes('\\') && value.split('/').every((part) => part && part !== '.' && part !== '..'), field, 'expected a relative, non-traversing path')
 }
 const inside = (root, path) => path !== root && path.startsWith(`${root}${sep}`)
+const recipeFor = (id) => {
+  const recipe = RECIPES.find((entry) => entry.id === id)
+  check(recipe, 'recipe', 'unknown trusted local recipe')
+  return recipe
+}
+const selectorKey = (selector) => `${selector.classname}#${selector.name}`
 
 async function regularFile(path) {
   const stat = await lstat(path)
@@ -116,9 +198,11 @@ async function parseFile(root, file) {
   return { value, hash: sha256(bytes) }
 }
 
-function validateMapping(mapping, registry) {
+function validateMapping(mapping, registry, recipe) {
   object(mapping, ['schema_version', 'recipe_id', 'review', 'sources', 'cases'], 'mapping')
-  check(mapping.schema_version === 'offerflow-local-mappings/1' && mapping.recipe_id === RECIPE.id, 'mapping', 'unsupported mapping version or recipe')
+  const legacy = mapping.schema_version === 'offerflow-local-mappings/1'
+  check((legacy ? recipe.id === RECIPE.id : mapping.schema_version === 'offerflow-local-mappings/2')
+    && mapping.recipe_id === recipe.id, 'mapping', 'unsupported mapping version or recipe')
   object(mapping.review, ['id', 'file', 'source_revision'], 'mapping.review')
   text(mapping.review.id, 'mapping.review.id')
   localPath(mapping.review.file, 'mapping.review.file')
@@ -130,23 +214,26 @@ function validateMapping(mapping, registry) {
     localPath(pin.file, 'mapping.sources[].file')
     digest(pin.sha256, 'mapping.sources[].sha256')
   }
-  check(isDeepStrictEqual(mapping.sources.map((pin) => pin.file).sort(), [...APPLICATION_FILES].sort()),
+  check(isDeepStrictEqual(mapping.sources.map((pin) => pin.file).sort(), [...recipe.source_files].sort()),
     'mapping.sources', 'pin every reviewed recipe input exactly once')
   check(Array.isArray(mapping.cases) && mapping.cases.length > 0, 'mapping.cases', 'expected reviewed application mappings')
   const ids = new Set()
   for (const item of mapping.cases) {
-    object(item, ['case_id', 'test_file', 'evidence_level', 'selectors', 'assertion_review'], 'mapping.cases[]')
+    object(item, ['case_id', ...(legacy ? ['test_file'] : []), 'evidence_level', 'selectors', 'assertion_review'], 'mapping.cases[]')
     check(registry.some((entry) => entry.id === item.case_id) && !ids.has(item.case_id), 'mapping.case_id', 'unknown or duplicate case ID')
     ids.add(item.case_id)
-    check(item.test_file === RECIPE.test_file && item.evidence_level === RECIPE.evidence.level, 'mapping.test_file', 'only the reviewed unit recipe is supported')
+    check(item.evidence_level === recipe.evidence.level, 'mapping.evidence_level', 'only the reviewed unit recipe is supported')
     text(item.assertion_review, 'mapping.assertion_review')
     check(Array.isArray(item.selectors) && item.selectors.length > 0, 'mapping.selectors', 'expected all required selectors')
     const selectors = new Set()
     for (const selector of item.selectors) {
-      object(selector, ['classname', 'name'], 'mapping.selectors[]')
-      check(selector.classname === RECIPE.class_name && RECIPE.methods.includes(selector.name) && !selectors.has(selector.name),
+      object(selector, [...(legacy ? [] : ['test_file']), 'classname', 'name'], 'mapping.selectors[]')
+      const test = recipe.tests.find((entry) => entry.class_name === selector.classname
+        && entry.test_file === (legacy ? item.test_file : selector.test_file))
+      const key = selectorKey(selector)
+      check(test?.methods.includes(selector.name) && !selectors.has(key),
         'mapping.selectors', 'unknown or duplicate exact selector')
-      selectors.add(selector.name)
+      selectors.add(key)
     }
   }
 }
@@ -178,33 +265,34 @@ function gitState(root) {
   return { head, status, diff, dirty_sha256: sha256(`${status}\0${diff}`) }
 }
 
-async function sourceNames(root, controls) {
-  return [...IMPLEMENTATION_FILES, ...APPLICATION_FILES, ...controls,
+async function sourceNames(root, controls, recipe) {
+  return [...IMPLEMENTATION_FILES, ...recipe.source_files, ...controls,
     ...(await walk(join(root, 'server/src'), 'server/src'))]
 }
 
-export async function loadRun({ configFile, mappingFile = 'evals/application-mappings.v1.json' }) {
+export async function loadRun({ configFile, mappingFile, recipeId = RECIPE.id }) {
+  const recipe = recipeFor(recipeId)
   const root = await realpath(ROOT)
   const configPath = relative(root, resolve(root, configFile))
   localPath(configPath, 'configFile')
-  const mappingPath = relative(root, resolve(root, mappingFile))
+  const mappingPath = relative(root, resolve(root, mappingFile ?? recipe.mapping_file))
   localPath(mappingPath, 'mappingFile')
   const foundation = await loadFoundation()
   verifyLoadedSnapshot(foundation, structuredClone(foundation))
   const [configSource, mappingSource] = await Promise.all([parseFile(root, configPath), parseFile(root, mappingPath)])
   validateConfig(configSource.value)
-  validateMapping(mappingSource.value, foundation.registry)
+  validateMapping(mappingSource.value, foundation.registry, recipe)
   const reviewPath = mappingSource.value.review.file
   const reviewSource = await parseFile(root, reviewPath)
   const controls = [configPath, mappingPath, reviewPath, 'evals/protocol.md',
     ...foundation.identities.map((identity) => relative(root, identity.file))]
-  const files = await snapshot(root, await sourceNames(root, controls))
+  const files = await snapshot(root, await sourceNames(root, controls, recipe))
   for (const [file, hash] of [[configPath, configSource.hash], [mappingPath, mappingSource.hash], [reviewPath, reviewSource.hash],
     ...foundation.identities.map((identity) => [relative(root, identity.file), identity.sha256])]) {
     check(files.identities.find((entry) => entry.file === file)?.sha256 === hash, file, 'source changed while loading')
   }
   const value = {
-    root, config_path: configPath, mapping_path: mappingPath, controls,
+    root, recipe_id: recipe.id, config_path: configPath, mapping_path: mappingPath, controls,
     config: configSource.value, mapping: mappingSource.value, review: reviewSource.value,
     foundation, sources: files.identities, git: gitState(root),
   }
@@ -212,12 +300,12 @@ export async function loadRun({ configFile, mappingFile = 'evals/application-map
   return value
 }
 
-function verifyReview(data) {
+function verifyReview(data, recipe) {
   const { review, mapping } = data
   check(review.id === mapping.review.id && review.method === 'direct_self_review'
     && review.decision === 'approved_for_local_validation', 'review', 'a matching direct review is required')
   check(Array.isArray(review.files), 'review.files', 'expected reviewed file hashes')
-  const required = [...IMPLEMENTATION_FILES, ...APPLICATION_FILES, ...SEMANTIC_FILES, data.mapping_path].sort()
+  const required = [...IMPLEMENTATION_FILES, ...recipe.source_files, ...SEMANTIC_FILES, data.mapping_path].sort()
   check(isDeepStrictEqual(review.files.map((pin) => pin.file).sort(), required), 'review.files', 'review must pin implementation, tests, recipe sources, registry, protocol and mapping exactly once')
   for (const pin of [...mapping.sources, ...review.files]) {
     digest(pin.sha256, 'review.sha256')
@@ -234,7 +322,7 @@ export function evaluateCases(registry, mappings, { evidence, execution, report,
     const base = { case_id: entry.id, minimum_level: entry.minimum_level }
     if (!mapping) return { ...base, status: 'not_run', reason: 'no_application_mapping', evidence: [] }
     const observed = mapping.selectors.map((selector) => ({
-      ...selector, test_file: mapping.test_file,
+      ...selector, test_file: selector.test_file ?? mapping.test_file,
       ...(report?.tests.find((test) => test.classname === selector.classname && test.name === selector.name)
         ?? { status: 'missing' }),
     }))
@@ -309,11 +397,11 @@ async function runtime(data, output) {
   return { mavenHome, repository, javaHome, executable, java, env, tools }
 }
 
-export async function readExecutionReport(output, execution, runId) {
-  const name = `TEST-${RECIPE.class_name}.xml`
+export async function readExecutionReport(output, execution, runId, recipeId = RECIPE.id) {
+  const recipe = recipeFor(recipeId)
+  const names = recipe.tests.map((test) => `TEST-${test.class_name}.xml`).sort()
   const directory = join(output, 'project/server/target/surefire-reports')
   const files = await walk(directory)
-  check(isDeepStrictEqual(files.filter((file) => file.endsWith('.xml')), [name]), 'reports', 'expected exactly this recipe report')
   const artifacts = []
   for (const file of files) {
     const path = join(directory, file)
@@ -327,14 +415,27 @@ export async function readExecutionReport(output, execution, runId) {
       artifacts.push({ file: `${prefix}/${file}`, bytes: bytes.length, sha256: sha256(bytes) })
     }
   }
-  const bytes = await readFile(join(output, 'raw-reports', name))
-  return { ...parseSurefire(new TextDecoder('utf-8', { fatal: true }).decode(bytes), { className: RECIPE.class_name, runId }), artifacts }
+  check(isDeepStrictEqual(files.filter((file) => file.endsWith('.xml')), names), 'reports', 'expected exactly the trusted recipe reports')
+  const suites = []
+  for (const test of recipe.tests) {
+    const bytes = await readFile(join(output, 'raw-reports', `TEST-${test.class_name}.xml`))
+    const suite = parseSurefire(new TextDecoder('utf-8', { fatal: true }).decode(bytes), { className: test.class_name, runId })
+    check(isDeepStrictEqual(suite.tests.map((entry) => entry.name).sort(), [...test.methods].sort()),
+      'selectors', 'recipe selectors are missing or unexpected')
+    suites.push({ ...suite, test_file: test.test_file })
+  }
+  return {
+    format: 'maven-surefire-xml', suites,
+    tests: suites.flatMap((suite) => suite.tests.map((test) => ({ ...test, test_file: suite.test_file }))),
+    artifacts,
+  }
 }
 
 export async function runFiles(definition, requestedOutput, { signal } = {}) {
   const loaded = loadedRuns.get(definition)
   check(loaded && isDeepStrictEqual(definition, loaded.snapshot), 'run', 'requires the unchanged original loadRun result')
   const data = structuredClone(loaded.snapshot)
+  const recipe = recipeFor(data.recipe_id)
   const buffers = loaded.buffers
   const output = resolve(data.root, requestedOutput)
   check(inside(join(data.root, '.cache'), output), 'out', 'run output must be under this worktree .cache/')
@@ -348,7 +449,7 @@ export async function runFiles(definition, requestedOutput, { signal } = {}) {
   let toolchain
   await json(output, 'started.json', {
     schema_version: RUN_VERSION, purpose: 'deterministic_application_execution', run_id: runId,
-    started_at: startedAt, state: 'started_not_a_result', recipe: RECIPE,
+    started_at: startedAt, state: 'started_not_a_result', recipe,
     source_revision: data.git.head, dirty_sha256: data.git.dirty_sha256,
     review: data.mapping.review, config_file: data.config_path, mapping_file: data.mapping_path,
     source_binding: 'verified_load_snapshot', registry_designs: data.foundation.registry.length,
@@ -360,8 +461,8 @@ export async function runFiles(definition, requestedOutput, { signal } = {}) {
     for (const [file, bytes] of buffers) {
       await write(output, `${file.startsWith('server/') ? 'project' : 'control'}/${file}`, bytes)
     }
-    verifyReview(data)
-    const current = await snapshot(data.root, await sourceNames(data.root, data.controls))
+    verifyReview(data, recipe)
+    const current = await snapshot(data.root, await sourceNames(data.root, data.controls, recipe))
     check(isDeepStrictEqual(current.identities, data.sources) && isDeepStrictEqual(gitState(data.root), data.git),
       'sources', 'source changed between load and launch')
     let reportsPresent = false
@@ -381,7 +482,8 @@ export async function runFiles(definition, requestedOutput, { signal } = {}) {
         executable: toolchain.executable,
         args: ['--offline', '--batch-mode', '--no-transfer-progress',
           '--settings', join(cwd, '.mvn/settings.xml'), '--global-settings', join(cwd, '.mvn/settings.xml'),
-          `-Dmaven.repo.local=${toolchain.repository}`, `-Dtest=${RECIPE.class_name}`,
+          `-Dmaven.repo.local=${toolchain.repository}`,
+          `-Dtest=${recipe.tests.map((test) => `${test.class_name}#${test.methods.join('+')}`).join(',')}`,
           '-Dsurefire.failIfNoSpecifiedTests=true', '-DfailIfNoTests=true', '-Dmaven.test.failure.ignore=false',
           '-Dsurefire.rerunFailingTestsCount=0',
           '-DskipTests=false', '-Dmaven.test.skip=false', `-Dofferflow.eval.runId=${runId}`, '-Duser.timezone=UTC', 'test'],
@@ -411,10 +513,8 @@ export async function runFiles(definition, requestedOutput, { signal } = {}) {
     })
     await json(output, 'execution.json', execution)
     try {
-      report = await readExecutionReport(output, execution, runId)
+      report = await readExecutionReport(output, execution, runId, recipe.id)
       await json(output, 'parsed-report.json', report)
-      check(isDeepStrictEqual(report.tests.map((test) => test.name).sort(), [...RECIPE.methods].sort()),
-        'selectors', 'recipe selectors are missing or unexpected')
     } catch (error) {
       issues.push(`report_invalid: ${error.message}`)
       await json(output, 'report-error.json', { message: error.message })
@@ -424,7 +524,7 @@ export async function runFiles(definition, requestedOutput, { signal } = {}) {
     await json(output, 'run-error.json', { name: error.name, code: error.code ?? null, message: error.message })
   }
   try {
-    const after = await snapshot(data.root, await sourceNames(data.root, data.controls))
+    const after = await snapshot(data.root, await sourceNames(data.root, data.controls, recipe))
     const gitAfter = gitState(data.root)
     await json(output, 'source-after.json', { files: after.identities, git_head: gitAfter.head, dirty_sha256: gitAfter.dirty_sha256 })
     if (!isDeepStrictEqual(after.identities, data.sources) || !isDeepStrictEqual(gitAfter, data.git)) issues.push('source_changed_during_run')
@@ -453,7 +553,7 @@ export async function runFiles(definition, requestedOutput, { signal } = {}) {
     }
   }
   const cases = evaluateCases(data.foundation.registry, data.mapping.cases, {
-    evidence: RECIPE.evidence, execution, report, issues,
+    evidence: recipe.evidence, execution, report, issues,
   })
   const statuses = Object.fromEntries(['passed', 'failed', 'error', 'skipped', 'not_run']
     .map((status) => [status, cases.filter((entry) => entry.status === status).length]))
@@ -466,7 +566,7 @@ export async function runFiles(definition, requestedOutput, { signal } = {}) {
     outcome: successful ? (statuses.not_run ? 'partial' : 'passed') : 'failed',
     source_revision: data.git.head, dirty_sha256: data.git.dirty_sha256,
     source_sha256: identitiesDigest(data.sources), config_file: data.config_path, mapping_file: data.mapping_path,
-    review: data.mapping.review, recipe: RECIPE.id, evidence_kind: RECIPE.evidence,
+    review: data.mapping.review, recipe: recipe.id, evidence_kind: recipe.evidence,
     environment: { node: process.version, platform: process.platform, arch: process.arch },
     execution: execution ?? null, issues, cases,
     counts: {

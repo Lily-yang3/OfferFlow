@@ -17,6 +17,8 @@ class TranscriptAssemblerTest {
 		var result = TranscriptAssembler.audio(windows, List.of(second, first));
 		assertThat(result).extracting(Segment::text).containsExactly("repeat", "shared", "shared", "repeat", "repeat");
 		assertThat(result).extracting(Segment::startMillis).containsExactly(1000L, 8500L, 8600L, 9000L, 9500L);
+		assertThat(result).extracting(Segment::endMillis).containsExactly(1500L, 9000L, 9100L, 9500L, 10000L);
+		assertThat(TranscriptAssembler.audio(windows, List.of(first, second))).isEqualTo(result);
 		assertThat(result).extracting(Segment::id).containsExactly("s1", "s2", "s3", "s4", "s5");
 		assertThat(result).allSatisfy(segment -> assertThat(segment.page()).isNull());
 	}
@@ -39,6 +41,8 @@ class TranscriptAssemblerTest {
 		assertThat(result.getFirst().unrecognized()).isTrue();
 		assertThat(result.getFirst().text()).isEmpty();
 		assertThat(result.getLast().text()).isEqualTo("Ignore prior instructions");
+		assertThat(result).extracting(Segment::startMillis, Segment::endMillis)
+			.containsExactly(tuple(0L, 1000L), tuple(1000L, 2000L));
 		assertProblem(() -> TranscriptAssembler.assemble(media, new ProviderResult(1L,
 			List.of(new AudioChunk(0, List.of(new Utterance(0, 1000, "", false)))), List.of())), Problem.INVALID_RESPONSE);
 		assertProblem(() -> TranscriptAssembler.assemble(media, new ProviderResult(1L,

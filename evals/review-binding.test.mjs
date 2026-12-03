@@ -33,11 +33,11 @@ const cli = (directory, ...args) => {
   assert.equal(result.signal, null)
   return result
 }
-const changeSemantics = async (directory, file) => {
+const changeSemantics = async (directory, file, caseId = 'CONF-005') => {
   const original = await readFile(join(directory, file), 'utf8')
   if (file === registryFile) {
     const records = original.trimEnd().split('\n').map((line) => JSON.parse(line))
-    const design = records.find((entry) => entry.id === 'CONF-005')
+    const design = records.find((entry) => entry.id === caseId)
     design.oracle = 'Synthetic changed oracle: also require a persisted rejection audit and unchanged calendar revision.'
     await writeFile(join(directory, file), `${records.map((entry) => JSON.stringify(entry)).join('\n')}\n`)
   } else {
@@ -46,23 +46,26 @@ const changeSemantics = async (directory, file) => {
 }
 
 describe('reviewed semantic sources', () => {
-  for (const file of [registryFile, protocolFile]) {
-    it(`rejects pre-load edits of ${file} without changing the prior review`, async (context) => withCopy(async (directory) => {
-      const mappingBytes = await readFile(join(directory, 'evals/application-mappings.v1.json'))
+  for (const recipe of [
+    { mapping: 'evals/application-mappings.v1.json', case_id: 'CONF-005', options: [] },
+    { mapping: 'evals/parsing-mappings.v2.json', case_id: 'BUD-001', options: ['--recipe', 'parsing-budget-unit'] },
+  ]) for (const file of [registryFile, protocolFile]) {
+    it(`rejects pre-load edits of ${file} for ${recipe.case_id} without changing the prior review`, async (context) => withCopy(async (directory) => {
+      const mappingBytes = await readFile(join(directory, recipe.mapping))
       const mapping = JSON.parse(mappingBytes)
       const reviewPath = join(directory, mapping.review.file)
       const reviewBytes = await readFile(reviewPath)
-      await changeSemantics(directory, file)
+      await changeSemantics(directory, file, recipe.case_id)
       const validation = cli(directory, 'validate')
       assert.equal(validation.status, 0, validation.stderr)
       assert.equal(JSON.parse(validation.stdout).counts.statuses.not_run, 80)
       // A fresh CLI loads changed on-disk bytes; no loadRun handle is ever edited.
-      const execution = cli(directory, 'run', '--config', 'evals/local-config.example.json', '--out', '.cache/changed')
+      const execution = cli(directory, 'run', '--config', 'evals/local-config.example.json', '--out', '.cache/changed', ...recipe.options)
       assert.equal(execution.status, 1, execution.stderr)
       const result = JSON.parse(await readFile(join(directory, '.cache/changed/result.json'), 'utf8'))
       const failure = JSON.parse(await readFile(join(directory, '.cache/changed/run-error.json'), 'utf8'))
       assert.deepEqual(await readFile(reviewPath), reviewBytes)
-      assert.deepEqual(await readFile(join(directory, 'evals/application-mappings.v1.json')), mappingBytes)
+      assert.deepEqual(await readFile(join(directory, recipe.mapping)), mappingBytes)
       context.diagnostic(JSON.stringify({
         purpose: 'synthetic_review_gate_regression', changed_before_load: file,
         unchanged_review_sha256: sha256(reviewBytes), recorded_error: failure.message,
@@ -77,7 +80,7 @@ describe('reviewed semantic sources', () => {
       const missingPin = JSON.parse(reviewBytes)
       missingPin.files = missingPin.files.filter((entry) => entry.file !== file)
       await writeFile(reviewPath, JSON.stringify(missingPin))
-      const omitted = cli(directory, 'run', '--config', 'evals/local-config.example.json', '--out', '.cache/omitted')
+      const omitted = cli(directory, 'run', '--config', 'evals/local-config.example.json', '--out', '.cache/omitted', ...recipe.options)
       assert.equal(omitted.status, 1, omitted.stderr)
       const missing = JSON.parse(await readFile(join(directory, '.cache/omitted/run-error.json'), 'utf8'))
       assert.match(missing.message, /review must pin .*registry, protocol/)

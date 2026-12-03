@@ -6,7 +6,7 @@ import { prepareFiles } from './prepare.mjs'
 
 const usage = [
   'Usage: node evals/cli.mjs validate|prepare [--registry FILE] [--fixtures FILE] [--links FILE] [--out NEW_DIRECTORY (prepare only)]',
-  '       node evals/cli.mjs run --config FILE --out NEW_DIRECTORY [--mapping FILE]',
+  '       node evals/cli.mjs run --config FILE --out NEW_DIRECTORY [--recipe calendar-rules-unit|parsing-budget-unit] [--mapping FILE]',
   '       node evals/cli.mjs verify-run --out RUN_DIRECTORY --seal ORIGINAL_RESULT_SHA256',
 ].join('\n')
 const startedAt = new Date().toISOString()
@@ -16,7 +16,7 @@ try {
   if (command === '--help' && args.length === 0) {
     console.log(usage)
   } else if (command === 'run' || command === 'verify-run') {
-    const allowed = command === 'run' ? ['--config', '--out', '--mapping'] : ['--out', '--seal']
+    const allowed = command === 'run' ? ['--config', '--out', '--recipe', '--mapping'] : ['--out', '--seal']
     const options = {}
     for (let index = 0; index < args.length; index += 2) {
       const flag = args[index]
@@ -37,7 +37,7 @@ try {
       process.once('SIGINT', interrupt)
       process.once('SIGTERM', terminate)
       try {
-        const loaded = await loadRun({ configFile: options['--config'], mappingFile: options['--mapping'] })
+        const loaded = await loadRun({ configFile: options['--config'], mappingFile: options['--mapping'], recipeId: options['--recipe'] })
         const result = await runFiles(loaded, options['--out'], { signal: controller.signal })
         console.log(JSON.stringify(result, null, 2))
         process.exitCode = result.exit_code

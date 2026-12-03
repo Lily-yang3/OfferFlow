@@ -2,6 +2,7 @@ package dev.offerflow.parsing;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,12 +69,56 @@ class ParsingHandlerTest {
 		verify(parses, never()).failure(any(), any());
 	}
 
+	@Test void workerInvokesProviderOnlyOnceForEachClaimedAttempt() {
+		for (var scenario : List.of(Scenario.RATE_LIMIT_ONCE, Scenario.TIMEOUT_UNKNOWN, Scenario.INVALID_RESPONSE)) {
+			var provider = spy(new DemoProvider());
+			var jobs = mock(JobService.class);
+			var handler = new ParsingHandler(parses, usage, provider, json);
+			var worker = new JobWorker(jobs, Map.of(ParsingService.STEP, handler), lease.workerId(), json);
+			var attempts = scenario == Scenario.RATE_LIMIT_ONCE ? 2 : scenario == Scenario.TIMEOUT_UNKNOWN ? 3 : 1;
+			for (int attempt = 1; attempt <= attempts; attempt++) {
+				var event = new JobModels.Envelope(UUID.randomUUID(), jobId, lease.event().stepId(),
+					lease.event().inputSnapshotId(), 1, attempt, lease.event().requestId());
+				var current = new JobModels.Lease(event, lease.workerId(), attempt, ParsingService.STEP, "{}", List.of());
+				var prepared = prepared(scenario, current);
+				when(parses.prepare(current)).thenReturn(prepared);
+				when(jobs.claim(event, current.workerId())).thenReturn(new JobModels.Claim(JobModels.ClaimStatus.ACQUIRED, current));
+				when(jobs.fail(eq(current), any())).thenReturn(JobModels.FinishStatus.COMMITTED);
+				when(jobs.complete(eq(current), anyString())).thenReturn(JobModels.FinishStatus.COMMITTED);
+				var receipt = worker.process(event);
+				var failure = scenario == Scenario.INVALID_RESPONSE ? JobModels.Failure.INVALID_RESULT
+					: scenario == Scenario.RATE_LIMIT_ONCE && attempt == 2 ? null : JobModels.Failure.TRANSIENT_FAILURE;
+				assertThat(receipt).isEqualTo(new JobWorker.Receipt(JobModels.ClaimStatus.ACQUIRED, JobModels.FinishStatus.COMMITTED, failure));
+				verify(provider).parse(prepared.source().media(), scenario, attempt);
+				verify(parses).prepare(current);
+				verify(usage).release(current);
+				if (failure == null) {
+					verify(jobs).complete(eq(current), anyString());
+					verify(jobs, never()).fail(eq(current), any());
+				} else {
+					verify(jobs).fail(current, failure);
+					verify(jobs, never()).complete(eq(current), anyString());
+				}
+			}
+			verify(provider, times(attempts)).parse(any(), any(), anyInt());
+			verify(jobs, times(attempts)).claim(any(), any());
+		}
+	}
+
 	private ParsingHandler handler(Scenario scenario) {
 		var provider = new DemoProvider();
-		var media = new AssetModels.Media(AssetModels.Format.PDF, "a".repeat(64), 100, null, null, null, 1);
-		var quote = provider.quote(media);
-		var row = new Row(parseId, owner, assetId, parseId, null, jobId, 4, media.sha256(), "{}", scenario, DemoProvider.VERSION, "{}", null, Instant.now());
-		when(parses.prepare(lease)).thenReturn(new Prepared(new Source(row, media, quote), reservation, 1));
+		when(parses.prepare(lease)).thenReturn(prepared(scenario, lease));
 		return new ParsingHandler(parses, usage, provider, json);
+	}
+
+	private Prepared prepared(Scenario scenario, JobModels.Lease current) {
+		var media = new AssetModels.Media(AssetModels.Format.PDF, "a".repeat(64), 100, null, null, null, 1);
+		var quote = new DemoProvider().quote(media);
+		var row = new Row(parseId, owner, assetId, parseId, null, jobId, 4, media.sha256(), "{}", scenario, DemoProvider.VERSION, "{}", null, Instant.now());
+		var receipt = current.equals(lease) ? reservation : new UsageModels.Reservation(UUID.randomUUID(), owner, parseId,
+			jobId, current.event().stepId(), current.generation(), current.workerId(), current.event().attempt(),
+			"global", "owner", "root", quote.currency(), quote.priceVersion(), quote.unitPriceMicros(), quote.maximumUnits(),
+			1_000_000, UsageModels.State.RESERVED, null, null, null, Instant.now(), null);
+		return new Prepared(new Source(row, media, quote), receipt, current.event().attempt());
 	}
 }
