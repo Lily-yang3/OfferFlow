@@ -245,6 +245,67 @@ class AgentCoreIT extends AgentIntegrationSupport {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = {"source-revised", "purged"})
+	void completedAgentCheckpointsCannotBypassSourceRejection(String fixture) throws Exception {
+		var sample = sample(alice);
+		var queued = submit(sample, Scenario.SUCCESS);
+		var lease = claim(queued);
+		var proposal = handler.execute(lease);
+		assertThat(jobs.complete(lease, proposal)).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		assertThat(jobs.complete(lease, proposal)).isEqualTo(JobModels.FinishStatus.DUPLICATE);
+		var before = usage.agentSummary(alice.id, queued.id());
+		if (fixture.equals("source-revised")) {
+			evidence.edit(alice.id, sample.document().items().getFirst().id(), UUID.randomUUID(),
+				new EvidenceModels.Edit(1L, "Revised synthetic source after report completion.", false, "Completed source fence fixture"));
+			assertThat(jobs.get(alice.id, queued.job().id()).inputAvailable()).isTrue();
+		} else {
+			new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+				assetMapper.lock(alice.id, sample.asset().id());
+				assets.delete(alice.id, sample.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(sample.asset().version()));
+				cleanup.purgeForAsset(alice.id, sample.asset().id());
+			});
+			assertThat(jobs.get(alice.id, queued.job().id()).inputAvailable()).isFalse();
+			status(alice.get("/api/analyses/" + queued.id()), 404);
+		}
+		var stored = jobMapper.steps(alice.id, queued.job().id()).getFirst();
+		if (fixture.equals("purged")) assertThat(json.readTree(stored.resultJson()).get("redacted").asBoolean()).isTrue();
+		assertThat(jobs.complete(lease, proposal)).isEqualTo(JobModels.FinishStatus.STALE);
+		assertThat(jobs.complete(lease, stored.resultJson())).isEqualTo(JobModels.FinishStatus.STALE);
+		assertThat(jobMapper.steps(alice.id, queued.job().id()).getFirst()).isEqualTo(stored);
+		assertThat(jobs.get(alice.id, queued.job().id()).state()).isEqualTo(JobModels.JobState.COMPLETED);
+		assertThat(usage.agentSummary(alice.id, queued.id())).isEqualTo(before);
+		noFormalWrites();
+		record("completed-source-fence-" + fixture, Map.of("job", jobs.get(alice.id, queued.job().id()),
+			"usage", before, "late_original_result", "STALE", "late_stored_result", "STALE"));
+	}
+
+	@Test void purgedNonAgentCheckpointReturnsStaleBeforeComparingPrivateResult() throws Exception {
+		var queued = jobs.submit(alice.id, UUID.randomUUID(),
+			new JobModels.Spec("synthetic-purge-probe", "v1", "{\"fixture\":\"non-agent cleanup\"}", List.of("probe"), 2));
+		var message = jobMapper.envelope(queued.dispatches().getFirst().id());
+		var lease = jobs.claim(message, UUID.randomUUID()).lease();
+		var original = "{\"synthetic_private_body\":\"original checkpoint\"}";
+		assertThat(jobs.complete(lease, original)).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		assertThat(jobs.complete(lease, original)).isEqualTo(JobModels.FinishStatus.DUPLICATE);
+		code(() -> jobs.complete(lease, "{\"different\":true}"), "JOB_RESULT_CONFLICT");
+		new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+			jobs.invalidateInput(alice.id, queued.inputSnapshotId(), queued.inputRevision());
+			assertThat(db.update("UPDATE job_steps SET result_json='{\"purged\":true}' WHERE owner_id=? AND job_id=? AND state='COMPLETED'",
+				alice.id.toString(), queued.id().toString())).isEqualTo(1);
+		});
+		var stored = jobMapper.steps(alice.id, queued.id()).getFirst();
+		assertThat(jobs.complete(lease, original)).isEqualTo(JobModels.FinishStatus.STALE);
+		assertThat(jobs.complete(lease, stored.resultJson())).isEqualTo(JobModels.FinishStatus.STALE);
+		assertThat(jobMapper.steps(alice.id, queued.id()).getFirst()).isEqualTo(stored);
+		var done = jobs.get(alice.id, queued.id());
+		assertThat(done.state()).isEqualTo(JobModels.JobState.COMPLETED);
+		assertThat(done.inputAvailable()).isFalse();
+		noFormalWrites();
+		record("completed-source-fence-non-agent", Map.of("job", done, "fixture", "Explicit private checkpoint purge",
+			"late_original_result", "STALE", "late_purged_marker", "STALE"));
+	}
+
+	@ParameterizedTest
 	@ValueSource(strings = {"nonexistent", "foreign", "unselected", "old-revision"})
 	void invalidCitationsAreNotReplacedByCurrentText(String kind) {
 		var selected = sample(alice);
