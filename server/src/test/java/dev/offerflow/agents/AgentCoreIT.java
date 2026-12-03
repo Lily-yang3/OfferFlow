@@ -861,7 +861,7 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		var original = jobs.claim(jobMapper.envelope(deleting.cleanup().dispatches().getFirst().id()), UUID.randomUUID()).lease();
 		assertThat(original).isNotNull();
 		assertThat(jobs.complete(original, json.writeValueAsString(
-			new AssetModels.Cleanup(deleting.id(), UploadPolicy.CLEANUP_STRATEGY, 0, true)))).isEqualTo(JobModels.FinishStatus.COMMITTED);
+			new AssetModels.Cleanup(deleting.id(), UploadPolicy.CLEANUP_STRATEGY, 0L, true)))).isEqualTo(JobModels.FinishStatus.COMMITTED);
 		return claimPurge(deleting.cleanup().id());
 	}
 
