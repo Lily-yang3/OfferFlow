@@ -1,12 +1,17 @@
 package dev.offerflow.recovery;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.assets.*;
+import dev.offerflow.common.IdempotencyMapper;
 import dev.offerflow.jobs.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -34,6 +39,45 @@ class RecoveryReplayTest {
 		when(journal.deletions(0, 100)).thenReturn(List.of(deletion));
 		when(journal.deletions(1, 100)).thenReturn(List.of());
 		when(admin.finishRestore(operation, 1)).thenReturn(state(1, "b".repeat(64)));
+	}
+
+	@Test
+	void theSameRecoveryCommandReusesItsRecordedCleanupAcrossMapIterationOrders() {
+		var owner = UUID.randomUUID();
+		var asset = UUID.randomUUID();
+		var assetMapper = mock(AssetMapper.class);
+		var idempotency = mock(IdempotencyMapper.class);
+		var cleanup = mock(dev.offerflow.agents.AgentCleanup.class);
+		var view = mock(AssetModels.View.class);
+		var saved = new AtomicReference<IdempotencyMapper.Replay>();
+		var key = UUID.nameUUIDFromBytes((operation + ":" + asset).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+		when(journal.authorizeReplay(operation, owner, asset)).thenReturn(
+			new RecoveryJournal.Deletion(asset, owner, 1, Instant.EPOCH));
+		when(assetMapper.owner(asset)).thenReturn(owner);
+		when(mapper.now()).thenReturn(Instant.EPOCH);
+		doAnswer(call -> {
+			saved.compareAndSet(null, new IdempotencyMapper.Replay(call.getArgument(3), asset));
+			return null;
+		}).when(idempotency).reserve(eq(owner), eq("RESTORE_ASSET_DELETE"), eq(key), anyString(), any(), eq(Instant.EPOCH));
+		when(idempotency.replay(owner, "RESTORE_ASSET_DELETE", key)).thenAnswer(call -> saved.get());
+		var actualJson = JsonMapper.builder().build();
+		for (var order : List.of(Comparator.<String>naturalOrder(), Comparator.<String>reverseOrder())) {
+			var requestJson = mock(JsonMapper.class);
+			when(requestJson.writeValueAsBytes(any())).thenAnswer(call -> {
+				Object input = call.getArgument(0);
+				if (input instanceof Map<?, ?> content) {
+					var ordered = new TreeMap<String, Object>(order);
+					content.forEach((name, value) -> ordered.put(name.toString(), value));
+					input = ordered;
+				}
+				return actualJson.writeValueAsBytes(input);
+			});
+			var service = spy(new AssetService(assetMapper, mapper, jobs, cleanup, idempotency, requestJson, journal));
+			doReturn(view).when(service).get(owner, asset);
+			assertThat(service.replayDeletion(operation, owner, asset)).containsSame(view);
+		}
+		verify(idempotency, times(2)).replay(owner, "RESTORE_ASSET_DELETE", key);
+		verifyNoInteractions(jobs, cleanup);
 	}
 
 	@Test
