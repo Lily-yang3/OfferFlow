@@ -50,9 +50,13 @@ public final class DemoAgentModel implements AgentModel {
 			return new ModelResponse(1L, "{\"synthetic_invalid_structure\":true}");
 		}
 		var citations = details.stream().map(reference -> new Citation(reference.id(), reference.revision().id())).toList();
-		var observations = details.stream().map(reference -> new Statement(
-			"SIMULATED: selected evidence text is \"" + shortText(reference.item().text()) + "\".",
-			List.of(new Citation(reference.id(), reference.revision().id())))).toList();
+		var observations = details.stream().map(reference -> {
+			var original = reference.item().text();
+			var excerpt = shortText(original);
+			var label = excerpt.length() < original.length() ? "truncated evidence excerpt" : "selected evidence text";
+			return new Statement("SIMULATED: " + label + " is \"" + excerpt + "\".",
+				List.of(new Citation(reference.id(), reference.revision().id())));
+		}).toList();
 		var report = new Report(1, AgentRules.VERSION, true, observations,
 			List.of(new Statement("SIMULATED inference only: this deterministic adapter does not assess interview performance or source accuracy.", citations)),
 			List.of(new Statement("Manually review the exact cited revisions before deciding on practice. Candidate slots are not confirmed tasks or calendar events.", citations)),
@@ -67,5 +71,9 @@ public final class DemoAgentModel implements AgentModel {
 	}
 	private ToolRequest tool(String name, Object args) { return new ToolRequest(name, json.valueToTree(args)); }
 	private ModelResponse response(Decision decision) { return new ModelResponse(1L, json.writeValueAsString(decision)); }
-	private static String shortText(String value) { return value.substring(0, Math.min(value.length(), 400)); }
+	private static String shortText(String value) {
+		var end = Math.min(value.length(), 400);
+		if (end < value.length() && Character.isHighSurrogate(value.charAt(end - 1)) && Character.isLowSurrogate(value.charAt(end))) end--;
+		return value.substring(0, end);
+	}
 }

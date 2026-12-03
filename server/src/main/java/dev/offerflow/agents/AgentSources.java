@@ -1,13 +1,9 @@
 package dev.offerflow.agents;
 
 import java.util.*;
-import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.applications.*;
 import dev.offerflow.assets.*;
@@ -23,14 +19,9 @@ public class AgentSources {
 	private final EvidenceService evidence;
 	private final ApplicationService applications;
 	private final JsonMapper json;
-	private final TransactionTemplate evidenceReads;
 	public AgentSources(AgentMapper mapper, AssetMapper assets, EvidenceService evidence, ApplicationService applications,
-			JsonMapper json, PlatformTransactionManager transactions) {
+			JsonMapper json) {
 		this.mapper = mapper; this.assets = assets; this.evidence = evidence; this.applications = applications; this.json = json;
-		this.evidenceReads = new TransactionTemplate(transactions);
-		evidenceReads.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		evidenceReads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-		evidenceReads.setReadOnly(true);
 	}
 	public record Status(List<String> missing, List<String> outdated, List<String> limitations) {}
 	public record CaseContext(ApplicationModels.ApplicationView application, ApplicationModels.InterviewView interview,
@@ -112,7 +103,7 @@ public class AgentSources {
 			}
 			if (source.assetVersion() != original.version()) outdated.add("ASSET_VERSION_CHANGED:" + source.assetId());
 			try {
-				var document = readEvidence(() -> evidence.revision(run.ownerId(), source.assetId(), source.revisionId()));
+				var document = evidence.revision(run.ownerId(), source.assetId(), source.revisionId());
 				if (!document.revision().current()) outdated.add("EVIDENCE_REVISION_CHANGED:" + source.assetId());
 				if (source.requiredSource() && document.items().stream().allMatch(EvidenceModels.Fragment::unrecognized)) {
 					missing.add("REQUIRED_EVIDENCE_UNRECOGNIZED:" + source.assetId());
@@ -136,7 +127,7 @@ public class AgentSources {
 	}
 
 	public EvidenceModels.Reference citation(Row run, InputRow input, Citation citation) {
-		var reference = readEvidence(() -> evidence.reference(run.ownerId(), citation.evidenceId(), citation.revisionId()));
+		var reference = evidence.reference(run.ownerId(), citation.evidenceId(), citation.revisionId());
 		var selected = mapper.sources(run.ownerId(), input.id()).stream().anyMatch(source ->
 			source.assetId().equals(reference.assetId()) && Objects.equals(source.revisionId(), citation.revisionId()));
 		if (!selected || !run.applicationId().equals(reference.applicationId()) || !run.interviewId().equals(reference.interviewId())
@@ -193,11 +184,6 @@ public class AgentSources {
 		var row = assets.row(owner, id);
 		if (row == null || row.deleteRequestedAt() != null) throw AppException.notFound();
 		return row;
-	}
-	private <T> T readEvidence(Supplier<T> read) {
-		// A rejected read must not mark the caller's rejection/expiry transaction rollback-only.
-		// Publication keeps all source locks in the outer transaction throughout this read.
-		return evidenceReads.execute(status -> read.get());
 	}
 	private static AppException conflict(String code) { return new AppException(HttpStatus.CONFLICT, code, "Selected analysis input is outdated; explicitly select its new version."); }
 	private static AppException invalid(String code) { return new AppException(HttpStatus.BAD_REQUEST, code, "Select distinct sources and at least one required source."); }

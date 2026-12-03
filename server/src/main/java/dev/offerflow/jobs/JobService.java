@@ -70,7 +70,7 @@ public class JobService {
 		return get(owner, id);
 	}
 
-	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = AppException.class)
 	public JobView get(UUID owner, UUID id) {
 		var job = mapper.job(owner, id);
 		if (job == null) throw AppException.notFound();

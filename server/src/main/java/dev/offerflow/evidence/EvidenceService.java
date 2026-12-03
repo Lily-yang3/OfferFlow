@@ -124,7 +124,7 @@ public class EvidenceService {
 		return new State(document == null ? null : view(original, document, current(document)));
 	}
 
-	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = AppException.class)
 	public Document revision(@NotNull UUID owner, @NotNull UUID asset, @NotNull UUID revision) {
 		var original = live(owner, asset);
 		var row = mapper.revision(owner, revision);
@@ -135,7 +135,7 @@ public class EvidenceService {
 		return view(original, document, row);
 	}
 
-	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = AppException.class)
 	public Reference reference(@NotNull UUID owner, @NotNull UUID evidence, @NotNull UUID revision) {
 		var fragment = fragment(owner, evidence);
 		return reference(revision(owner, fragment.assetId(), revision), evidence);

@@ -195,7 +195,7 @@ public class AssetService {
 		return true;
 	}
 
-	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = AppException.class)
 	public Row readableOriginal(@NotNull UUID owner, @NotNull UUID id) {
 		var row = owned(owner, id);
 		if (!view(row).canDownload()) throw conflict("ORIGINAL_NOT_AVAILABLE", "原件尚未通过核验或已进入删除流程。");

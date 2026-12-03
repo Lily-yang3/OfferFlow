@@ -81,7 +81,7 @@ public class ParsingService {
 		return result;
 	}
 
-	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = AppException.class)
 	public View get(@NotNull UUID owner, @NotNull UUID id) {
 		var row = owned(owner, id);
 		readable(owner, row.assetId());
