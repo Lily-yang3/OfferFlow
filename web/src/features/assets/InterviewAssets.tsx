@@ -196,6 +196,7 @@ function AssetCard({ asset, owner, timeZone, changed }: {
         setParsingOpen(false)
         const filter = { predicate: (query: { queryKey: readonly unknown[] }) => query.queryKey[1] === owner
           && ((query.queryKey[0] === 'material-parses' && query.queryKey[2] === asset.id)
+            || query.queryKey[0] === 'analyses'
             || (query.queryKey[0] === 'evidence'
               && (query.queryKey.includes(asset.id) || query.queryKey.includes(asset.interview_id)))) }
         await cache.cancelQueries(filter)
@@ -234,7 +235,7 @@ function AssetCard({ asset, owner, timeZone, changed }: {
     {asset.deletion && <DeletionStatus asset={asset} />}
     {asset.deletion?.original_erased && asset.deletion.derived_purged && asset.state !== 'DELETED'
       && <p className="muted">正文已净化，任务的最终确认尚未完成；请按当前状态等待或重试，已删除内容不会恢复。</p>}
-    {asset.state === 'DELETED' && <p className="muted">活动原件已替换为永久空屏障，相关解析、证据正文与修订说明已净化。保留删除标记和最小处理、用量审计；未知费用不会清零。</p>}
+    {asset.state === 'DELETED' && <p className="muted">活动原件已替换为永久空屏障，相关解析、证据正文与修订说明已净化，关联复盘的输入、过程与报告也已清理。保留删除标记和最小处理、用量审计；未知费用不会清零。</p>}
     {asset.delete_requested_at && <p className="muted">已开始的读取和已保存的副本不能撤回。传输临时副本在操作结束或进程重启时清理；备份和供应商副本不在此进度内。</p>}
     {asset.delete_requested_at && asset.can_retry && <p className="muted">重试会重新确认原件屏障，不恢复已删除内容，也不清除历史尝试。</p>}
     {job && !asset.delete_requested_at && <p className="muted">本轮执行 {job.steps[0]?.attempt ?? 0} / {job.steps[0]?.max_attempts ?? 3} 次 · 核验状态独立保存</p>}
@@ -253,7 +254,7 @@ function AssetCard({ asset, owner, timeZone, changed }: {
         onClick={() => setConfirmDelete(true)}>删除素材</button>}
     </div>
     {confirmDelete && !asset.delete_requested_at && <div className="asset-delete-confirm" role="group" aria-label="确认删除素材">
-      <p>确认后立即停止这份素材及相关正文的新读取，阻止在途结果发布，再依次清理活动原件、解析和全部证据版本。页面会分别显示实际进度；保留最小删除与用量审计，不清零未知费用。操作不能撤销，已开始的读取、已保存文件和备份不能在这里收回。</p>
+      <p>确认后立即停止这份素材及相关正文的新读取，阻止在途结果发布，再依次清理活动原件、解析、全部证据版本及关联复盘的输入、过程与报告。页面会分别显示实际进度；保留最小删除与用量审计，不清零未知费用。操作不能撤销，已开始的读取、已保存文件和备份不能在这里收回。</p>
       <div className="form-actions"><button className="button button--small" disabled={action.isPending} onClick={() => action.mutate('delete')}>确认删除</button>
         <button className="text-button" disabled={action.isPending} onClick={() => setConfirmDelete(false)}>保留素材</button></div>
     </div>}

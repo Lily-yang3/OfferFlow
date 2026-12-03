@@ -685,9 +685,9 @@ class AgentCoreIT extends AgentIntegrationSupport {
 				locked.countDown();
 				try { assertThat(release.await(15, TimeUnit.SECONDS)).isTrue(); }
 				catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IllegalStateException(interrupted); }
-				assets.delete(alice.id, target.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(target.asset().version()));
-				cleanup.invalidateForAsset(alice.id, target.asset().id());
-				cleanup.purgeForAsset(alice.id, target.asset().id());
+				var deleting = assets.delete(alice.id, target.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(target.asset().version()));
+				var purge = fixtureOriginalBarrier(deleting);
+				assertThat(jobs.complete(purge, json.writeValueAsString(assets.purgeDerived(purge)))).isEqualTo(JobModels.FinishStatus.COMMITTED);
 			}));
 			assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 			var completion = pool.submit(() -> new TransactionTemplate(transactions).execute(tx -> {
@@ -708,10 +708,72 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_actions WHERE run_id=? AND (request_json IS NOT NULL OR response_json IS NOT NULL OR summary IS NOT NULL)",
 			Integer.class, queued.id().toString())).isZero();
 		assertThat(usage.agentSummary(alice.id, queued.id()).calls()).isEqualTo(7);
-		assertThat(count("evidence_bodies", alice.id)).isGreaterThan(0);
-		record("multi-source-cleanup-hook", Map.of("active_for_update_on_held_target", observed, "run", queued.id(),
+		assertThat(count("evidence_bodies", alice.id)).isEqualTo(1);
+		assertThat(assets.get(alice.id, target.asset().id()).state()).isEqualTo(AssetModels.State.DELETED);
+		assertThat(evidence.revision(alice.id, selected.getFirst().asset().id(), selected.getFirst().document().revision().id()))
+			.isEqualTo(selected.getFirst().document());
+		record("multi-source-actual-cleanup", Map.of("active_for_update_on_held_target", observed, "run", queued.id(),
 			"completion_incomplete_while_target_held", true, "observation", "Own schema/account/processlist, exact completion connection and asset",
-			"job", jobs.get(alice.id, queued.job().id()), "mainline_asset_cleanup_not_integrated", true));
+			"job", jobs.get(alice.id, queued.job().id()), "mainline_asset_cleanup_completed", true,
+			"original_barrier", "Explicit synthetic checkpoint fixture"));
+	}
+
+	@Test void concurrentSourceDeletionsRecheckTheirSharedInputUnderItsLock() throws Exception {
+		var first = sample(alice);
+		var second = sample(alice);
+		var queued = agents.create(alice.id, UUID.randomUUID(), new Create(alice.application, alice.interview, input(alice,
+			List.of(new Selection(first.asset().id(), first.document().revision().id(), true),
+				new Selection(second.asset().id(), second.document().revision().id(), true))), Scenario.SUCCESS, true));
+		var held = new CountDownLatch(1);
+		var release = new CountDownLatch(1);
+		var firstConnection = new AtomicLong();
+		var secondConnection = new AtomicLong();
+		try (var pool = Executors.newFixedThreadPool(3)) {
+			var blocker = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+				jobMapper.inputForUpdate(alice.id, queued.job().inputSnapshotId());
+				held.countDown();
+				try { assertThat(release.await(20, TimeUnit.SECONDS)).isTrue(); }
+				catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IllegalStateException(interrupted); }
+			}));
+			try {
+				assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+				var firstDelete = pool.submit(() -> deleteOnConnection(first.asset(), firstConnection));
+				var secondDelete = pool.submit(() -> deleteOnConnection(second.asset(), secondConnection));
+				var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+				int waiters = 0;
+				while (waiters < 2 && System.nanoTime() < deadline) {
+					waiters = db.queryForObject("""
+						SELECT COUNT(*) FROM information_schema.processlist WHERE DB=DATABASE() AND COMMAND='Query'
+							AND ID IN (?,?) AND INFO LIKE '%FROM job_input_snapshots%FOR UPDATE%' AND INFO LIKE ?
+						""", Integer.class, firstConnection.get(), secondConnection.get(), "%" + queued.job().inputSnapshotId() + "%");
+					if (waiters < 2) Thread.sleep(25);
+				}
+				assertThat(waiters).isEqualTo(2);
+				release.countDown();
+				blocker.get(10, TimeUnit.SECONDS);
+				var outcomes = new ArrayList<String>();
+				for (var deletion : List.of(firstDelete, secondDelete)) {
+					try { outcomes.add(deletion.get(10, TimeUnit.SECONDS)); }
+					catch (ExecutionException failed) {
+						if (failed.getCause() instanceof AppException conflict) outcomes.add(conflict.code());
+						else throw failed;
+					}
+				}
+				record("shared-input-concurrent-deletions", Map.of("actual_sql_waiters", waiters, "outcomes", outcomes,
+					"input", queued.job().inputSnapshotId(), "observation", "Both owning delete transactions blocked on the same input row"));
+				assertThat(outcomes).containsExactly("DELETING", "DELETING");
+				assertThat(jobs.get(alice.id, queued.job().id()).inputAvailable()).isFalse();
+				assertThat(assets.get(alice.id, first.asset().id()).deleteRequestedAt()).isNotNull();
+				assertThat(assets.get(alice.id, second.asset().id()).deleteRequestedAt()).isNotNull();
+			} finally { release.countDown(); }
+		}
+	}
+
+	private String deleteOnConnection(AssetModels.View asset, AtomicLong connection) {
+		return new TransactionTemplate(transactions).execute(tx -> {
+			connection.set(db.queryForObject("SELECT CONNECTION_ID()", Long.class));
+			return assets.delete(alice.id, asset.id(), UUID.randomUUID(), new AssetModels.VersionInput(asset.version())).state().name();
+		});
 	}
 
 	@Test void actualAssetDeletionPurgesEveryReviewRevisionWithoutResettingUnknownUsage() throws Exception {

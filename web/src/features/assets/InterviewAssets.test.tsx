@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { isCancelledError, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../App'
@@ -238,7 +238,21 @@ describe('owned interview originals', () => {
     const parseKey = ['material-parses', user.id, ready.id]
     const searchKey = ['evidence', user.id, 'search', application.id, interview.id, 'private']
     const otherKey = ['evidence', user.id, 'document', '77777777-7777-4777-8777-777777777777']
-    for (const key of [contentKey, parseKey, searchKey, otherKey]) queryClient.setQueryData(key, { text: 'synthetic cached private content' })
+    const analysisKey = ['analyses', user.id, 'detail', 'synthetic-review']
+    const analysisHistoryKey = ['analyses', user.id, 'history', 'synthetic-review']
+    const foreignAnalysisKey = ['analyses', '77777777-7777-4777-8777-777777777777', 'detail', 'foreign-review']
+    for (const key of [contentKey, parseKey, searchKey, otherKey, analysisKey, foreignAnalysisKey]) {
+      queryClient.setQueryData(key, { text: 'synthetic cached private content' })
+    }
+    let analysisSignal: AbortSignal | undefined
+    let releaseAnalysis: ((value: { text: string }) => void) | undefined
+    const analysis = queryClient.fetchQuery({
+      queryKey: analysisHistoryKey,
+      queryFn: ({ signal }) => {
+        analysisSignal = signal
+        return new Promise<{ text: string }>(resolve => { releaseAnalysis = resolve })
+      },
+    }).catch(error => error)
     let deleted = false
     let release: ((response: Response) => void) | undefined
     vi.stubGlobal('fetch', vi.fn(async (path: string) => {
@@ -258,13 +272,21 @@ describe('owned interview originals', () => {
     const events = userEvent.setup()
     mount()
     await events.click(await screen.findByRole('button', { name: '删除素材' }))
+    expect(screen.getByRole('group', { name: '确认删除素材' })).toHaveTextContent('关联复盘的输入、过程与报告')
     await events.click(screen.getByRole('button', { name: '确认删除' }))
     await waitFor(() => expect(release).toBeDefined())
     expect(screen.getByRole('article')).toHaveTextContent('正在清理素材')
     expect(screen.queryByRole('button', { name: '下载已核验原件' })).not.toBeInTheDocument()
-    for (const key of [contentKey, parseKey, searchKey]) expect(queryClient.getQueryData(key)).toBeUndefined()
+    for (const key of [contentKey, parseKey, searchKey, analysisKey, analysisHistoryKey]) expect(queryClient.getQueryData(key)).toBeUndefined()
     expect(queryClient.getQueryData(otherKey)).toEqual({ text: 'synthetic cached private content' })
-    await act(async () => { release?.(Response.json({ items: records, next_cursor: null })) })
+    expect(queryClient.getQueryData(foreignAnalysisKey)).toEqual({ text: 'synthetic cached private content' })
+    expect(analysisSignal?.aborted).toBe(true)
+    expect(isCancelledError(await analysis)).toBe(true)
+    await act(async () => {
+      releaseAnalysis?.({ text: 'synthetic late private report' })
+      release?.(Response.json({ items: records, next_cursor: null }))
+    })
+    expect(queryClient.getQueryData(analysisHistoryKey)).toBeUndefined()
   })
 
   it('rejects a successful deletion label without a complete durable progress record', async () => {

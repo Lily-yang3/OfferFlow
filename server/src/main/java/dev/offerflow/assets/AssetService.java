@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 import tools.jackson.databind.json.JsonMapper;
+import dev.offerflow.agents.AgentCleanup;
 import dev.offerflow.common.AppException;
 import dev.offerflow.common.IdempotencyMapper;
 import dev.offerflow.common.ListQuery;
@@ -32,11 +33,14 @@ public class AssetService {
 	private final AssetMapper mapper;
 	private final JobMapper jobMapper;
 	private final JobService jobs;
+	private final AgentCleanup agentCleanup;
 	private final IdempotencyMapper idempotency;
 	private final JsonMapper json;
 
-	public AssetService(AssetMapper mapper, JobMapper jobMapper, JobService jobs, IdempotencyMapper idempotency, JsonMapper json) {
-		this.mapper = mapper; this.jobMapper = jobMapper; this.jobs = jobs; this.idempotency = idempotency; this.json = json;
+	public AssetService(AssetMapper mapper, JobMapper jobMapper, JobService jobs, AgentCleanup agentCleanup,
+			IdempotencyMapper idempotency, JsonMapper json) {
+		this.mapper = mapper; this.jobMapper = jobMapper; this.jobs = jobs; this.agentCleanup = agentCleanup;
+		this.idempotency = idempotency; this.json = json;
 	}
 
 	public View initialize(@NotNull UUID owner, @NotNull UUID key, @NotNull @Valid Initialize input) {
@@ -248,6 +252,10 @@ public class AssetService {
 			throw new IllegalStateException("Derived cleanup requires a committed original barrier");
 		}
 		invalidateDerived(row);
+		agentCleanup.purgeForAsset(row.ownerId(), row.id());
+		for (var reference : agentCleanup.references(row.ownerId(), row.id())) {
+			changed(mapper.purgeInput(row.ownerId(), reference.jobId()));
+		}
 		for (var id : mapper.derivedJobs(row.ownerId(), row.id(), row.cleanupJobId())) {
 			if (jobs.get(row.ownerId(), id).inputAvailable()) throw new IllegalStateException("Cannot purge a live job input");
 			changed(mapper.purgeInput(row.ownerId(), id));
@@ -270,6 +278,7 @@ public class AssetService {
 
 	private void invalidateDerived(Row row) {
 		if (row.deleteRequestedAt() == null) throw new IllegalStateException("Derived invalidation requires a tombstone");
+		agentCleanup.invalidateForAsset(row.ownerId(), row.id());
 		for (var id : mapper.derivedJobs(row.ownerId(), row.id(), row.cleanupJobId())) {
 			var job = jobs.get(row.ownerId(), id);
 			if (job.inputAvailable()) jobs.invalidateInput(row.ownerId(), job.inputSnapshotId(), job.inputRevision());
