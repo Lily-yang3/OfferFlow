@@ -307,7 +307,7 @@ describe('persistent simulated analyses', () => {
         unknown_micros: 4000000, calls: 8, call_limit: 8, remaining_micros: 0 } })
     fetcher(); mount()
     await screen.findByRole('heading', { name: '本次执行失败' })
-    expect(screen.getByText(/模拟预算不足/)).toBeVisible()
+    expect(screen.getByText('预算不足。本次运行及账号 / 全局日额度共同约束调用；不会绕过预算继续执行。')).toBeVisible()
     expect(screen.getByText('未知 · 仍占额度').parentElement).toHaveTextContent('4')
     expect(screen.getByText('服务端剩余额度').parentElement).toHaveTextContent('0 / 8')
     expect(screen.queryByRole('button', { name: '重试本次复盘' })).not.toBeInTheDocument()
