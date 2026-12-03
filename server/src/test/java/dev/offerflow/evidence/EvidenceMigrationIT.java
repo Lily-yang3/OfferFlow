@@ -43,9 +43,9 @@ class EvidenceMigrationIT {
 			db.update("INSERT INTO interviews (id,owner_id,application_id,round_name,status,version,created_at,updated_at) VALUES (?,?,?,'Retained round','COMPLETED',2,'2026-01-01','2026-01-02')", interview, owner, application);
 			db.update("""
 				INSERT INTO assets (id,owner_id,application_id,interview_id,file_name,declared_content_type,kind,expected_bytes,
-				object_key,upload_state,sha256,received_bytes,version,created_at,updated_at,upload_expires_at)
-				VALUES (?,?,?,?,'retained.pdf','application/pdf','PDF',100,?,'STORED',?,100,3,'2026-01-01','2026-01-02','2027-01-01')
-				""", asset, owner, application, interview, "synthetic/" + UUID.randomUUID(), "a".repeat(64));
+				object_key,upload_state,upload_token,sha256,received_bytes,version,created_at,updated_at,upload_expires_at)
+				VALUES (?,?,?,?,'retained.pdf','application/pdf','PDF',100,?,'STORED',?,?,100,3,'2026-01-01','2026-01-02','2027-01-01')
+				""", asset, owner, application, interview, "synthetic/" + UUID.randomUUID(), UUID.randomUUID().toString(), "a".repeat(64));
 			db.update("INSERT INTO job_input_snapshots (id,owner_id,content_hash,content,created_at) VALUES (?,?,?,'{\"synthetic_legacy_fixture\":true}','2026-01-01')",
 				input, owner, "b".repeat(64));
 			db.update("""

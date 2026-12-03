@@ -3,6 +3,7 @@ package dev.offerflow.parsing;
 import java.net.*;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -633,20 +634,29 @@ class ParsingCoreIT {
 				int waits;
 				do {
 					waits = db.queryForObject("""
-						SELECT COUNT(*) FROM performance_schema.data_lock_waits w
-						JOIN performance_schema.data_locks b ON b.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID
-						WHERE b.OBJECT_SCHEMA=DATABASE() AND b.OBJECT_NAME='assets'
-						""", Integer.class);
+						SELECT COUNT(*) FROM information_schema.processlist
+						WHERE DB=DATABASE() AND COMMAND='Query' AND ID<>CONNECTION_ID()
+						AND INFO LIKE '%FROM assets%FOR UPDATE%' AND INFO LIKE ?
+						""", Integer.class, "%" + asset.id() + "%");
 					if (waits == 0) Thread.sleep(40);
 				} while (waits == 0 && System.nanoTime() < deadline);
 				assertThat(waits).isGreaterThan(0);
+				var incompleteWhileHeld = !importing.isDone();
+				assertThat(incompleteWhileHeld).isTrue();
 				release.countDown();
 				deletion.get(10, TimeUnit.SECONDS);
-				assertThat(importing.get(10, TimeUnit.SECONDS)).isEqualTo("NOT_FOUND");
+				var outcome = importing.get(10, TimeUnit.SECONDS);
+				assertThat(outcome).isEqualTo("NOT_FOUND");
+				assertThat(count("evidence_documents", alice.id)).isZero();
+				var keys = db.queryForObject("SELECT COUNT(*) FROM idempotency_records WHERE owner_id=? AND operation='IMPORT_EVIDENCE'", Integer.class, alice.id.toString());
+				assertThat(keys).isZero();
+				Files.writeString(Path.of("target/evidence-lock-evidence.json"), json.writeValueAsString(Map.of(
+					"schema", db.queryForObject("SELECT DATABASE()", String.class), "asset", asset.id(),
+					"active_for_update_queries_on_held_asset", waits, "observer_connection_excluded", true,
+					"import_incomplete_before_release", incompleteWhileHeld, "after_deletion_commit", outcome,
+					"remaining_import_keys", keys)));
 			} finally { release.countDown(); }
 		}
-		assertThat(count("evidence_documents", alice.id)).isZero();
-		assertThat(db.queryForObject("SELECT COUNT(*) FROM idempotency_records WHERE owner_id=? AND operation='IMPORT_EVIDENCE'", Integer.class, alice.id.toString())).isZero();
 	}
 
 	@Test void evidenceInvalidatedParsingAndVerificationInputsDisappearBeforeSearchPagination() {
