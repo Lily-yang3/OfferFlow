@@ -38,9 +38,10 @@ public class PlanProposalService {
 				}
 			}
 			var text = recommendation.text();
-			var end = Math.min(160, text.length());
-			if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))) end--;
-			items.add(new Item(UUID.randomUUID(), text.substring(0, end), null, text, index,
+			var title = text.strip();
+			var end = Math.min(160, title.length());
+			if (end < title.length() && Character.isHighSurrogate(title.charAt(end - 1))) end--;
+			items.add(new Item(UUID.randomUUID(), title.substring(0, end), null, text, index,
 				parameters.durationMinutes(), parameters.deadline() == null ? null : parameters.deadline().atZone(zone).toOffsetDateTime(),
 				slot, List.of()));
 		}

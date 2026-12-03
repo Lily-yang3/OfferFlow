@@ -2,11 +2,14 @@ package dev.offerflow.plans;
 
 import java.time.*;
 import java.util.*;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import dev.offerflow.agents.AgentModels;
+import dev.offerflow.agents.AgentRules;
 import dev.offerflow.calendar.CalendarModels.*;
+import dev.offerflow.learning.LearningModels;
 import dev.offerflow.plans.PlanModels.*;
 import static org.assertj.core.api.Assertions.*;
 
@@ -16,6 +19,30 @@ class PlanProposalServiceTest {
 	private final AgentModels.Report report = new AgentModels.Report(1, "demo-agent-v1", true, List.of(), List.of(),
 		List.of(new AgentModels.Statement("Synthetic recommendation", List.of())), List.of(), List.of());
 	private final AgentModels.InputRequest input = new AgentModels.InputRequest("Synthetic", 0L, 0L, 1, List.of(), false, false, START, START.plusSeconds(86400));
+
+	@Test void validReportLeadingWhitespaceCannotProduceABlankFormalTaskTitle() {
+		var citation = new AgentModels.Citation(UUID.randomUUID(), UUID.randomUUID());
+		var titlePrefix = "Practice ".repeat(17) + "design";
+		var recommendation = new AgentModels.Statement(" ".repeat(160) + titlePrefix + "\uD83D\uDE80 extra practice\t\n", List.of(citation));
+		var context = new AgentModels.Statement("Synthetic cited context", List.of(citation));
+		var validReport = new AgentModels.Report(1, AgentRules.VERSION, true, List.of(context), List.of(context),
+			List.of(recommendation), List.of(), List.of(citation));
+		assertThatCode(() -> AgentRules.report(validReport)).doesNotThrowAnyException();
+
+		var calendar = calendar(List.of(window(0, 120)), List.of());
+		var draft = proposals.propose(validReport, parameters(30, 120), calendar, START.minusSeconds(1));
+		var item = draft.items().getFirst();
+		assertThat(proposals.assess(draft, validReport, input, calendar, START.minusSeconds(1))).singleElement().satisfies(assessment -> {
+			assertThat(assessment.issues()).isEmpty();
+			assertThat(assessment.sources()).containsExactly(citation);
+		});
+		assertThat(item.reason()).isEqualTo(recommendation.text());
+		assertThat(draft.report()).isSameAs(validReport);
+		try (var factory = Validation.buildDefaultValidatorFactory()) {
+			assertThat(factory.getValidator().validate(new LearningModels.TaskInput(item.title(), item.notes(), null, null))).isEmpty();
+		}
+		assertThat(item.title()).isEqualTo(titlePrefix);
+	}
 
 	@Test void conf003EmptyCalendarProducesAnExplainedUnscheduledDraftRatherThanAllDayAvailability() {
 		var calendar = calendar(List.of(), List.of());
