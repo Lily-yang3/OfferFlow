@@ -5,6 +5,7 @@ import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -110,7 +111,7 @@ class AssetDeletionMigrationIT {
 			assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(() ->
 				db.update("UPDATE assets SET derived_purged_at=UTC_TIMESTAMP(6) WHERE id=?", live))
 				.satisfies(failure -> {
-					assertThat(failure.getSQLException()).isNotNull();
+					Assertions.assertNotNull(failure.getSQLException());
 					assertThat(failure.getSQLException().getErrorCode()).isEqualTo(3819);
 					assertThat(failure.getSQLException().getMessage()).contains("ck_asset_derived_cleanup");
 				});

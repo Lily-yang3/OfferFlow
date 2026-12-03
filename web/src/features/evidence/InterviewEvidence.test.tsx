@@ -320,7 +320,9 @@ describe('versioned simulated evidence', () => {
   it('rechecks a cached source on return instead of showing a deleted original as current', async () => {
     queryClient.setQueryData(['evidence', user.id, 'asset', asset.id], asset)
     queryClient.setQueryData(['evidence', user.id, 'document', asset.id], { document: initial })
-    selectedAsset = { ...asset, state: 'DELETED', delete_requested_at: '2026-01-01T13:00:00Z', can_download: false }
+    selectedAsset = { ...asset, state: 'DELETED', version: asset.version + 2, file_name: '已删除素材', media: null,
+      declared_content_type: null, delete_requested_at: '2026-01-01T13:00:00Z', can_download: false,
+      deletion: { original_erased: true, derived_purged: true, derived_purged_at: '2026-01-01T13:01:00Z' } }
     fetcher()
     mount()
     expect(await screen.findByRole('alert')).toHaveTextContent('已经进入删除流程')
