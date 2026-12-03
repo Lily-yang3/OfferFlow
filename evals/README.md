@@ -485,3 +485,26 @@ temporary extraction/self-test copies were removed; actual runs and worktree
 remain. The original four run seals, eleven inherited record files, two old
 archives and two old indexes were also checked unchanged. No download,
 production/API/web/dependency change, service operation or publication occurred.
+
+### Current-mainline rebind
+
+[runner-integration-v2.json](records/runner-integration-v2.json) records the
+separate mainline execution of the accepted `d8158ea` increment. Its sixteen files
+were transplanted byte-for-byte as `1827341`. The only stale recipe input was the
+current POM's additional `ReminderSchedulerIT` unit exclusion. Both original
+bindings actually rejected that mismatch before Maven, with zero Java tests;
+their errors, source copies and external seals remain unchanged.
+
+CR-EVAL-RUNNER-006 and CR-EVAL-PARSING-003 review that difference and preserve all
+case/selector/oracle semantics. The new binding was frozen as `935eb73` before
+the **40/40** framework self-tests and two actual offline application runs:
+calendar **8/8 methods, 2 unit designs, 78 not_run**; separately parsing/budget
+**16/16 methods in six classes, 4 unit designs, 76 not_run**. Each result is
+`partial`, has its own nonce and original external seal, and is not a combined
+six-design or full eighty-design execution.
+
+All 315 tracked source files and the existing JAR/50 dist files remained
+unchanged during execution; each application's before/after runtime identities
+also matched. No service, database, browser, provider, quality experiment or
+publication was involved. Subsequent relevant source or POM changes require a
+new review/binding; these results belong to `935eb73`, not a later combination.

@@ -1,0 +1,144 @@
+{
+  "schema_version": "offerflow-runner-integration-record/1",
+  "source_revision": "935eb73fda8601075a531562ad2a094a6cfce9db",
+  "imports": [
+    {
+      "original": "d8158ea608ec9db1b70e17141bdbfeee12369a07",
+      "local": "182734144cce8d3e3c6554b32bd926822e7592fc",
+      "scope": "Sixteen accepted evals/test files, byte-identical; no extra parent history, production or dependency changes"
+    }
+  ],
+  "binding_commit": "935eb73fda8601075a531562ad2a094a6cfce9db",
+  "reviews": [
+    {
+      "record": "evals/records/runner-review-v6.json",
+      "sha256": "26676581b9188027a4415c85e76e281555ee3eab2198c8437d2fe82cd14b2e19",
+      "review_pins": 19,
+      "application_pins": 7
+    },
+    {
+      "record": "evals/records/parsing-review-v3.json",
+      "sha256": "672f68672329b02d9ee464e914ee5c50dede3e0b51ed9ba19a1e50c631370eed",
+      "review_pins": 43,
+      "application_pins": 31
+    }
+  ],
+  "review_boundary": "Direct integration self-review of the sole POM pin difference and accepted assertion additions, inheriting byte-identical accepted runner/application reviews; not a new independent full-code review.",
+  "chronology": [
+    "Freeze the exact d815 transplant as 1827341; compare all sixteen files and both complete recipe pin sets.",
+    "Identify the one changed recipe input: current POM adds ReminderSchedulerIT to ordinary unit excludes. Do not replace it with the historical POM or weaken exact selectors.",
+    "Run both old bindings on the current mainline: each rejects before runtime probes/Maven with zero Java tests. Preserve original sources, errors, seals and complete raw output.",
+    "Create CR-EVAL-RUNNER-006 and CR-EVAL-PARSING-003; change only review references, application baseline and POM pins. Correct a directly observed digest transcription before tests, and mechanically check all required pins and unchanged case semantics.",
+    "Freeze the four-file rebind as 935eb73; run all forty self-tests and registry validation, then two separate actual offline Maven recipes.",
+    "Verify every stale/new result with its originally emitted external seal; directly inspect fresh XML nonces/counts, before-after runtime identity and complete tracked-source/live-artifact preservation.",
+    "Record outcomes in a later documentation-only commit without relabeling the executing source revision."
+  ],
+  "expected_refusals": [
+    {
+      "directory": ".cache/verification/runner-rebind-2026-12-03/calendar-stale-v1/run",
+      "run_id": "308f3def-7921-4f5f-ab8f-efbff756201f",
+      "result_sha256": "5a189b03fbbf1843fba06324c1c5247b446b3228fafac37ee8f413878bb04d3e",
+      "cli_exit_code": 1,
+      "mapped_errors": 2,
+      "not_run": 78,
+      "application_tests": 0
+    },
+    {
+      "directory": ".cache/verification/runner-rebind-2026-12-03/parsing-stale-v1/run",
+      "run_id": "54aa19ff-ba3d-40a4-bcd4-c4a042ae7a9c",
+      "result_sha256": "53ae313d83c9445fd8b41b4393540410b91aa8349c7e785329f4a5a1c408caf1",
+      "cli_exit_code": 1,
+      "mapped_errors": 4,
+      "not_run": 76,
+      "application_tests": 0
+    }
+  ],
+  "self_tests": {
+    "command": "node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs evals/review-binding.test.mjs",
+    "directory": ".cache/verification/runner-rebind-2026-12-03/self-green-v1",
+    "passed": 40,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "composition": {"foundation":14,"runner":21,"semantic_review_archive":5},
+    "tap_sha256": "2826b03545aae9a5f5146043649103d624042fe5a5cefed65b587e82cbd27e78"
+  },
+  "registry_validation": {
+    "command": "node evals/cli.mjs validate",
+    "directory": ".cache/verification/runner-rebind-2026-12-03/registry-v1",
+    "registry_designs": 80,
+    "not_run": 80,
+    "legacy_fixtures": 8,
+    "design_links": 17,
+    "application_tests": 0,
+    "stdout_sha256": "77b14c00c6204d4a7544bc6c48dddda16650572e42aa4e4e7c86b1966c94f766"
+  },
+  "application_runs": [
+    {
+      "recipe": "calendar-rules-unit",
+      "command": "node evals/cli.mjs run --config .cache/verification/runner-rebind-2026-12-03/local-config.json --recipe calendar-rules-unit --out .cache/verification/runner-rebind-2026-12-03/calendar-green-v1/run",
+      "directory": ".cache/verification/runner-rebind-2026-12-03/calendar-green-v1/run",
+      "run_id_and_nonce": "8fcb3541-d0e2-48fa-a78c-075347c141a6",
+      "result_sha256": "0b53cf553872576664cfbc1548d7fb9fd2d31f7f8a5ad13b7377ee2bb7bcb5d4",
+      "source_sha256": "5313c3401e6222dfe8769c5860cb9a17b3ba18f91bf881ce2102ad00694cdc7d",
+      "source_manifest_sha256": "eaab86cdee3b042d84bf1871f4681232160d3f14797e2f2d63a3262e39a6e8e0",
+      "started_at": "2026-12-03T10:18:03.028Z",
+      "finished_at": "2026-12-03T10:18:09.193Z",
+      "maven_duration_ms": 5175,
+      "exit_code": 0,
+      "outcome": "partial",
+      "tests_passed": 8,
+      "classes": 1,
+      "mapped_designs_passed": ["CONF-001","CONF-005"],
+      "not_run_designs": 78,
+      "external_seal_verification": "verified"
+    },
+    {
+      "recipe": "parsing-budget-unit",
+      "command": "node evals/cli.mjs run --config .cache/verification/runner-rebind-2026-12-03/local-config.json --recipe parsing-budget-unit --out .cache/verification/runner-rebind-2026-12-03/parsing-green-v1/run",
+      "directory": ".cache/verification/runner-rebind-2026-12-03/parsing-green-v1/run",
+      "run_id_and_nonce": "80fd70fe-6a62-4dc2-854c-f35905d91cda",
+      "result_sha256": "8759b53a339bf18242b96b563f62b932c165e37af007161293556ef730ba6bd8",
+      "source_sha256": "15b2af2ecbaafeb73201ca03156236c2b7e4903c7aa97548ebfdb68997815d65",
+      "source_manifest_sha256": "06385ad9decaa151d2bd12c65142b21d79b7acb16c277f675ca701f74def1c13",
+      "started_at": "2026-12-03T10:18:03.028Z",
+      "finished_at": "2026-12-03T10:18:09.825Z",
+      "maven_duration_ms": 5899,
+      "exit_code": 0,
+      "outcome": "partial",
+      "tests_passed": 16,
+      "classes": 6,
+      "mapped_designs_passed": ["UPLOAD-011","JOB-010","BUD-001","BUD-005"],
+      "not_run_designs": 76,
+      "external_seal_verification": "verified"
+    }
+  ],
+  "source_and_runtime": {
+    "tracked_files": 315,
+    "tracked_source_digest": "278bf3cf942971e165bbd7d86b65e148b6954f0171ebebcef8e4d2161b92b624",
+    "dirty_sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+    "runtime_input_and_after_sha256": "673110bc44f67d7feb0df5a23c9c0c78d731a84fb201882053ab384edd837a17",
+    "helper_sha256": "fdbe4f99fcfe436d6d9e6aea3afdbb5254fb7e0165a66eabf6515ab514bacefa",
+    "sources_unchanged_during_each_execution": true,
+    "runtime_inputs_unchanged_during_each_application_execution": true,
+    "protected_files": 51,
+    "protected_jar_sha256": "b20c28bfcf5ea790138571b106be0fc4a681d0a8d90cdf23b004e752d12d7298",
+    "protected_dist_files": 50,
+    "protected_artifacts_unchanged": true
+  },
+  "evidence_directory": ".cache/verification/runner-rebind-2026-12-03",
+  "previous_mainline_archive": {
+    "directory": ".cache/verification/runner-integration-2026-12-03/calendar-v1",
+    "original_result_sha256": "7a1bbc948d62f5345f5cb3b6490e201029a996c16d25120bb47760c23d1f2297",
+    "current_cli_verification": "verified",
+    "receipt": ".cache/verification/runner-rebind-2026-12-03/previous-mainline-verification.json",
+    "boundary": "Read-only verification of the original archive; no historical application rerun or current-source pass is inferred."
+  },
+  "boundaries": [
+    "The two application results are separate current-mainline unit invocations, not a combined six-design or eighty-design run.",
+    "Forty framework self-tests are not application-design passes. Registry records remain eighty not_run; actual outcomes are separate.",
+    "No DB/HTTP/browser/provider/quality/model execution, business writes, service switch, root package build, downloads, push or PR.",
+    "The existing d590 local preview remains unchanged. This source-side slice does not accept T18/T20/T21 combinations or close full T23/T25/T26/T29/system work.",
+    "Any later relevant source/POM/selector/oracle change requires another review and binding; this result must not be relabeled as evidence for that later tree."
+  ]
+}
