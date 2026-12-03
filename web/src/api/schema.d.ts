@@ -1112,10 +1112,505 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/capabilities": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["agentCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Persist a simulated single-agent run, exact versioned source selection and existing Job/Outbox together.
+         *     A null evidence revision is an explicit missing selection, not "use latest". At least one source must be required.
+         *     Missing required evidence, JD or resume produces WAITING_INPUT, never a complete analysis of a silently reduced scope.
+         *     Source locks are ordered by asset UUID before context/input/job locks. No formal task, calendar event or reminder is created.
+         */
+        post: operations["createAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        /** @description Durable state and bounded action summaries. Every read rechecks source tombstones. Historical report text never changes when a source is revised; outdated and outdated_reasons identify stale results. Deleted or foreign runs return 404. */
+        get: operations["analysis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get: operations["analysisExecutionHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{id}/actions/{action}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                action: string;
+            };
+            cookie?: never;
+        };
+        get: operations["analysisAction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{id}/interviews/{interview}/analyses": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                interview: string;
+            };
+            cookie?: never;
+        };
+        get: operations["interviewAnalyses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Only WAITING_INPUT may resume. Requires a changed, explicitly selected current input and run version. Appends an input revision and job on the same run; model/tool/time/budget counters are never reset. Waiting has no active Worker or held execution slot. */
+        post: operations["resumeAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires can_retry and current run version. Reuses valid persisted checkpoints and all cumulative counters; unknown charges remain held. Only recoverable execution/timeout/concurrency failures, cancellation or exhausted dispatch permit retry. An already complete terminal checkpoint may be finalized with zero new calls even when its request allowance is exhausted. Permanent invalid citations/tools and limits without a reusable terminal checkpoint do not permit retry. Outdated captured evidence or case-context versions return HTTP 409 with AGENT_SOURCE_OUTDATED; no new execution, usage reservation or failed idempotency reservation is retained. */
+        post: operations["retryAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel an active or waiting run using its current version. Late model/tool results cannot publish. Actual invocation usage may still settle; neither cancellation nor lease expiry alone releases an unknown physical invocation slot or unknown fees. */
+        post: operations["cancelAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/usage/slots": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["invocationSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/usage/slots/{step}/{generation}/recover": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                step: string;
+                generation: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Protected, holder/version-bound and idempotent recovery for the local deterministic demo only.
+         *     The server must acquire the original private OS proof-file lock and verify the recorded PID/start identity has exited;
+         *     an active lease, still-live process, missing/corrupt proof or unsupported external processor is rejected.
+         *     Removes only the exact generation/worker/runtime slot, records the proof audit and uses existing expired-job recovery.
+         *     Does not settle, zero, release or reset unknown fees, request counts, active-time counters or replacement slots.
+         *     API and Worker must share a trusted local host and canonical, non-symlinked proof directory; absence of proof fails closed.
+         */
+        post: operations["recoverLocalInvocationSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentLimits: {
+            /** @constant */
+            model_requests: 8;
+            /** @constant */
+            tool_calls: 20;
+            /** @constant */
+            active_millis: 180000;
+            /** @constant */
+            owner_concurrency: 2;
+            /** @constant */
+            global_concurrency: 4;
+        };
+        AgentCapabilities: {
+            demo_enabled: boolean;
+            /** @constant */
+            real_provider_enabled: false;
+            /** @constant */
+            spring_ai_integrated: false;
+            /** @constant */
+            adapter: "DETERMINISTIC_JAVA_STUB";
+            /** @constant */
+            model_version: "demo-agent-v1";
+            /** @constant */
+            image_inspection_supported: false;
+            tools: ("get_case_context" | "search_evidence" | "get_evidence_detail" | "get_calendar" | "propose_slots" | "get_learning_history")[];
+            defaults: components["schemas"]["AgentLimits"];
+        };
+        /**
+         * @description Explicit local simulation/fault scenarios, never quality measurements of uploaded material.
+         * @enum {string}
+         */
+        AgentScenario: "SUCCESS" | "REPAIR_ONCE" | "INVALID_RESPONSE" | "TIMEOUT_UNKNOWN" | "LOOP_MODELS" | "LOOP_TOOLS" | "SLOW_SUCCESS";
+        AnalysisInput: {
+            goal: string;
+            /** Format: int64 */
+            application_version: number;
+            /** Format: int64 */
+            interview_version: number;
+            material_revision: number;
+            sources: {
+                /** Format: uuid */
+                asset_id: string;
+                /** Format: uuid */
+                revision_id?: string | null;
+                required: boolean;
+            }[];
+            require_jd: boolean;
+            require_resume: boolean;
+            /** Format: date-time */
+            calendar_from: string;
+            /**
+             * Format: date-time
+             * @description Exclusive upper bound; after calendar_from and at most 62 days later.
+             */
+            calendar_to: string;
+        };
+        CreateAnalysis: {
+            /** Format: uuid */
+            application_id: string;
+            /** Format: uuid */
+            interview_id: string;
+            input: components["schemas"]["AnalysisInput"];
+            scenario: components["schemas"]["AgentScenario"];
+            /** @constant */
+            demo_acknowledged: true;
+        };
+        AnalysisInputSnapshot: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** Format: uuid */
+            run_id: string;
+            revision: number;
+            /** @description Immutable serialized AnalysisInput; never silently rewritten to new source text. */
+            content_json: string | null;
+            content_sha256: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ReviewCitation: {
+            /** Format: uuid */
+            evidence_id: string;
+            /** Format: uuid */
+            revision_id: string;
+        };
+        ReviewStatement: {
+            text: string;
+            citations: components["schemas"]["ReviewCitation"][];
+        };
+        /** @description Observations, inferences and suggestions are distinct. Every cited pair must be owned, selected, valid and current at publication, and every required asset must be cited. Unknown or missing optional content remains an explicit limitation. Historic citations are never auto-replaced. */
+        StructuredReview: {
+            /** @constant */
+            schema_version: 1;
+            /** @constant */
+            model_version: "demo-agent-v1";
+            /** @constant */
+            simulated: true;
+            observations: components["schemas"]["ReviewStatement"][];
+            inferences: components["schemas"]["ReviewStatement"][];
+            recommendations: components["schemas"]["ReviewStatement"][];
+            missing_information: string[];
+            sources: components["schemas"]["ReviewCitation"][];
+        };
+        /** @enum {string|null} */
+        AgentProblem: null | "MODEL_LIMIT" | "TOOL_LIMIT" | "ACTIVE_TIME_LIMIT" | "BUDGET_EXCEEDED" | "CONCURRENCY_LIMIT" | "PRICE_UNKNOWN" | "TIMEOUT_UNKNOWN" | "INVALID_STRUCTURE" | "INVALID_CITATION" | "TOOL_NOT_ALLOWED" | "INVALID_TOOL_ARGUMENTS" | "UNSUPPORTED_CAPABILITY" | "SOURCE_OUTDATED" | "SOURCE_UNAVAILABLE" | "INPUT_UNAVAILABLE" | "EXECUTION_FAILED" | "DISPATCH_FAILED";
+        AnalysisAction: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            input_id: string;
+            sequence: number;
+            /** @enum {string} */
+            kind: "MODEL" | "TOOL";
+            name: string;
+            /** @enum {string} */
+            state: "STARTED" | "COMPLETED" | "REJECTED" | "UNKNOWN";
+            summary: string | null;
+            problem: components["schemas"]["AgentProblem"];
+            /** Format: uuid */
+            reservation_id: string | null;
+            elapsed_millis: number | null;
+            /** Format: date-time */
+            started_at: string;
+        };
+        /** @description Simulated credit ledger, not external currency spend. Model repair/retry/resume share this run allowance and the existing parsing owner/global daily ledger. UNKNOWN is held, not zero. */
+        AgentUsage: {
+            /** @constant */
+            currency: "DEMO_CREDIT";
+            /** @constant */
+            limit_micros: 8000000;
+            /** Format: int64 */
+            settled_micros: number;
+            /** Format: int64 */
+            reserved_micros: number;
+            /** Format: int64 */
+            unknown_micros: number;
+            calls: number;
+            /** @constant */
+            call_limit: 8;
+            /** Format: int64 */
+            remaining_micros: number;
+        };
+        Analysis: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            application_id: string;
+            /** Format: uuid */
+            interview_id: string;
+            /** Format: int64 */
+            version: number;
+            /** @enum {string} */
+            state: "QUEUED" | "RUNNING" | "RETRY_WAIT" | "WAITING_INPUT" | "COMPLETED" | "FAILED" | "CANCELLED" | "EXPIRED";
+            /** @constant */
+            model_version: "demo-agent-v1";
+            /** @constant */
+            simulated: true;
+            scenario: components["schemas"]["AgentScenario"];
+            input: components["schemas"]["AnalysisInputSnapshot"];
+            job: components["schemas"]["ProcessingJob"];
+            problem: components["schemas"]["AgentProblem"];
+            report: components["schemas"]["StructuredReview"] | null;
+            missing_information: string[];
+            outdated: boolean;
+            outdated_reasons: string[];
+            usage: components["schemas"]["AgentUsage"];
+            /** @description Completed measured time, active reserved allowance and conservative lost-action allowance are separate; their sum cannot exceed 180000. Queue/wait time does not reset or consume action allowance. */
+            activity: {
+                tool_calls: number;
+                active_millis: number;
+                held_millis: number;
+                unknown_millis: number;
+            };
+            limits: components["schemas"]["AgentLimits"];
+            actions: components["schemas"]["AnalysisAction"][];
+            can_retry: boolean;
+            can_resume: boolean;
+        };
+        AnalysisOutcome: {
+            /** Format: uuid */
+            run_id: string;
+            /** Format: uuid */
+            execution_id: string;
+            /** Format: uuid */
+            input_id: string;
+            /** Format: uuid */
+            final_action_id: string;
+            /** @constant */
+            model_version: "demo-agent-v1";
+            /** @constant */
+            simulated: true;
+            /** @enum {string} */
+            kind: "WAIT" | "REPORT";
+            report: components["schemas"]["StructuredReview"] | null;
+            missing_information: string[];
+        };
+        AnalysisHistoryItem: {
+            /** Format: uuid */
+            id: string;
+            sequence: number;
+            input: components["schemas"]["AnalysisInputSnapshot"];
+            job: components["schemas"]["ProcessingJob"];
+            outcome: components["schemas"]["AnalysisOutcome"] | null;
+            outdated: boolean;
+            outdated_reasons: string[];
+        };
+        InvocationSlot: {
+            /** Format: uuid */
+            job_id: string;
+            /** Format: int64 */
+            job_version: number;
+            /** Format: uuid */
+            step_id: string;
+            /** Format: int64 */
+            generation: number;
+            /** Format: uuid */
+            worker_id: string;
+            /** Format: uuid */
+            runtime_token: string;
+            /** @enum {string} */
+            state: "ACTIVE" | "UNKNOWN";
+        };
+        InvocationRecovery: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** Format: uuid */
+            job_id: string;
+            /** Format: uuid */
+            step_id: string;
+            /** Format: int64 */
+            generation: number;
+            /** Format: uuid */
+            worker_id: string;
+            /** Format: int64 */
+            job_version: number;
+            /** Format: uuid */
+            runtime_token: string;
+            /** Format: int64 */
+            process_id: number;
+            /** Format: date-time */
+            process_started_at: string;
+            /** @constant */
+            basis: "LOCAL_OS_LOCK_AND_PROCESS_EXIT";
+            /** Format: date-time */
+            created_at: string;
+        };
         ApiError: {
             code: string;
             message: string;
@@ -1882,6 +2377,26 @@ export interface components {
         };
     };
     responses: {
+        /** @description Explicitly simulated, source-bound persistent analysis. No report is returned until structure, exact references, current input and settled final invocation are checked in the fenced completion path. */
+        Analysis: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Analysis"];
+            };
+        };
+        /** @description Persistent analysis accepted or replayed; no synchronous success report is fabricated. */
+        AnalysisAccepted: {
+            headers: {
+                /** @description Canonical /api/analyses/{id} path */
+                Location?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Analysis"];
+            };
+        };
         /** @description Source-bound immutable revision and latest document version. All demo text, including manual edits, retains simulated provenance. A false current flag is not a current analysis input. */
         EvidenceDocument: {
             headers: {
@@ -3906,6 +4421,300 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvidenceReferencePage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    agentCapabilities: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Explicit deterministic simulation capabilities. No real vendor, image interpretation, Spring AI integration or automatic fallback. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCapabilities"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createAnalysis: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAnalysis"];
+            };
+        };
+        responses: {
+            202: components["responses"]["AnalysisAccepted"];
+            default: components["responses"]["Error"];
+        };
+    };
+    analysis: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Analysis"];
+            default: components["responses"]["Error"];
+        };
+    };
+    analysisExecutionHistory: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Append-only executions and explicit input revisions, with frozen outcomes and current invalidation status. Tombstoned runs return 404, not historic text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisHistoryItem"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    analysisAction: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-protected immutable model/tool action inputs and results, never hidden chain of thought. Tool result objects are operation-specific read projections. Tombstones prevent all new body reads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        action: components["schemas"]["AnalysisAction"];
+                        arguments: Record<string, never> | null;
+                        result: Record<string, never> | null;
+                        outdated: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    interviewAnalyses: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: number;
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                interview: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned live analyses ordered by created_at/id descending; deleted-source runs are excluded before pagination. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Analysis"][];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    resumeAnalysis: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    version: number;
+                    input: components["schemas"]["AnalysisInput"];
+                    /** @constant */
+                    demo_acknowledged: true;
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["AnalysisAccepted"];
+            default: components["responses"]["Error"];
+        };
+    };
+    retryAnalysis: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["AssetVersion"];
+        responses: {
+            202: components["responses"]["AnalysisAccepted"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelAnalysis: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["AssetVersion"];
+        responses: {
+            200: components["responses"]["Analysis"];
+            default: components["responses"]["Error"];
+        };
+    };
+    invocationSlots: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned shared parsing/agent invocation slots. UNKNOWN entries continue counting against both owner and global capacity; lease expiry is not physical termination. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        slots: components["schemas"]["InvocationSlot"][];
+                        /** @constant */
+                        owner_limit: 2;
+                        /** @constant */
+                        global_limit: 4;
+                        recovery_policy: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    recoverLocalInvocationSlot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                step: string;
+                generation: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    job_version: number;
+                    /** Format: uuid */
+                    worker_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Immutable recovery audit; same-key replay returns this original audit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvocationRecovery"];
                 };
             };
             default: components["responses"]["Error"];
