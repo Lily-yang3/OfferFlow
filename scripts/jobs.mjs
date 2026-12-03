@@ -130,13 +130,17 @@ async function main(command) {
 }
 
 export async function superviseWorker(child, signals = process) {
-  const handlers = new Map(['SIGINT', 'SIGTERM'].map(signal => [signal, () => child.kill(signal)]))
+  const requested = new Set()
+  const handlers = new Map(['SIGINT', 'SIGTERM'].map(signal => [signal, () => {
+    if (child.kill(signal)) requested.add(signal)
+  }]))
   for (const [signal, handler] of handlers) signals.once(signal, handler)
   try {
     await new Promise((resolve, reject) => {
       child.once('error', reject)
       child.once('exit', (code, signal) => {
-        if (code === 0 || signal === 'SIGTERM' || signal === 'SIGINT') resolve()
+        if (code === 0 || requested.has(signal) ||
+            (code === 130 && requested.has('SIGINT')) || (code === 143 && requested.has('SIGTERM'))) resolve()
         else reject(new Error(`Worker exited (${code ?? signal}); no automatic restart or retry loop was started.`))
       })
     })

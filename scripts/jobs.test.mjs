@@ -67,6 +67,15 @@ test('an unsolicited native termination remains a failure', { timeout: 5000 }, a
   assert.match(result.error.message, /Worker exited \(SIGTERM\)/)
 })
 
+test('a different native termination does not match the requested signal', { timeout: 5000 }, async t => {
+  const { child, signals, outcome } = await worker(t, 'process.on(\'SIGTERM\', () => process.kill(process.pid, \'SIGINT\'))')
+  signals.emit('SIGTERM')
+  const result = await outcome
+  assert.equal(result.ok, false)
+  assert.match(result.error.message, /Worker exited \(SIGINT\)/)
+  assert.equal(child.signalCode, 'SIGINT')
+})
+
 for (const code of [1, 130]) {
   test(`requesting SIGTERM does not excuse a different numeric exit ${code}`, { timeout: 5000 }, async t => {
     const { child, signals, outcome } = await worker(t, `process.on('SIGTERM', () => process.exit(${code}))`)

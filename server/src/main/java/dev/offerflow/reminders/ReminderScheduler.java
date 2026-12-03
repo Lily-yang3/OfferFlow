@@ -45,6 +45,7 @@ public final class ReminderScheduler implements AutoCloseable {
 		properties.setProperty("org.quartz.scheduler.skipUpdateCheck", "true");
 		properties.setProperty("org.quartz.scheduler.makeSchedulerThreadDaemon", "true");
 		properties.setProperty("org.quartz.scheduler.interruptJobsOnShutdown", "true");
+		properties.setProperty("org.quartz.scheduler.interruptJobsOnShutdownWithWait", "true");
 		properties.setProperty("org.quartz.threadPool.class", "org.quartz.simpl.SimpleThreadPool");
 		properties.setProperty("org.quartz.threadPool.threadCount", "1");
 		properties.setProperty("org.quartz.threadPool.makeThreadsDaemons", "true");
@@ -62,7 +63,7 @@ public final class ReminderScheduler implements AutoCloseable {
 				if (bundle.getJobDetail().getJobClass() != ReminderScanJob.class) {
 					throw new SchedulerException("Unexpected persisted reminder job class");
 				}
-				return new ReminderScanJob(reminders);
+				return new ReminderScanJob(reminders, closing::get);
 			});
 			var job = JobBuilder.newJob(ReminderScanJob.class).withIdentity(JOB).storeDurably().requestRecovery().build();
 			var trigger = TriggerBuilder.newTrigger().withIdentity(TRIGGER).forJob(JOB).startNow()
@@ -96,14 +97,17 @@ public final class ReminderScheduler implements AutoCloseable {
 		if (scheduler == null || !closing.compareAndSet(false, true)) return;
 		var shutdown = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("offerflow-reminder-shutdown").factory());
 		var completion = shutdown.submit(() -> {
-			scheduler.shutdown(false);
+			// Quartz joins its scheduling thread before interrupting jobs; free a busy single-worker pool first.
+			scheduler.standby();
+			scheduler.interrupt(JOB);
+			scheduler.shutdown(true);
 			return null;
 		});
 		shutdown.shutdown();
 		try {
 			completion.get(5, TimeUnit.SECONDS);
 			log.atInfo().addKeyValue("event", "reminder_scheduler_stopped")
-				.log("Scheduler stopped accepting triggers; interrupted in-flight work may need durable recovery");
+				.log("Scheduler and in-flight scans stopped; durable records remain available for recovery");
 		} catch (TimeoutException failure) {
 			completion.cancel(true);
 			log.atError().addKeyValue("event", "reminder_scheduler_stop_timeout").addKeyValue("limit_ms", 5000)

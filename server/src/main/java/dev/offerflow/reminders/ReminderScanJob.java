@@ -1,5 +1,6 @@
 package dev.offerflow.reminders;
 
+import java.util.function.BooleanSupplier;
 import org.quartz.DisallowConcurrentExecution;
 import org.quartz.InterruptableJob;
 import org.quartz.JobExecutionContext;
@@ -11,15 +12,25 @@ import org.slf4j.LoggerFactory;
 public final class ReminderScanJob implements InterruptableJob {
 	private static final Logger log = LoggerFactory.getLogger(ReminderScanJob.class);
 	private final ReminderMaintenance reminders;
+	private final BooleanSupplier stopping;
 	private volatile Thread executing;
-	public ReminderScanJob(ReminderMaintenance reminders) { this.reminders = reminders; }
+	private volatile boolean interrupted;
+	public ReminderScanJob(ReminderMaintenance reminders) { this(reminders, () -> false); }
+	ReminderScanJob(ReminderMaintenance reminders, BooleanSupplier stopping) {
+		this.reminders = reminders;
+		this.stopping = stopping;
+	}
 
 	@Override public void execute(JobExecutionContext context) throws JobExecutionException {
 		executing = Thread.currentThread();
-		log.atInfo().addKeyValue("event", "reminder_scan_started").addKeyValue("fire_id", context.getFireInstanceId())
-			.addKeyValue("recovering", context.isRecovering()).log("Starting bounded persistent reminder scan");
 		try {
-			if (Thread.currentThread().isInterrupted()) return;
+			if (interrupted || stopping.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+				log.atInfo().addKeyValue("event", "reminder_scan_skipped").addKeyValue("fire_id", context.getFireInstanceId())
+					.log("Stopping scheduler did not begin another reminder scan");
+				return;
+			}
+			log.atInfo().addKeyValue("event", "reminder_scan_started").addKeyValue("fire_id", context.getFireInstanceId())
+				.addKeyValue("recovering", context.isRecovering()).log("Starting bounded persistent reminder scan");
 			int changed = reminders.scan();
 			log.atInfo().addKeyValue("event", "reminder_scan_completed").addKeyValue("fire_id", context.getFireInstanceId())
 				.addKeyValue("changed", changed).log("Reminder scan committed its eligible per-record transitions");
@@ -32,6 +43,7 @@ public final class ReminderScanJob implements InterruptableJob {
 	}
 
 	@Override public void interrupt() {
+		interrupted = true;
 		var thread = executing;
 		if (thread != null) thread.interrupt();
 	}

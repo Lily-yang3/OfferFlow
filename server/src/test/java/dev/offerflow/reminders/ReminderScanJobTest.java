@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -57,6 +58,16 @@ class ReminderScanJobTest {
 		var maintenance = mock(ReminderMaintenance.class);
 		var job = new ReminderScanJob(maintenance);
 		job.interrupt();
+		job.execute(mock(JobExecutionContext.class));
+		verifyNoInteractions(maintenance);
+		assertThat(Thread.currentThread().isInterrupted()).isFalse();
+	}
+
+	@Test void aJobCreatedBeforeClosingCannotStartAfterTheSchedulerBeginsStopping() throws Exception {
+		var maintenance = mock(ReminderMaintenance.class);
+		var stopping = new AtomicBoolean();
+		var job = new ReminderScanJob(maintenance, stopping::get);
+		stopping.set(true);
 		job.execute(mock(JobExecutionContext.class));
 		verifyNoInteractions(maintenance);
 		assertThat(Thread.currentThread().isInterrupted()).isFalse();

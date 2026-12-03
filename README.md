@@ -187,6 +187,8 @@ node scripts/jobs.mjs stop-broker
 
 broker 使用固定 arm64 摘要、独立项目/卷与 `127.0.0.1:56777`，不发布管理端口，缺镜像就失败，不 pull。`status` 只报告 broker，不证明 Worker 活着。Worker 的 `job_runtime_ready` 表示当次实际连接就绪；Ctrl+C 可停止该进程。连接丢失或无法确定持久化/ack 结果时显式记录并退出，修复依赖后需再次明确启动；没有 SDK/操作系统自动重启或无限重试。打包前必须停止使用该 JAR 的自有 API 和 Worker。
 
+控制器只将**自己成功转发**的 SIGINT/SIGTERM 与对应的原生信号退出或 JVM 数值退出码 130/143 匹配；未请求的退出、转发失败和其他错误仍失败。正常退出码 0 保持成功。控制器退出成功不等于扫描已优雅结束，还需核对当次调度器停止、超时或失败日志。
+
 每次发布用独立 channel 关联 mandatory return 与 confirm；未路由退回不能因同时收到 ack 而算成功，确认不确定可用同 event ID 重发。消费确认在数据库权威决定之后；过早投递先持久重排同 event，再 ack，不采用无限 nack/requeue。该重排保留累计次数、有限发布额度和阶段执行预算；额度耗尽进入明确 `FAILED`，只能使用下述显式恢复。非法消息进入诊断死信队列，不自动重投。单机 durable 队列不是高可用，也不保证外部副作用或成本恰好一次。
 
 已提供受保护的 `GET /api/jobs/{id}`、`POST /api/jobs/{id}/cancel` 和 `POST /api/jobs/{id}/dispatches/{eventId}/retry`。重试体例如 `{"version":0}`，必须使用读取到的当前任务版本，沿用 Cookie、CSRF 和 `X-Expected-User`；仅允许仍有效的等待任务恢复当前已耗尽的派发。每次明确操作新增 8 次发布额度，保留原事件和累计次数，追加原子恢复审计；不重置阶段执行预算、不提前越过退避时间、不复活终态。请求成功只表示恢复排队，不表示已经发送或完成。当前没有通用创建任务的 HTTP 入口或任务运行页面。
@@ -201,7 +203,7 @@ MySQL 保存业务提醒；非 Web Worker 默认启动 Quartz JDBC 扫描，每 
 
 停机恢复只补面试开始前最近一项已到期提醒，较早项合并；面试已开始则过期，不再补发。改期、取消、完成或关闭使未生成的旧资格失效；已经生成的通知不撤回，保留原计划并标注变化。列表浏览与跳转不自动标已读；单独点击“标记已读”才持久保存首次阅读时间。首版只在站内保存，不发送邮件、短信或系统推送。
 
-调度器关闭时中断在途扫描，不等待整批完成；teardown 等待上限为 5 秒，超时/失败会明确记录，不能称为在途工作都完成。依赖失败退出后需按既有入口明确恢复 Worker；未完成的资格与检查点仍在数据库。没有引入操作系统自动重启、高可用承诺或对外副作用恰好一次承诺。
+调度器关闭时先停止接收新触发并中断当前扫描，再等待调度线程和已派发扫描退出，最后关闭 JDBC JobStore；不会继续启动下一批扫描。teardown 等待上限仍为 5 秒，超时/失败会明确记录，不能称为在途工作都完成。中断后可能保留待恢复的 Quartz 占用及业务检查点，不承诺每次停止都已释放所有持久记录。依赖失败退出后需按既有入口明确恢复 Worker。没有引入操作系统自动重启、高可用承诺或对外副作用恰好一次承诺。
 
 ## 面试素材：私有原件与真实核验
 
@@ -220,7 +222,7 @@ node scripts/assets.mjs status
 
 `.env.assets` 为 `0600` 且被忽略，不打印或提交。存储为 RustFS `1.0.7` 固定 arm64 镜像、专用卷与 `127.0.0.1:9007`，不发布 console；SDK 使用 `2.59.15` / URLConnection。离线构建校验工作区绑定的固定清单，使用签名本地 APT 源及 `--network=none --pull=false`，不在 macOS 安装媒体工具。新克隆没有这些被忽略的缓存或私有配置，不能直接把命令当作已准备环境。
 
-配置就绪后，按上节启动 API，并在另一个设置好 Java 25 的终端运行 `node scripts/jobs.mjs worker`。API 与 Worker 都读取素材配置，但不会互相启动。当前展示启用素材、模拟解析与模拟复盘，实际 `job_runtime_ready` 为 `handler_count=6`：核验、原件清理、派生净化、模拟解析、模拟复盘和提醒准备；日志报告总数，具体名称由注册源码核对。历史版本的 2/3/4 不能作为新版就绪断言。存储状态或 Web 绿灯不证明 Worker 已运行。Worker 前台进程用所属终端 Ctrl+C 停止；不要按进程名批量停止。`node scripts/assets.mjs stop-storage` 只停本工作区存储、保留卷和屏障，不应在处理期间随意执行。已知正常请求停止时的 Quartz 错误与控制器 143 分类仍待 T-29 修正，不把退出码 1 隐藏成成功。
+配置就绪后，按上节启动 API，并在另一个设置好 Java 25 的终端运行 `node scripts/jobs.mjs worker`。API 与 Worker 都读取素材配置，但不会互相启动。当前展示启用素材、模拟解析与模拟复盘，实际 `job_runtime_ready` 为 `handler_count=6`：核验、原件清理、派生净化、模拟解析、模拟复盘和提醒准备；日志报告总数，具体名称由注册源码核对。历史版本的 2/3/4 不能作为新版就绪断言。存储状态或 Web 绿灯不证明 Worker 已运行。Worker 前台进程用所属终端 Ctrl+C 停止；不要按进程名批量停止。`node scripts/assets.mjs stop-storage` 只停本工作区存储、保留卷和屏障，不应在处理期间随意执行。展示仍使用已发布的 T-14 包；当前源码的 T-29 停机修订尚未切换到这些运行进程，历史 Quartz 错误与控制器 143 误判记录继续保留。
 
 上传经后端有界暂存和完整 SHA-256，S3 条件创建不可复用键；浏览器没有 S3 凭据、PUT 授权或原件直链。真实 FFmpeg/Poppler 容器无网络、只读、非 root、无 DB/S3 凭据，限制 CPU/RAM/PID/临时空间/时间。核验通过后，代理每次核对完整原件字节与当前访问资格。删除立即阻止新读取，后台用永久零字节同键屏障替换活动原件，清理失败仍明确显示；不能撤回已开始的读取、已下载文件、备份或存储介质残留。
 
@@ -262,7 +264,7 @@ npm --prefix web run test:unit -- src/components/BackendHealth.test.tsx \
   src/features/assets/InterviewAssets.test.tsx src/features/notifications/NotificationFlows.test.tsx \
   src/features/parsing/MaterialParsing.test.tsx \
   src/features/evidence/InterviewEvidence.test.tsx src/App.test.tsx
-node --test scripts/local.test.mjs
+node --test scripts/local.test.mjs scripts/jobs.test.mjs
 ```
 
 后端单元（不启动 Spring/数据库）：
