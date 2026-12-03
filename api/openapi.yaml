@@ -1322,7 +1322,7 @@ paths:
         an active lease, still-live process, missing/corrupt proof or unsupported external processor is rejected.
         Removes only the exact generation/worker/runtime slot, records the proof audit and uses existing expired-job recovery.
         Does not settle, zero, release or reset unknown fees, request counts, active-time counters or replacement slots.
-        API and Worker must share a trusted local host/proof directory; absence of proof fails closed.
+        API and Worker must share a trusted local host and canonical, non-symlinked proof directory; absence of proof fails closed.
       parameters:
         - {$ref: '#/components/parameters/CsrfHeader'}
         - {$ref: '#/components/parameters/IdempotencyKey'}
