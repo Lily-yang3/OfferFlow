@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { parsingApi } from '../../api/parsing'
@@ -65,6 +65,7 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
   const [uncertain, setUncertain] = useState(false)
   const policyIdentity = provider === 'DEMO' ? 'DEMO' : consentIdentity(capability.data?.provider_policy)
   const acknowledged = policyIdentity !== null && acknowledgedPolicy === policyIdentity
+  useEffect(() => { setAcknowledgedPolicy(null) }, [policyIdentity])
   const attempt = useRef<{ input: CreateMaterialParse; key: string } | null>(null)
   const refresh = async () => { if (isCurrentUser(owner)) await cache.invalidateQueries({ queryKey: listKey }) }
   const create = useMutation({
@@ -139,7 +140,9 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
       <button className="button button--plain" disabled={create.isPending} onClick={() => create.mutate(true)}>重发同一解析请求</button></div>}
     <ErrorNotice error={records.error} onRetry={() => { void records.refetch() }} />
     {records.isPending && <Loading />}
-    {!records.isPending && !records.isError && !items.length && <p className="parsing-empty">还没有解析演示。确认模拟边界后，可选择一个场景查看完整处理过程。</p>}
+    {!records.isPending && !records.isError && !items.length && <p className="parsing-empty">{provider === 'DEMO'
+      ? '还没有解析演示。确认模拟边界后，可选择一个场景查看完整处理过程。'
+      : '还没有解析记录。核对当前配置与发送边界后，可明确发起协议解析。'}</p>}
     {!records.isError && <div className="parsing-records">{items.map(record =>
       <ParseRecord key={record.id} record={record} owner={owner} timeZone={timeZone}
         enabled={!capability.isError && (record.processor_version === 'demo-v1' ? capability.data?.demo_enabled === true : capability.data?.real_provider_enabled === true)}
@@ -165,7 +168,7 @@ function ParseRecord({ record, owner, timeZone, enabled, refresh }: {
     },
     onSettled: refresh,
   })
-  return <section className="parsing-record" aria-label="解析演示记录">
+  return <section className="parsing-record" aria-label={demo ? '解析演示记录' : '协议解析记录'}>
     <div className="parsing-record-heading"><h4>{record.problem === 'INPUT_UNAVAILABLE' ? '输入已失效' : (demo ? states : protocolStates)[record.job.state]}</h4>
       <span className="parsing-demo-badge">{demo ? '模拟 · 非原件内容' : record.simulated ? '本机协议桩 · 非真实识别' : '协议响应 · 待核对'}</span></div>
     <p className="muted">{new Date(record.created_at).toLocaleString('zh-CN', { timeZone })} · 原件版本 {record.source_version} · {record.processor_version}</p>

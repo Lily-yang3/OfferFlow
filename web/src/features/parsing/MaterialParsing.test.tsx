@@ -284,12 +284,18 @@ describe('explicit synthetic parsing', () => {
     await screen.findByText(/还没有解析演示/)
     await events.selectOptions(screen.getByLabelText('处理方式'), 'OPENAI')
     await events.click(screen.getByRole('checkbox'))
+    const originalPolicy = protocolPolicy
     protocolPolicy = { mode: 'EXTERNAL', policy_id: `openai-${'b'.repeat(40)}` }
     await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
     await screen.findByText(/已显示配置：EXTERNAL/)
     expect(screen.getByRole('checkbox')).not.toBeChecked()
     expect(screen.getByRole('button', { name: '开始协议解析' })).toBeDisabled()
     expect(writes).toHaveLength(0)
+    protocolPolicy = originalPolicy
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    await screen.findByText(/已显示配置：LOOPBACK/)
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: '开始协议解析' })).toBeDisabled()
     await events.click(screen.getByRole('checkbox'))
     protocolPolicy = { ...protocolPolicy, policy_id: `openai-${'c'.repeat(40)}` }
     await events.click(screen.getByRole('button', { name: '刷新解析状态' }))

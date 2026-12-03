@@ -250,12 +250,13 @@ public class EvidenceService {
 					|| !Objects.equals(fragment.endMillis(), segment.endMillis()) || !Objects.equals(fragment.page(), segment.page())) {
 				throw new IllegalStateException("Evidence source locator changed");
 			}
-			private static List<ParsingModels.Segment> evidenceSegments(ParsingModels.View source) {
-				var segments = source.result().segments();
-				return OpenAiSettings.PARSE_VERSION.equals(source.processorVersion())
-					? segments.stream().filter(part -> part.unrecognized() || !EvidenceRules.blank(part.text())).toList() : segments;
-			}
 		}
+	}
+
+	private static List<ParsingModels.Segment> evidenceSegments(ParsingModels.View source) {
+		var segments = source.result().segments();
+		return OpenAiSettings.PARSE_VERSION.equals(source.processorVersion())
+			? segments.stream().filter(part -> part.unrecognized() || !EvidenceRules.blank(part.text())).toList() : segments;
 	}
 
 	private RevisionRow current(DocumentRow document) {
