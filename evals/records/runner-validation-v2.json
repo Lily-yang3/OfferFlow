@@ -1,0 +1,117 @@
+{
+  "schema_version": "offerflow-local-validation-record/1",
+  "purpose": "Additive validation of mandatory registry/protocol review binding; not replacement of the original delivery record",
+  "parent_baseline": "453b973b867385d1eb5f1a25e6eacdfe1bc291af",
+  "application_source_baseline": "b0bc564a7eaaad2a9b1233e670b3524e9e013301",
+  "accepted_T12_baseline": "40b959fa0e06b1ce072a6a63b82378e19ee497d2",
+  "previous_record": "evals/records/runner-validation-v1.json",
+  "review": {
+    "file": "evals/records/runner-review-v3.json",
+    "id": "CR-EVAL-RUNNER-003",
+    "sha256": "9a9e96ad3791ec1d69d45399f89878ea6abb5383b69e83659f86995f9179ec48",
+    "method": "direct_self_review after coordinator's direct finding",
+    "frozen_before_execution": true,
+    "mandatory_reviewed_files": 19
+  },
+  "correctness_change": "A private snapshot of current registry/protocol bytes does not establish prior semantic review. Both entire files are now mandatory review.files pins; missing pins or changed bytes reject before runtime preparation. verify-run remains independent of current semantics and does not call the review gate.",
+  "reviewed_semantics": [
+    {"file": "evals/deterministic-cases.v1.jsonl", "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"},
+    {"file": "evals/protocol.md", "sha256": "4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"}
+  ],
+  "red_replay": {
+    "command": "node --test --test-reporter=tap .cache/eval-replay/semantics-453b973/evals/review-binding.test.mjs",
+    "preparation": "Local git archive of exact 453b973 evals/server sources into a disposable worktree-cache directory; add only the new standalone regression file. Original runner.mjs, runner.test.mjs, application mapping and CR-002 remain exact Git bytes.",
+    "regression_sha256": "d5f52bfdc3c513846c59ed1c52f9c501957454ce1979e85aaa10442284493408",
+    "prior_runner_sha256": "ad465c3a3e8423013afa902cddd8c6e1cf1a8fcc20008920ec931d206bdcb126",
+    "unchanged_prior_review_sha256": "d8d48d443d790c9d9a7000fb2a3bb6c6a2e86e264f91de4432c005daeb895d58",
+    "raw_directory": ".cache/eval-validation/semantics-red-v1",
+    "stdout_sha256": "ba1aa17e9493ed97a8028b0ab392ecb88f52b38bfbdc24d4ecc6e61ca7845e3f",
+    "expected_exit_code": 1,
+    "actual_exit_code": 1,
+    "tests": 3,
+    "passed": 1,
+    "failed": 2,
+    "skipped": 0,
+    "cancelled": 0,
+    "duration_ms": 749.329291,
+    "observed_failure": "Both fresh-CLI runs accepted schema-valid pre-load semantic edits through the old review gate and reached missing local Maven cache preparation. The new assertions requiring the semantic-file-specific review hash error failed with the recorded ENOENT instead. The sealed synthetic archive check passed.",
+    "boundary": "This reproduces the missing gate, not a measured business false pass. No cache is copied into synthetic workspaces; no Maven/application subprocess starts. No loadRun handle or old review bytes are modified. Temporary copies are cleaned after raw TAP diagnostics and source fingerprints are retained."
+  },
+  "green_regression": {
+    "command": "node --test --test-reporter=tap --test-name-pattern='reviewed semantic sources|rejects copied or edited load handles|rejects arbitrary command/config fields' evals/review-binding.test.mjs evals/runner.test.mjs",
+    "raw_directory": ".cache/eval-validation/semantics-green-v1",
+    "stdout_sha256": "ee600fcf690ff7c7ffdc1b826c8b008bff8f39d40bc3da99da52eb5d343aa08e",
+    "exit_code": 0,
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "duration_ms": 1052.977833,
+    "result": "Pre-load CONF-005 oracle and protocol edits each fail at the exact semantic hash check with unchanged copied mapping/review and zero execution. Omitting either pin fails the mandatory review-file set. A previously sealed synthetic archive remains verifiable after both live semantic sources change. Existing original-handle and command/option rejection checks pass.",
+    "boundary": "Targeted runner regressions only; not five system-design passes or a rerun of the previously recorded complete Node suite."
+  },
+  "real_application_run": {
+    "command": "node evals/cli.mjs run --config evals/local-config.example.json --out .cache/eval-runs/calendar-semantics-r1",
+    "directory": ".cache/eval-runs/calendar-semantics-r1",
+    "cli_record": ".cache/eval-validation/calendar-semantics-r1",
+    "run_id": "004cfa97-8885-448c-bf25-568b9027a747",
+    "result_sha256": "87d5f922f9cb209b3f4e7f873ef8a9cb47b469b6e086615d5b40bdf08569136f",
+    "source_revision": "453b973b867385d1eb5f1a25e6eacdfe1bc291af",
+    "source_sha256": "382b366b95c33043ef33043af9ef5b26f2e342d6d95db778ffd5d11b35c3cae1",
+    "dirty_sha256": "6672103ad15ebf875b7cf556f1a4a71ea493bb189c3c5474f8e791aa066840b9",
+    "started_at": "2026-12-03T04:26:55.139Z",
+    "finished_at": "2026-12-03T04:26:59.182Z",
+    "subprocess_duration_ms": 3323,
+    "exit_code": 0,
+    "outcome": "partial",
+    "issues": [],
+    "reported_application_tests": 8,
+    "reported_test_statuses": {"passed": 8, "failed": 0, "error": 0, "skipped": 0},
+    "passed_designs": ["CONF-001", "CONF-005"],
+    "not_run_designs": 78,
+    "sealed_artifacts": 530,
+    "raw_stdout": {"file": "test.stdout", "sha256": "0a8b9a559fa4a0d0bfc08af6eabde6d1453586f4932741f4ad3c07cee925e892"},
+    "raw_stderr": {"file": "test.stderr", "sha256": "ead7d7a6a467f2b2eb07a2a3ec98cfef92246b6877a6568effc923c367b6bd15"},
+    "raw_report": {"file": "raw-reports/TEST-dev.offerflow.calendar.CalendarRulesTest.xml", "sha256": "4745533e1f394dfcfdf7b3156f59a1127a96b7bc4be385ed09a0d3a95b3df06e"},
+    "boundary": "Exactly one new actual offline application recipe execution with unchanged original semantics. No historical application reruns, extra mappings or accumulated coverage."
+  },
+  "old_archive_current_semantics_probe": {
+    "command": "node .cache/eval-replay/changed-current-semantics/evals/cli.mjs verify-run --out '.cache/eval-runs/calendar space-r2' --seal 6d06f66164ae955b9eb28d2318e8cdc4785d3f86b2c7f7d4f7daa05d4abb6db3",
+    "preparation": "Copy current evals to a disposable cache directory, change CONF-005 oracle and protocol on disk while leaving CR-003 unchanged, then use that copy's actual CLI against the old real sealed run.",
+    "raw_directory": ".cache/eval-validation/archive-semantic-independence-v1",
+    "altered_registry_sha256": "ee0c4de47fc729c3f5f3d398f5a437e8914aedc90e3bd6527eff5e70b9c32fb0",
+    "altered_protocol_sha256": "259b01009e511acd0cc76cf3c1112aea05230c97013be213f809ed8bcfad509e",
+    "unchanged_review_sha256": "9a9e96ad3791ec1d69d45399f89878ea6abb5383b69e83659f86995f9179ec48",
+    "stdout_sha256": "26ac07d9ae0de364319c03e4fa93916978779bb9d778a2d730b7acf8282a9cbf",
+    "exit_code": 0,
+    "result": "archived_run_integrity_only: verified; old result seal and original partial outcome unchanged. Not an application rerun or semantic acceptance of the altered current sources."
+  },
+  "new_run_integrity": {
+    "command": "node evals/cli.mjs verify-run --out .cache/eval-runs/calendar-semantics-r1 --seal 87d5f922f9cb209b3f4e7f873ef8a9cb47b469b6e086615d5b40bdf08569136f",
+    "raw_directory": ".cache/eval-validation/integrity-semantics-v1",
+    "stdout_sha256": "4d15d53c3724160f7573c5e49948fc00ca0ad88b3f45e6561d3fc5f6b23e1512",
+    "exit_code": 0,
+    "archive_extraction": "The separate correction archive was extracted locally; all 530 new-run artifacts verified against the original seal and both red/green TAP hashes matched. Disposable extraction removed."
+  },
+  "correction_archive": {
+    "session_file": "offerflow-eval-runner-semantic-binding-2026-12-03.tar.gz",
+    "bytes": 1106109,
+    "sha256": "1af4e4363b067eb8daf854d46ecb4f17608f92f4eea9665a1e650ae73ced4fcb",
+    "mode": "0600",
+    "contents": "One new real run with frozen source/config/mapping/CR-003/protocol/registry, raw stdout/stderr/report, runtime hashes and result; new red/green TAP and source fingerprints; actual old-archive/current-semantics probe and its altered source copies; new integrity logs; CR-003.",
+    "excludes": "No dependency cache, private .env, DB/broker/storage records, real personal materials, models or duplicate historical run archives."
+  },
+  "preserved_delivery": {
+    "commit": "453b973b867385d1eb5f1a25e6eacdfe1bc291af",
+    "original_archive_sha256": "03f67917a4f013b17e447b1343f1d3d5f4e3419c18c7dd15206504f22e61fc50",
+    "original_session_index_sha256": "5f75b7080a1ef871884da592f464ad36ff2c61a1bf28e422c96f1c1b322b8d15",
+    "original_result_seals": [
+      {"directory": ".cache/eval-runs/calendar-r1", "sha256": "798d9786d3c65a5b8899d2f03b6291887c12cfd86ffa545a171c0a186448fd28"},
+      {"directory": ".cache/eval-runs/calendar space-r1", "sha256": "aa8b6af91ea09d60aad580a99657c70b75907bcbff68e58a93fcf92b2ba0459a"},
+      {"directory": ".cache/eval-runs/calendar space-r2", "sha256": "6d06f66164ae955b9eb28d2318e8cdc4785d3f86b2c7f7d4f7daa05d4abb6db3"}
+    ],
+    "verification": "Original semantic files, legacy/design links, foundation code/tests and every previously committed eval record remain byte-identical to 453b973. Old seals, original archive and original session index match the delivered fingerprints. No server/web/root document changes or source-checkout server/target."
+  },
+  "completion_boundary": "This closes the handoff semantic-review binding gap only. Existing two unit mappings remain the same; 78 design gaps, full T-23/T-25/T-26, T-13+/Agent/SSE/deletion acceptance, quality evaluation and system integration are not completed by this correction."
+}

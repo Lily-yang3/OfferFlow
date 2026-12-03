@@ -2,8 +2,8 @@
   "schema_version": "offerflow-local-mappings/1",
   "recipe_id": "calendar-rules-unit",
   "review": {
-    "id": "CR-EVAL-RUNNER-002",
-    "file": "evals/records/runner-review-v2.json",
+    "id": "CR-EVAL-RUNNER-003",
+    "file": "evals/records/runner-review-v3.json",
     "source_revision": "b0bc564a7eaaad2a9b1233e670b3524e9e013301"
   },
   "sources": [

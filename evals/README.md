@@ -246,10 +246,10 @@ installed JDK path. Configuration can select **paths and a bounded timeout**, no
 a shell command, test selector, arbitrary arguments, environment, plugin or model.
 
 After freezing and directly reviewing the implementation, tests, mapping and
-adapter (see the mapping's current record, `records/runner-review-v2.json`):
+adapter (see the mapping's current record, `records/runner-review-v3.json`):
 
 ```sh
-node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs
+node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs evals/review-binding.test.mjs
 node evals/cli.mjs validate
 mkdir -p .cache/eval-runs
 node evals/cli.mjs run --config evals/local-config.example.json \
@@ -283,7 +283,11 @@ source bytes at load time. `runFiles` requires the original unchanged handle and
 uses a private snapshot across awaits, like the foundation's preparation API.
 The mapping pins the test, relevant application classes, POM/settings/wrapper
 versions and a direct review reference. The review separately pins runner code,
-tests and mapping. Changes require a new review record; old runs retain their
+tests, mapping, **the entire design registry and the protocol bytes**. Even a
+schema-valid oracle/protocol edit made before loading must match a new review;
+the current source snapshot alone is not evidence of prior semantic review.
+Missing semantic pins are rejected rather than treated as optional.
+Changes require a new review record; old runs retain their
 own frozen bytes. Source and Git dirty-state checks before/after execution also
 detect observed live changes; copied application sources and runtime artifacts
 are checked again after execution. Unrelated in-progress work is not accepted
@@ -355,6 +359,13 @@ execution directories are retained separately. `protocol.md` remains the origina
 unfrozen draft; this runnable slice does not freeze quality data or close the
 remaining T-23/T-25/T-26/T-27 work.
 
+`review-binding.test.mjs` modifies only disposable local source copies **before**
+a fresh CLI loads them, keeps the copied mapping/review unchanged, and checks
+that both oracle and protocol changes fail before any runtime launch. It also
+checks mandatory semantic pins and that sealed archive integrity does not depend
+on current registry/protocol contents. These are runner regressions, not extra
+application-design passes.
+
 ### Recorded local verification
 
 [runner-validation-v1.json](records/runner-validation-v1.json) is the artifact
@@ -379,3 +390,25 @@ remain separate and externally sealed. Attempted reuse failed with `EEXIST`.
 All three extracted archive copies verified, as did the raw TAP/validation hashes.
 Only `evals/` changes are intended for local transplantation; no application code,
 tests, manifests, root documents, services, data or old eval records were changed.
+
+### Semantic review binding correction
+
+The coordinator's handoff review found that `453b973` snapshotted the current
+registry/protocol but did not require their **previously reviewed** hashes. A
+schema-valid oracle edit before loading could therefore retain an old review.
+CR-EVAL-RUNNER-003 closes that gap with mandatory complete-file pins; the original
+registry/protocol and all prior records/runs/archive stay unchanged.
+
+[runner-validation-v2.json](records/runner-validation-v2.json) adds the exact
+red/green evidence and a separate correction archive. Against exact `453b973`
+with unchanged CR-002, both new semantic-gate assertions actually failed: the
+changed sources reached runtime-cache preparation instead of being rejected by
+review. No application subprocess ran in those synthetic workspaces. The fixed
+targeted suite passed **5/5**, including pre-load edits, omitted semantic pins,
+archival independence and existing load/option boundaries.
+
+One new actual offline recipe run passed the same **8 methods / 2 mapped designs /
+78 not_run** under CR-003. An actual old sealed run still verified using a current
+CLI copy whose live registry and protocol had both changed; this was integrity
+verification, not a historical application rerun. No counts are accumulated, and
+no previous two-case evidence is retroactively invalidated.

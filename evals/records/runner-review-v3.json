@@ -1,0 +1,64 @@
+{
+  "id": "CR-EVAL-RUNNER-003",
+  "method": "direct_self_review",
+  "reviewer": "implementing Copilot agent; coordinator supplied the semantic-binding finding, implementation/test re-review is direct self-review",
+  "reviewed_at": "2026-12-03T04:25:21Z",
+  "decision": "approved_for_local_validation",
+  "scope": "Require prior review of the registry/protocol semantics that define application mapping meaning",
+  "parent_baseline": "453b973b867385d1eb5f1a25e6eacdfe1bc291af",
+  "application_source_baseline": "b0bc564a7eaaad2a9b1233e670b3524e9e013301",
+  "accepted_T12_baseline": "40b959fa0e06b1ce072a6a63b82378e19ee497d2",
+  "previous_review": {
+    "file": "evals/records/runner-review-v2.json",
+    "sha256": "d8d48d443d790c9d9a7000fb2a3bb6c6a2e86e264f91de4432c005daeb895d58"
+  },
+  "finding": {
+    "id": "R9",
+    "severity": "evidence_correctness",
+    "reported_by": "coordinator direct handoff review",
+    "problem": "The previous mandatory review list pinned code/tests/mapping but not registry or protocol. A schema-valid oracle edit before loadRun changed the current snapshot without invalidating the older semantic review; the same assertions could then be credited to changed requirements.",
+    "resolution": "Require exact hashes for all bytes of deterministic-cases.v1.jsonl and protocol.md in every application-run review, alongside code/tests/application inputs/mapping. Missing pins and changed bytes both fail before runtime preparation. The new pre-load regression itself is also a required reviewed implementation file.",
+    "unchanged_history": "Neither semantic source actually changed in the delivered runs. Their existing evidence is not invalidated. Original reviews, validation record, three run directories, external seals and archive stay byte-preserved."
+  },
+  "test_review": [
+    "New review-binding.test.mjs copies only local evals/server sources into a disposable worktree-cache directory. It never edits the original registry/protocol or a loadRun return value.",
+    "For each semantic file, mutate bytes before a fresh CLI process starts, prove ordinary contract validation still succeeds, preserve mapping and prior review bytes exactly, then require the semantic-file-specific review hash error with zero application execution.",
+    "Remove each required semantic pin only in the disposable copy and require the mandatory-pin error before commands/runtime launch.",
+    "Create a sealed synthetic prior archive, mutate live registry and protocol, and verify that the archival CLI remains a pure integrity check, without asserting application coverage.",
+    "For retrospective red, use the exact original 453b973 runner/mapping/CR-002 and unchanged original runner.test.mjs, adding only the new standalone regression file. This avoids a changed-code-hash rejection masking the original semantic gap. The old version should reach missing local runtime preparation instead of rejecting unreviewed semantics; the two review-error assertions must fail.",
+    "No dependency cache is copied into the synthetic regression workspaces, so the old-code replay cannot execute Maven or an application test. A separate unchanged-source real recipe run verifies the fixed normal path using the existing independent cache."
+  ],
+  "review_order": "Implement mandatory pins and standalone regression; directly review code, tests, unchanged original semantics and archive boundary; freeze these exact hashes before any new formal regression/replay or application execution.",
+  "required_validation": [
+    "Run the new standalone semantic regression against exact 453b973 in a disposable local copy; retain expected two red failures and archive-only check.",
+    "Run the reviewed semantic regression plus existing load-handle/option checks under a new label.",
+    "Run the reviewed existing offline CalendarRules recipe once in a new result directory; exactly two mapped designs, not additional coverage.",
+    "Verify a sealed old real run from a disposable current-verifier copy with changed current semantics; no historical application reruns."
+  ],
+  "boundaries": [
+    "evals-only additive correction; original registry/protocol, legacy files, design links, records, three real runs and original archive remain unchanged.",
+    "No application code/test changes, downloads, dependency installation, service/DB/broker/storage operations, real data/model calls, publication or remote Git operations.",
+    "The same two unit mappings remain; 78 designs, all higher-level evidence and full-system integration remain outside this slice."
+  ],
+  "files": [
+    {"file": "evals/contracts.mjs", "sha256": "239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757"},
+    {"file": "evals/prepare.mjs", "sha256": "55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef"},
+    {"file": "evals/cli.mjs", "sha256": "ed4a3fd68aaf769fdcbe091dc89c7639d0013d2873b69390837b4c9489827fd8"},
+    {"file": "evals/runner.mjs", "sha256": "58610e2825e2627ffb47623e10efbe8629300d68310394415dc967ac3cf4c0c2"},
+    {"file": "evals/junit.mjs", "sha256": "61047336e314e69e92b26ffa81fa5e0c9c638828cd0a28c76d8fae36bc14ef07"},
+    {"file": "evals/process.mjs", "sha256": "26b1cfbc05d250a2362cf952756f0011130cfd7faa2bdc1ba2a1245d9b58c519"},
+    {"file": "evals/foundation.test.mjs", "sha256": "8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b"},
+    {"file": "evals/runner.test.mjs", "sha256": "0261a3933416ca546b7ce03561f15b85322dbff3f8fdaf59b0f2c628316fbfb7"},
+    {"file": "evals/review-binding.test.mjs", "sha256": "d5f52bfdc3c513846c59ed1c52f9c501957454ce1979e85aaa10442284493408"},
+    {"file": "evals/deterministic-cases.v1.jsonl", "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"},
+    {"file": "evals/protocol.md", "sha256": "4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"},
+    {"file": "evals/application-mappings.v1.json", "sha256": "f93141971419fc8f1fbf8319a706362dc922d3572adefef19d2a2aa367b5c50d"},
+    {"file": "server/pom.xml", "sha256": "74ac368f5ac4d3e8d13b17cb16efb6aebc5c2f1288b179151e7fab9296c92497"},
+    {"file": "server/.mvn/settings.xml", "sha256": "6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"},
+    {"file": "server/.mvn/wrapper/maven-wrapper.properties", "sha256": "4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"},
+    {"file": "server/src/main/java/dev/offerflow/calendar/CalendarRules.java", "sha256": "34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"},
+    {"file": "server/src/main/java/dev/offerflow/calendar/CalendarModels.java", "sha256": "058195c51bc9f5a445064c88390a85292090a036436cd1466777cf5c828fd603"},
+    {"file": "server/src/main/java/dev/offerflow/common/AppException.java", "sha256": "031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"},
+    {"file": "server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java", "sha256": "0f214d8ffbf03506f3b312a30907eae1ef1ea70d3d89fa98c9dfc17c9e2cb957"}
+  ]
+}

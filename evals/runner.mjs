@@ -30,8 +30,9 @@ export const RECIPE = Object.freeze({
 export const IMPLEMENTATION_FILES = Object.freeze([
   'evals/contracts.mjs', 'evals/prepare.mjs', 'evals/cli.mjs',
   'evals/runner.mjs', 'evals/junit.mjs', 'evals/process.mjs',
-  'evals/foundation.test.mjs', 'evals/runner.test.mjs',
+  'evals/foundation.test.mjs', 'evals/runner.test.mjs', 'evals/review-binding.test.mjs',
 ])
+const SEMANTIC_FILES = ['evals/deterministic-cases.v1.jsonl', 'evals/protocol.md']
 const APPLICATION_FILES = [
   'server/pom.xml', 'server/.mvn/settings.xml', 'server/.mvn/wrapper/maven-wrapper.properties',
   'server/src/main/java/dev/offerflow/calendar/CalendarRules.java',
@@ -216,8 +217,8 @@ function verifyReview(data) {
   check(review.id === mapping.review.id && review.method === 'direct_self_review'
     && review.decision === 'approved_for_local_validation', 'review', 'a matching direct review is required')
   check(Array.isArray(review.files), 'review.files', 'expected reviewed file hashes')
-  const required = [...IMPLEMENTATION_FILES, ...APPLICATION_FILES, data.mapping_path].sort()
-  check(isDeepStrictEqual(review.files.map((pin) => pin.file).sort(), required), 'review.files', 'review must pin implementation, tests, recipe sources and mapping exactly once')
+  const required = [...IMPLEMENTATION_FILES, ...APPLICATION_FILES, ...SEMANTIC_FILES, data.mapping_path].sort()
+  check(isDeepStrictEqual(review.files.map((pin) => pin.file).sort(), required), 'review.files', 'review must pin implementation, tests, recipe sources, registry, protocol and mapping exactly once')
   for (const pin of [...mapping.sources, ...review.files]) {
     digest(pin.sha256, 'review.sha256')
     check(data.sources.find((entry) => entry.file === pin.file)?.sha256 === pin.sha256, pin.file, 'reviewed source hash mismatch; review the changed source before running')
