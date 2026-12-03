@@ -125,6 +125,7 @@ public class AssetService {
 	}
 
 	private record Command(UUID assetId, VersionInput input) {}
+	private record ReplayCommand(UUID operation, UUID asset) {}
 
 	public View complete(@NotNull UUID owner, @NotNull UUID id, @NotNull UUID key, @NotNull @Valid VersionInput input) {
 		var nonce = UUID.randomUUID();
@@ -213,7 +214,7 @@ public class AssetService {
 		if (!owner.equals(existingOwner)) throw new RecoveryJournal.Blocked();
 		var key = UUID.nameUUIDFromBytes((operation + ":" + id).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
 		var nonce = UUID.randomUUID();
-		var prior = reserve(owner, "RESTORE_ASSET_DELETE", key, java.util.Map.of("operation", operation, "asset", id), nonce);
+		var prior = reserve(owner, "RESTORE_ASSET_DELETE", key, new ReplayCommand(operation, id), nonce);
 		if (!prior.equals(nonce)) return java.util.Optional.of(get(owner, prior));
 		var row = locked(owner, id);
 		agentCleanup.lockPlansForAsset(owner);
