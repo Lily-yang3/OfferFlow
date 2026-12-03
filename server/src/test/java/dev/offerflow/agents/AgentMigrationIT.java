@@ -10,9 +10,9 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 
 class AgentMigrationIT {
-	@Test void v13PreservesV11DataUnknownUsageAndAllPriorMigrationChecksums() throws Exception {
+	@Test void v12AndV13PreserveV11DataUnknownUsageAndAllPriorMigrationChecksums() throws Exception {
 		var url = System.getenv("OFFERFLOW_TEST_DB_URL");
-		assertThat(url).matches("jdbc:mysql://127\\.0\\.0\\.1:33077/offerflow_agent_migrate_[a-f0-9]{12}\\?.*");
+		assertThat(url).matches("jdbc:mysql://127\\.0\\.0\\.1:33077/offerflow_(?:upgrade_)?agent_migrate_[a-f0-9]{12}\\?.*");
 		var user = System.getenv("OFFERFLOW_DB_USER");
 		var password = System.getenv("OFFERFLOW_DB_PASSWORD");
 		var db = new JdbcTemplate(new DriverManagerDataSource(url, user, password));
@@ -67,13 +67,14 @@ class AgentMigrationIT {
 		var checksums = db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
 		assertThat(checksums).hasSize(11);
 		var flyway = Flyway.configure().dataSource(url, user, password).locations("classpath:db/migration").target("13").cleanDisabled(true).load();
-		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
 		rows.forEach((table, before) -> assertThat(db.queryForList("SELECT " + columns.get(table) + " FROM `" + table + "` ORDER BY 1")).isEqualTo(before));
-		assertThat(db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IS NOT NULL AND version<>'13' ORDER BY installed_rank")).isEqualTo(checksums);
+		assertThat(db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IS NOT NULL AND version NOT IN ('12','13') ORDER BY installed_rank")).isEqualTo(checksums);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM assets WHERE derived_purged_at IS NOT NULL", Integer.class)).isZero();
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM usage_reservations WHERE parse_id IS NOT NULL AND agent_run_id IS NULL AND call_index=0 AND state='UNKNOWN' AND reserved_micros=1000000", Integer.class)).isEqualTo(1);
 		assertThat(flyway.migrate().migrationsExecuted).isZero();
 		Files.writeString(Path.of(System.getenv("OFFERFLOW_AGENT_EVIDENCE_DIR")).resolve("migration.json"), JsonMapper.builder().build().writeValueAsString(Map.of(
-			"source", 11, "target", 13, "v12", "Reserved for mainline T14; absent from this actual parent source",
+			"source", 11, "target", 13, "executed_migrations", List.of(12, 13), "invented_cleanup_markers", 0,
 			"prior_checksums_unchanged", 11, "retained_tables", rows.size(), "retained_rows", rows.values().stream().mapToInt(List::size).sum(),
 			"legacy_unknown_reservation_preserved", true, "repeat_migrate_executed", 0)));
 	}

@@ -25,7 +25,7 @@ class AgentDeliveryIT extends AgentIntegrationSupport {
 	private record Worker(Process process, Path log) {}
 
 	@BeforeEach void routes() {
-		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_agent_live_[a-f0-9]{12}");
+		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_(?:upgrade_)?agent_live_[a-f0-9]{12}");
 		var name = "offerflow.agent.it." + UUID.randomUUID();
 		rabbit = new RabbitSettings("127.0.0.1", Integer.parseInt(System.getenv("OFFERFLOW_RABBIT_PORT")),
 			System.getenv("OFFERFLOW_RABBIT_USERNAME"), System.getenv("OFFERFLOW_RABBIT_PASSWORD"),

@@ -6,7 +6,8 @@ import java.security.MessageDigest;
 import java.util.*;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.UncategorizedSQLException;
@@ -24,7 +25,9 @@ class AssetDeletionMigrationIT {
 	@Value("${spring.datasource.username}") String username;
 	@Value("${spring.datasource.password}") String password;
 
-	@Test void v12PreservesV11DataAndDoesNotInventDerivedCleanupForOldOriginalOnlyDeletion() throws Exception {
+	@ParameterizedTest
+	@ValueSource(ints = {12, 13})
+	void upgradesPreserveV11DataAndDoNotInventDerivedCleanupForOldOriginalOnlyDeletion(int target) throws Exception {
 		assertThat(sourceUrl).matches("jdbc:mysql://127\\.0\\.0\\.1:33077/offerflow_upgrade_parsingcore_[a-f0-9]{12}\\?.*");
 		var schema = "offerflow_upgrade_deletion_" + UUID.randomUUID().toString().replace("-", "");
 		var admin = new JdbcTemplate(new DriverManagerDataSource(sourceUrl, username, password));
@@ -98,14 +101,14 @@ class AssetDeletionMigrationIT {
 			}
 			var checksums = db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
 			assertThat(checksums).hasSize(11);
-			var upgraded = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("12").cleanDisabled(true).load();
-			assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
+			var upgraded = Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target(Integer.toString(target)).cleanDisabled(true).load();
+			assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(target - 11);
 			before.forEach((table, rows) -> {
 				columns.get(table).forEach(column -> assertThat(column).matches("[a-zA-Z_][a-zA-Z0-9_]*"));
 				var selection = String.join(",", columns.get(table).stream().map(column -> "`" + column + "`").toList());
 				assertThat(db.queryForList("SELECT " + selection + " FROM `" + table + "` ORDER BY 1")).isEqualTo(rows);
 			});
-			assertThat(db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version<>'12' AND version IS NOT NULL ORDER BY installed_rank")).isEqualTo(checksums);
+			assertThat(db.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version NOT IN ('12','13') AND version IS NOT NULL ORDER BY installed_rank")).isEqualTo(checksums);
 			assertThat(db.queryForObject("SELECT COUNT(*) FROM assets WHERE derived_purged_at IS NOT NULL", Integer.class)).isZero();
 			assertThat(db.queryForObject("SELECT COUNT(*) FROM assets WHERE delete_requested_at IS NOT NULL AND derived_purged_at IS NULL", Integer.class)).isEqualTo(1);
 			assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(() ->
@@ -117,8 +120,8 @@ class AssetDeletionMigrationIT {
 				});
 			assertThat(upgraded.migrate().migrationsExecuted).isZero();
 			var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(before.toString().getBytes(StandardCharsets.UTF_8)));
-			Files.writeString(Path.of("target/deletion-upgrade-evidence.json"), JsonMapper.builder().build().writeValueAsString(Map.of(
-				"source", 11, "target", 12, "retained_tables", before.size(),
+			Files.writeString(Path.of("target/deletion-upgrade-v" + target + "-evidence.json"), JsonMapper.builder().build().writeValueAsString(Map.of(
+				"source", 11, "target", target, "retained_tables", before.size(),
 				"retained_rows", before.values().stream().mapToInt(List::size).sum(), "unchanged_prior_checksums", 11,
 				"legacy_deletion_needs_derived_cleanup", 1, "invented_cleanup_markers", 0,
 				"legacy_rows", "explicit raw synthetic SQL fixtures", "snapshot_sha256", digest)));
