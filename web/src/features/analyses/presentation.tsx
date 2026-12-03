@@ -54,7 +54,7 @@ export function DemoBoundary({ capability }: { capability?: AgentCapabilities })
   return <aside className="analysis-boundary" role="note">
     <strong>确定性模拟复盘 · 不是对真实面试表现的评估</strong>
     <p>本地 Java 规则模拟，没有真实模型、ASR、OCR 或视觉质量保证，不产生真实费用。文字、推断和建议均不能替代人工核对。</p>
-    <p>DEMO_CREDIT 是模拟额度，不是人民币或美元。候选练习 / 排程仅供阅读，尚未写入正式任务、日历或提醒。</p>
+    <p>DEMO_CREDIT 是模拟额度，不是人民币或美元。复盘与候选建议本身不自动写入；正式任务、日程和提醒须在独立准备计划中明确审核、确认并提交。</p>
     {capability && <small>{capability.model_version} · {capability.adapter} · 无真实服务或自动回退</small>}
   </aside>
 }

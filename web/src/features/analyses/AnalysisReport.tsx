@@ -55,7 +55,7 @@ export function ReviewReport({ context, input, report }: { context: AnalysisCont
     {([
       ['observations', '观察 · 仅限所选模拟证据'],
       ['inferences', '推断 · 不等同于事实'],
-      ['recommendations', '建议 / 候选练习 · 未写入正式任务'],
+      ['recommendations', '建议 / 候选练习 · 不自动创建正式任务'],
     ] as const).map(([field, title]) => <section key={field} className="analysis-report-group"><h3>{title}</h3>
       {report[field].map((statement, index) => <div className="analysis-statement" key={index}>
         <p className="preserve-lines">{statement.text}</p><CitationLinks context={context} input={input} items={statement.citations} />
@@ -64,7 +64,8 @@ export function ReviewReport({ context, input, report }: { context: AnalysisCont
       {report.missing_information.length ? <ul>{report.missing_information.map((reason, index) => <li key={index}>{reasonText(reason)}</li>)}</ul>
         : <p>服务端未列出额外缺失项；这不代表真实证据充分，也不代表模拟内容可信。</p>}</section>
     <details className="analysis-snapshot"><summary>报告的全部版本化引用</summary><CitationLinks context={context} input={input} items={report.sources} /></details>
-    <p className="analysis-warning">建议与候选排程均未落地。正式确认协议尚未接入，此页没有创建任务、日程或提醒的按钮。</p>
+    <p className="analysis-warning">报告建议与只读候选本身不是正式任务。需在计划审核页逐项审阅、获取版本确认并明确提交；本页不会直接写入任务、日程或提醒。</p>
+    <Link className="back-link" to={`${context.base}/${input.run_id}/plans`}>查看这次分析的计划草稿与审核 →</Link>
   </article>
 }
 
@@ -109,6 +110,9 @@ export function ActionRecord({ context, run, action }: { context: AnalysisContex
       {' · '}{recordedTime(action.started_at, context.user.time_zone)} · {action.elapsed_millis === null ? '耗时未确认' : `${action.elapsed_millis} ms`}</p>
     {action.summary && <p className="preserve-lines">{action.summary}</p>}
     {action.problem && <p className="analysis-warning">{analysisProblems[action.problem]}</p>}
+    {action.name === 'propose_slots' && action.state === 'COMPLETED' && action.input_id === run.input.id
+      && run.state === 'COMPLETED' && !run.outdated && <Link className="back-link"
+        to={`${context.base}/${run.id}/plans?proposal=${action.id}`}>准备计划草稿并审核（尚不执行） →</Link>}
     <button className="text-button" aria-expanded={open} onClick={() => setOpen(value => !value)}>
       {open ? '收起' : '读取'}步骤 {action.sequence} 的公开记录</button>
     {open && <>

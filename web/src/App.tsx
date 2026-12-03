@@ -22,6 +22,8 @@ const InterviewEvidencePage = lazyPage(() => import('./features/evidence/Intervi
 const InterviewAnalysesPage = lazyPage(() => import('./features/analyses/AnalysisPages').then((module) => module.InterviewAnalysesPage))
 const CreateAnalysisPage = lazyPage(() => import('./features/analyses/AnalysisPages').then((module) => module.CreateAnalysisPage))
 const AnalysisDetailPage = lazyPage(() => import('./features/analyses/AnalysisPages').then((module) => module.AnalysisDetailPage))
+const AnalysisPlansPage = lazyPage(() => import('./features/plans/PlanPages').then((module) => module.AnalysisPlansPage))
+const PlanDetailPage = lazyPage(() => import('./features/plans/PlanPages').then((module) => module.PlanDetailPage))
 const NotificationCenter = lazyPage(() => import('./features/notifications/NotificationCenter').then((module) => module.NotificationCenter))
 const InterviewRemindersPage = lazyPage(() => import('./features/notifications/InterviewReminders').then((module) => module.InterviewRemindersPage))
 
@@ -78,6 +80,8 @@ export function AppRoutes() {
           <Route path="/applications/:id/interviews/:interview/analyses" element={<InterviewAnalysesPage />} />
           <Route path="/applications/:id/interviews/:interview/analyses/new" element={<CreateAnalysisPage />} />
           <Route path="/applications/:id/interviews/:interview/analyses/:analysis" element={<AnalysisDetailPage />} />
+          <Route path="/applications/:id/interviews/:interview/analyses/:analysis/plans" element={<AnalysisPlansPage />} />
+          <Route path="/applications/:id/interviews/:interview/analyses/:analysis/plans/:plan" element={<PlanDetailPage />} />
           <Route path="/applications/:id/interviews/:interview/reminders" element={<InterviewRemindersPage />} />
           <Route path="/notifications" element={<NotificationCenter />} />
           <Route path="/calendar" element={<CalendarPage />} />

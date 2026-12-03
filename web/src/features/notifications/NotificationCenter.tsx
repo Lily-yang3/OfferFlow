@@ -41,7 +41,7 @@ export function NotificationCenter() {
   const refresh = () => { void records.refetch(); void count.refetch() }
   const items = records.data?.pages.flatMap((page) => page.items) ?? []
   return <main className="page narrow-page notifications-page">
-    <div className="page-heading"><div><span className="section-label">只属于你的面试提醒</span><h1>通知中心</h1>
+    <div className="page-heading"><div><span className="section-label">只属于你的面试与准备提醒</span><h1>通知中心</h1>
       <p className="detail-job">{count.isError ? '未读数量暂不可用' : count.data ? `${count.data.unread_count} 条未读` : '正在读取未读数量…'}</p></div>
       <button className="button button--plain" disabled={records.isFetching || count.isFetching} onClick={refresh}>刷新通知</button></div>
     <div className="reminder-policy"><strong>站内生成，不等于已经读过</strong>
@@ -58,23 +58,25 @@ export function NotificationCenter() {
     {records.isPending && <Loading text="正在读取通知…" />}
     {!records.isPending && !records.isError && !items.length && <div className="empty-panel notification-empty">
       <h2>{unreadOnly ? '未读通知已处理完' : '还没有站内通知'}</h2>
-      <p>{unreadOnly ? '已读记录仍可在“全部通知”中查看。' : '在投递详情的面试轮次中设置提前提醒。默认关闭，不会替你自动开启。'}</p>
+      <p>{unreadOnly ? '已读记录仍可在“全部通知”中查看。' : '面试提醒在轮次中设置，默认关闭；准备提醒在计划审核时明确选择，未明确提交不会新增。'}</p>
       {!unreadOnly && <Link className="button button--plain" to="/applications">前往投递看板</Link>}
     </div>}
     {!records.isError && <div className="notification-list">{items.map((item) =>
-      <article className={`panel notification-card${item.read_at ? '' : ' notification-card--unread'}`} key={item.id} aria-label={`${item.company_name} · ${item.round_name}`}>
-        <div className="notification-card-heading"><div><span className="section-label">面试安排提醒 · 提前 {item.offset_minutes === 1440 ? '24 小时' : '1 小时'}</span>
-          <h2>{item.company_name} · {item.round_name}</h2></div>
+      <article className={`panel notification-card${item.read_at ? '' : ' notification-card--unread'}`} key={item.id} aria-label={`${item.company_name} · ${item.interview_id ? item.round_name : '准备安排'}`}>
+        <div className="notification-card-heading"><div><span className="section-label">{item.interview_id ? '面试' : '准备'}安排提醒 · 提前 {item.offset_minutes === 1440 ? '24 小时' : '1 小时'}</span>
+          <h2>{item.company_name} · {item.interview_id ? item.round_name : '准备安排'}</h2></div>
           <span className="notification-state">{item.read_at ? '已读' : '未读'}</span></div>
         <p className="notification-title">{item.event_title}</p>
         <div className="notification-plan"><span className="stage-pill">{contexts[item.context]}</span>
           <p>原计划开始：<time dateTime={item.starts_at}>{time(item.starts_at, user.time_zone)}</time></p>
-          {(item.context === 'UPDATED' || item.context === 'CANCELLED') && <p>这不是当前有效的面试安排，请打开对应面试查看最新状态。</p>}
+          {(item.context === 'UPDATED' || item.context === 'CANCELLED') && <p>这不是当前有效的安排，请打开对应记录查看最新状态。</p>}
         </div>
         <p className="muted">原定提醒：{time(item.due_at, user.time_zone)} · 实际生成：{time(item.created_at, user.time_zone)}</p>
         {item.read_at && <p className="muted">首次标记已读：{time(item.read_at, user.time_zone)}</p>}
-        <div className="form-actions"><Link className="button button--small button--plain"
+        <div className="form-actions">{item.interview_id ? <Link className="button button--small button--plain"
           to={`/applications/${item.application_id}/interviews/${item.interview_id}/reminders`}>查看这轮面试</Link>
+          : <><Link className="button button--small button--plain" to={`/calendar?event=${item.event_id}`}>查看准备日程</Link>
+            <Link className="back-link" to={`/applications/${item.application_id}`}>查看关联投递</Link></>}
           {!item.read_at && <button className="button button--small" disabled={read.isPending}
             onClick={() => { setMessage(''); read.mutate(item.id) }}>标记已读</button>}</div>
       </article>)}</div>}

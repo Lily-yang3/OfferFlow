@@ -53,7 +53,7 @@ export function TaskCard({ task, zone }: { task: LearningTask; zone: string }) {
     <div><span className={`task-status task-status--${task.status.toLowerCase()}`}>{taskStatuses.find((item) => item.value === task.status)?.label}</span>
       <h3><Link to={`/learning/tasks/${task.id}`}>{task.title}</Link></h3>
       {task.notes && <p className="record-excerpt">{task.notes}</p>}
-      <p className="muted">人工任务 · 已记录完成 {task.completion_count} 次 · 不代表已掌握</p>
+      <p className="muted">学习任务 · 已记录完成 {task.completion_count} 次 · 不代表已掌握</p>
     </div>
     {task.calendar_event_id && task.scheduled_start && task.scheduled_end && <Link className="back-link" to={`/calendar?event=${task.calendar_event_id}`}>
       {formatRange(task.scheduled_start, task.scheduled_end, zone)} · 查看日程

@@ -106,7 +106,7 @@ export function TaskDetailPage() {
     {valid && task.isPending && <Loading text="正在读取学习任务…" />}
     <ErrorNotice error={task.error} onRetry={() => { void task.refetch() }} />
     {record && !task.isError && <>
-      <div className="page-heading"><div><span className="section-label">人工任务 · 完成记录不是掌握证明</span><h1>学习任务</h1></div>
+      <div className="page-heading"><div><span className="section-label">学习任务 · 完成记录不是掌握证明</span><h1>学习任务</h1></div>
         {!editing && !action && <button className="button button--plain" onClick={() => { setEditing(true); setNotice('') }}>编辑任务</button>}</div>
       {notice && <p className="success-notice" role="status">{notice}</p>}
       <section className="panel">

@@ -240,8 +240,11 @@ describe('owned interview originals', () => {
     const otherKey = ['evidence', user.id, 'document', '77777777-7777-4777-8777-777777777777']
     const analysisKey = ['analyses', user.id, 'detail', 'synthetic-review']
     const analysisHistoryKey = ['analyses', user.id, 'history', 'synthetic-review']
+    const planKey = ['plans', user.id, application.id, interview.id, 'synthetic-review', 'plan', 'synthetic-plan']
+    const planStatusKey = [...planKey, 'submission', 'synthetic-submission']
     const foreignAnalysisKey = ['analyses', '77777777-7777-4777-8777-777777777777', 'detail', 'foreign-review']
-    for (const key of [contentKey, parseKey, searchKey, otherKey, analysisKey]) {
+    const foreignPlanKey = ['plans', '77777777-7777-4777-8777-777777777777', 'plan', 'foreign-plan']
+    for (const key of [contentKey, parseKey, searchKey, otherKey, analysisKey, planKey]) {
       queryClient.setQueryData(key, { text: 'synthetic cached private content' })
     }
     let analysisSignal: AbortSignal | undefined
@@ -251,6 +254,15 @@ describe('owned interview originals', () => {
       queryFn: ({ signal }) => {
         analysisSignal = signal
         return new Promise<{ text: string }>(resolve => { releaseAnalysis = resolve })
+      },
+    }).catch(error => error)
+    let planSignal: AbortSignal | undefined
+    let releasePlan: ((value: { state: string }) => void) | undefined
+    const planStatus = queryClient.fetchQuery({
+      queryKey: planStatusKey,
+      queryFn: ({ signal }) => {
+        planSignal = signal
+        return new Promise<{ state: string }>(resolve => { releasePlan = resolve })
       },
     }).catch(error => error)
     let deleted = false
@@ -273,6 +285,7 @@ describe('owned interview originals', () => {
     mount()
     const deleteButton = await screen.findByRole('button', { name: '删除素材' })
     queryClient.setQueryData(foreignAnalysisKey, { text: 'synthetic cached private content' })
+    queryClient.setQueryData(foreignPlanKey, { text: 'synthetic other-owner plan' })
     expect(queryClient.getQueryData(foreignAnalysisKey)).toEqual({ text: 'synthetic cached private content' })
     await events.click(deleteButton)
     expect(screen.getByRole('group', { name: '确认删除素材' })).toHaveTextContent('关联复盘的输入、过程与报告')
@@ -280,16 +293,21 @@ describe('owned interview originals', () => {
     await waitFor(() => expect(release).toBeDefined())
     expect(screen.getByRole('article')).toHaveTextContent('正在清理素材')
     expect(screen.queryByRole('button', { name: '下载已核验原件' })).not.toBeInTheDocument()
-    for (const key of [contentKey, parseKey, searchKey, analysisKey, analysisHistoryKey]) expect(queryClient.getQueryData(key)).toBeUndefined()
+    for (const key of [contentKey, parseKey, searchKey, analysisKey, analysisHistoryKey, planKey, planStatusKey]) expect(queryClient.getQueryData(key)).toBeUndefined()
     expect(queryClient.getQueryData(otherKey)).toEqual({ text: 'synthetic cached private content' })
     expect(queryClient.getQueryData(foreignAnalysisKey)).toEqual({ text: 'synthetic cached private content' })
+    expect(queryClient.getQueryData(foreignPlanKey)).toEqual({ text: 'synthetic other-owner plan' })
     expect(analysisSignal?.aborted).toBe(true)
     expect(isCancelledError(await analysis)).toBe(true)
+    expect(planSignal?.aborted).toBe(true)
+    expect(isCancelledError(await planStatus)).toBe(true)
     await act(async () => {
       releaseAnalysis?.({ text: 'synthetic late private report' })
+      releasePlan?.({ state: 'COMPLETED' })
       release?.(Response.json({ items: records, next_cursor: null }))
     })
     expect(queryClient.getQueryData(analysisHistoryKey)).toBeUndefined()
+    expect(queryClient.getQueryData(planStatusKey)).toBeUndefined()
   })
 
   it('rejects a successful deletion label without a complete durable progress record', async () => {

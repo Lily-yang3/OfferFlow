@@ -1,0 +1,31 @@
+.plans-page { max-width: 1000px; }
+.plans-page .panel { padding: clamp(16px, 3vw, 28px); }
+.plan-section { margin-top: 24px; }
+.plan-boundary, .plan-warning { overflow-wrap: anywhere; padding: 16px; border-radius: 12px; }
+.plan-boundary { background: #eaf3ed; border: 1px solid #cce0d4; color: #295b49; }
+.plan-boundary p, .plan-warning p { margin: 8px 0 0; }
+.plan-warning { background: #fff5e7; color: #73512a; border: 1px solid #e8d1ad; margin: 14px 0; }
+.plans-page .plan-check { display: flex; align-items: flex-start; gap: 10px; line-height: 1.65; }
+.plans-page .plan-check input { flex: 0 0 auto; margin-top: 5px; width: auto; }
+.plan-binding { margin-top: 16px; overflow-wrap: anywhere; }
+.plan-binding summary { cursor: pointer; color: var(--color-primary, #19594d); }
+.plan-binding dl { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr); gap: 8px 16px; font-size: .85rem; }
+.plan-binding dd { margin: 0; overflow-wrap: anywhere; }
+.plan-item, .plan-list-item { margin-top: 16px; overflow-wrap: anywhere; }
+.plan-item h2, .plan-list-item h3 { margin-top: 8px; }
+.plan-citations { padding-left: 20px; font-size: .83rem; overflow-wrap: anywhere; }
+.plan-citations li + li { margin-top: 8px; }
+.plan-editor-item { border: 1px solid #d5e0dc; padding: 18px; border-radius: 12px; margin: 16px 0; }
+.plan-editor-item legend { font-weight: 650; padding: 0 6px; }
+.plan-result-list { list-style: none; padding: 0; }
+.plan-result-list li { padding: 14px 0; border-top: 1px solid #dce5df; overflow-wrap: anywhere; }
+.plans-page .form-actions { gap: 12px; flex-wrap: wrap; }
+.plans-page input, .plans-page select, .plans-page textarea { max-width: 100%; }
+.plan-status { padding: 18px; border: 1px solid #c8dcd0; border-radius: 12px; background: #f0f7f2; margin-top: 16px; }
+@media (max-width: 600px) {
+  .plans-page .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .plan-binding dl { grid-template-columns: minmax(0, 1fr); }
+  .plan-binding dt { font-weight: 600; margin-top: 8px; }
+  .plan-editor-item { padding: 12px; min-width: 0; }
+  .plans-page .form-actions > .button { width: 100%; }
+}

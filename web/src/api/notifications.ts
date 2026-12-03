@@ -20,7 +20,7 @@ const settings = z.object({
   interview: interviewSchema, minutes: z.array(offset).max(2), version: z.int().nonnegative(), reminders: z.array(reminder).max(2),
 }) satisfies z.ZodType<ReminderSettings>
 const notification = z.object({
-  id: uuid, application_id: uuid, interview_id: uuid, event_id: uuid, company_name: z.string(), round_name: z.string(), event_title: z.string(),
+  id: uuid, application_id: uuid, interview_id: uuid.nullable(), event_id: uuid, company_name: z.string(), round_name: z.string(), event_title: z.string(),
   starts_at: time, due_at: time, offset_minutes: offset, created_at: time, read_at: time.nullable(),
   context: z.enum(['CURRENT', 'UPDATED', 'CANCELLED', 'COMPLETED', 'STARTED']),
 }) satisfies z.ZodType<NotificationItem>

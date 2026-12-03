@@ -47,6 +47,35 @@ function base(path: string) {
 }
 
 describe('owned reminders and inbox interaction, not browser layout', () => {
+  it('reads mixed interview and preparation notices and accepts a nullable preparation mark-read receipt', async () => {
+    let preparation: NotificationItem = { ...second, interview_id: null, round_name: 'Preparation', event_title: '合成准备练习' }
+    const calls: { path: string; init?: RequestInit }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      calls.push({ path, init })
+      if (path === '/api/notifications') return Response.json({ items: [first, preparation], next_cursor: null })
+      if (path === `/api/notifications/${preparation.id}/read`) {
+        expect(new Headers(init?.headers).get('X-Expected-User')).toBe(user.id)
+        expect(new Headers(init?.headers).get('X-CSRF-TOKEN')).toBe('synthetic-token')
+        preparation = { ...preparation, read_at: first.created_at }
+        return Response.json(preparation)
+      }
+      return base(path)
+    }))
+    const events = userEvent.setup()
+    mount()
+    const interviewNotice = await screen.findByRole('article', { name: `${first.company_name} · ${first.round_name}` })
+    expect(within(interviewNotice).getByRole('link', { name: '查看这轮面试' })).toHaveAttribute('href', route)
+    const notice = await screen.findByRole('article', { name: `${preparation.company_name} · 准备安排` })
+    expect(within(notice).getByRole('link', { name: '查看准备日程' })).toHaveAttribute('href', `/calendar?event=${preparation.event_id}`)
+    expect(within(notice).getByRole('link', { name: '查看关联投递' })).toHaveAttribute('href', `/applications/${preparation.application_id}`)
+    expect(notice).toHaveTextContent('准备安排提醒')
+    expect(document.querySelector('a[href*="/interviews/null"]')).toBeNull()
+    await events.click(within(notice).getByRole('button', { name: '标记已读' }))
+    await screen.findByText('这条通知已标记为已读。')
+    await waitFor(() => expect(within(notice).queryByRole('button', { name: '标记已读' })).not.toBeInTheDocument())
+    expect(calls.filter(item => item.init?.method === 'POST').map(item => item.path)).toEqual([`/api/notifications/${preparation.id}/read`])
+  })
+
   it('paginates without automatically marking notices read and reconciles explicit read state and the badge', async () => {
     let records = [first, second]
     let writes = 0

@@ -196,7 +196,7 @@ function AssetCard({ asset, owner, timeZone, changed }: {
         setParsingOpen(false)
         const filter = { predicate: (query: { queryKey: readonly unknown[] }) => query.queryKey[1] === owner
           && ((query.queryKey[0] === 'material-parses' && query.queryKey[2] === asset.id)
-            || query.queryKey[0] === 'analyses'
+            || query.queryKey[0] === 'analyses' || query.queryKey[0] === 'plans'
             || (query.queryKey[0] === 'evidence'
               && (query.queryKey.includes(asset.id) || query.queryKey.includes(asset.interview_id)))) }
         await cache.cancelQueries(filter)
