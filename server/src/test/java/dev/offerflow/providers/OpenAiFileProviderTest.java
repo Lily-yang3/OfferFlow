@@ -75,6 +75,8 @@ class OpenAiFileProviderTest {
 		try (var stub = new OpenAiFixture(); var client = new OpenAiClient(stub.settings(), JSON)) {
 			var inputs = mock(OriginalInputs.class);
 			var provider = new OpenAiFileProvider(stub.settings(), client, inputs, JSON);
+			assertThat(provider.quote(new AssetModels.Media(AssetModels.Format.PDF, "a".repeat(64),
+				10_000_000, null, null, null, 20)).maximumUnits()).isEqualTo(49152);
 			for (var media : List.of(
 					new AssetModels.Media(AssetModels.Format.PDF, "a".repeat(64), 100, null, null, null, 21),
 					new AssetModels.Media(AssetModels.Format.PDF, "a".repeat(64), 10_000_001, null, null, null, 1))) {

@@ -63,6 +63,7 @@ public final class OpenAiFixture implements AutoCloseable {
 	public List<Request> requests() { return List.copyOf(requests); }
 	public long count(String path) { return requests.stream().filter(request -> request.path().equals("/v1" + path)).count(); }
 	public void reset() { requests.clear(); disconnects.clear(); }
+	public void assertHealthy() { assertThat(failures).as("loopback fixture errors").isEmpty(); }
 	public OpenAiSettings settings() { return settings(500_000L); }
 	public OpenAiSettings settings(Long cachedRate) {
 		return new OpenAiSettings(OpenAiSettings.Mode.LOOPBACK, endpoint(), "loopback-fixture-key", "gpt-transcribe",
@@ -85,6 +86,6 @@ public final class OpenAiFixture implements AutoCloseable {
 		server.stop(0);
 		executor.shutdownNow();
 		assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).as("owned protocol handlers exited").isTrue();
-		assertThat(failures).as("loopback fixture errors").isEmpty();
+		assertHealthy();
 	}
 }

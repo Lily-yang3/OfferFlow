@@ -150,6 +150,8 @@
 						<exclude>**/AgentPoolIT.java</exclude>
 						<exclude>**/AgentDeliveryIT.java</exclude>
 						<exclude>**/AgentMigrationIT.java</exclude>
+						<exclude>**/OpenAiPipelineIT.java</exclude>
+						<exclude>**/OpenAiMigrationIT.java</exclude>
 						<exclude>**/PlanCoreIT.java</exclude>
 						<exclude>**/PlanConcurrencyIT.java</exclude>
 						<exclude>**/PlanCleanupIT.java</exclude>
