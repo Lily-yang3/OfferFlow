@@ -401,4 +401,24 @@ describe('versioned simulated evidence', () => {
     await events.click(screen.getByRole('link', { name: `版本 ${target.revision.version} · 来源选择 · 当前` }))
     expect(await screen.findByRole('article', { name: '证据片段 1' })).toHaveTextContent(target.items[0].text)
   })
+
+  it('retains a newer known version when leaving the selected-version query for an older snapshot', async () => {
+    const newer = structuredClone(revise({ document_version: 1, text: '版本二的模拟内容。', unrecognized: false, reason: 'Newer snapshot' }))
+    fetcher(url => {
+      if (url === path) return Response.json({ document: initial })
+      if (url === `${path}/revisions`) return Response.json({ items: [initial.revision], next_cursor: null })
+      if (url === `${path}/revisions/${newer.revision.id}`) return Response.json(newer)
+      return null
+    })
+    const events = userEvent.setup()
+    mount(`asset=${asset.id}&revision=${newer.revision.id}`)
+    await screen.findByRole('heading', { name: '证据版本 2' })
+    await waitFor(() => expect(screen.getByRole('button', { name: '核对最新版本' })).toBeEnabled())
+    await events.click(screen.getByRole('button', { name: '查看当前版本' }))
+    await screen.findByRole('heading', { name: '证据版本 1' })
+    await waitFor(() => expect(screen.getByRole('button', { name: '核对最新版本' })).toBeEnabled())
+    expect(screen.getByText('旧版本 · 仅供追溯')).toBeVisible()
+    expect(screen.getByText(/当前已是版本 2/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: '修订片段 1' })).not.toBeInTheDocument()
+  })
 })

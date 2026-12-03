@@ -137,6 +137,7 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
   const [parseId, setParseId] = useState('')
   const [acknowledged, setAcknowledged] = useState(false)
   const [message, setMessage] = useState('')
+  const [latestSeenVersion, setLatestSeenVersion] = useState(0)
   const [draft, setDraft] = useState<(EditEvidence & { id: string }) | null>(null)
   const enabled = () => isCurrentUser(owner)
   const asset = useQuery({ queryKey: ['evidence', owner, 'asset', assetId], enabled, staleTime: 0,
@@ -166,14 +167,20 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
     setDraft(null); setParams({ asset: assetId })
   })
   const document = selected ? old.data : current.data?.document
-  const bodyError = current.error || (selected ? old.error : null)
+  const invalidReference = Boolean(focusId && document && !document.items.some(item => item.id === focusId))
+  const bodyError = current.error || (selected ? old.error : null) || (invalidReference
+    ? new Error('指定的证据片段不属于所选版本。请从修订历史重新打开；不会替换引用或显示整篇内容。') : null)
+  const revisions = history.data?.pages.flatMap(page => page.items) ?? []
+  const latestVersion = revisions.reduce((value, item) => Math.max(value, item.version),
+    Math.max(latestSeenVersion, current.data?.document?.current_version ?? 0, document?.current_version ?? 0))
+  useEffect(() => { setLatestSeenVersion(latestVersion) }, [latestVersion])
+  const latest = document?.revision.current === true && document.revision.version === latestVersion
   const checking = current.isFetching || (Boolean(selected) && old.isFetching) || asset.isFetching
   const ready = owned() && asset.data?.state === 'READY'
-  const writable = ready && current.isSuccess && !bodyError && !checking && document?.revision.current === true
-    && document.revision.version === current.data?.document?.revision.version
+  const writable = ready && current.isSuccess && !bodyError && !checking && latest
+    && document?.revision.id === current.data?.document?.revision.id
   const choices = parses.data?.pages.flatMap(page => page.items) ?? []
   const source = choices.find(item => item.id === parseId)
-  const revisions = history.data?.pages.flatMap(page => page.items) ?? []
   const focused = useRef<HTMLElement | null>(null)
   const lastFocus = useRef('')
   const refresh = () => { if (enabled()) void cache.invalidateQueries({ queryKey: ['evidence', owner] }) }
@@ -190,13 +197,13 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
     <div className="section-heading"><div><span className="section-label">独立版本 · 追加保存</span><h2 id="evidence-document-title">{asset.data.file_name}</h2></div>
       <button className="button button--small button--plain" disabled={checking} onClick={refresh}>核对最新版本</button></div>
     {message && <p className="success-notice" role="status">{message}</p>}
-    <ErrorNotice error={bodyError} onRetry={refresh} />
+    <ErrorNotice error={bodyError} onRetry={invalidReference ? undefined : refresh} />
     {current.isPending || (selected && old.isPending) ? <Loading /> : null}
-    {checking && document && <p className="muted" role="status">正在核对版本；下方为上次读取内容，暂不可修改。</p>}
+    {checking && document && !bodyError && <p className="muted" role="status">正在核对版本；下方为上次读取内容，暂不可修改。</p>}
     {!bodyError && document && <div className="panel evidence-version">
       <div className="asset-card-heading"><h3>证据版本 {document.revision.version}</h3>
-        <span className="asset-status">{checking ? '上次读取 · 核对中' : document.revision.current ? '当前版本' : '旧版本 · 仅供追溯'}</span></div>
-      {!document.revision.current && <p className="evidence-outdated" role="status">当前已是版本 {document.current_version}。本页旧内容不能作为最新分析依据，也不能直接修改。</p>}
+        <span className="asset-status">{checking ? '上次读取 · 核对中' : latest ? '当前版本' : '旧版本 · 仅供追溯'}</span></div>
+      {!latest && <p className="evidence-outdated" role="status">当前已是版本 {latestVersion}。本页旧内容不能作为最新分析依据，也不能直接修改。</p>}
       <p className="muted">{document.revision.change_kind === 'MANUAL_EDIT' ? '人工修订 · 模拟来源未变' : '采用模拟解析'} · {recordedAt(document.revision.created_at, timeZone)}</p>
       <p className="evidence-reason">{document.revision.reason}</p>
       <details className="evidence-source"><summary>查看来源与版本标识</summary>
@@ -229,7 +236,7 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
           document_version: current.data.document?.current_version ?? 0, demo_acknowledged: true,
         })
       }}>
-        <fieldset className="form-stack" disabled={adopt.isPending || Boolean(draft) || !ready || current.isError || checking || parses.isFetching}>
+        <fieldset className="form-stack" disabled={adopt.isPending || Boolean(draft) || !ready || Boolean(bodyError) || checking || parses.isFetching}>
           <label>解析来源<select value={parseId} onChange={event => { setParseId(event.target.value); setAcknowledged(false) }}>
             <option value="">请选择已完成解析</option>
             {choices.map(item => <option key={item.id} value={item.id} disabled={!item.result}>
@@ -253,11 +260,11 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
     </section>
     <section className="panel evidence-history" aria-labelledby="evidence-history-title">
       <div className="section-heading"><h3 id="evidence-history-title">不可覆盖的修订历史</h3>
-        <button className="text-button" onClick={() => setParams({ asset: assetId })}>查看当前版本</button></div>
+        <button className="text-button" onClick={() => { setParams({ asset: assetId }); refresh() }}>查看当前版本</button></div>
       <ErrorNotice error={history.error} onRetry={() => { void history.refetch() }} />
       {history.isPending && <Loading />}
       {!history.isError && <ol>{revisions.map(item => <li key={item.id}><Link to={`?${new URLSearchParams({ asset: assetId, revision: item.id })}`}>
-        版本 {item.version} · {item.change_kind === 'MANUAL_EDIT' ? '人工修订' : '来源选择'}{item.current ? ' · 当前' : ' · 旧版'}</Link>
+        版本 {item.version} · {item.change_kind === 'MANUAL_EDIT' ? '人工修订' : '来源选择'}{item.current && item.version === latestVersion ? ' · 当前' : ' · 旧版'}</Link>
         <p>{item.reason}</p><small>{recordedAt(item.created_at, timeZone)} · 模拟来源</small></li>)}</ol>}
       {!history.isError && history.hasNextPage && <button className="text-button" disabled={history.isFetchingNextPage}
         onClick={() => { void history.fetchNextPage() }}>加载更早的版本</button>}
