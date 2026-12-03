@@ -306,7 +306,10 @@ describe('owned interview originals', () => {
         attempt: index ? 0 : 1, result_id: index ? null : crypto.randomUUID() })) },
       deletion: { original_erased: true, derived_purged: false, derived_purged_at: null } }]
     await events.click(screen.getByRole('button', { name: '刷新状态' }))
-    await waitFor(() => expect(within(screen.getByLabelText('素材清理进度')).getByText('原件存储').parentElement).toHaveTextContent('已清理'))
+    await waitFor(() => {
+      expect(screen.getByRole('article')).toHaveTextContent('版本 6')
+      expect(within(screen.getByLabelText('素材清理进度')).getByText('派生正文与索引').parentElement).toHaveTextContent('等待处理')
+    })
     holdRefresh = true
     await act(async () => { receipt?.(Response.json(queued)) })
     await waitFor(() => expect(refresh).toBeDefined())
