@@ -80,6 +80,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		parseReplies(rawText, 6L);
 		var parsed = parse(asset, UUID.randomUUID());
 		var requests = stub.requests();
+		assertThat(requests).hasSize(format == AssetModels.Format.WAV ? 1 : 2);
 		for (var request : requests) {
 			if (format == AssetModels.Format.WAV) {
 				assertThat(request.path()).isEqualTo("/v1/audio/transcriptions");
@@ -100,7 +101,9 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 			assertThat(part.startMillis()).isNull(); assertThat(part.endMillis()).isNull(); assertThat(part.page()).isNull();
 		});
 		assertThat(parsed.result().segments().stream().map(ParsingModels.Segment::text).collect(java.util.stream.Collectors.joining())).isEqualTo(rawText);
+		record("original-" + format, Map.of("asset", asset, "parse", parsed, "requests", requests));
 		var document = adopt(asset, parsed);
+		assertThat(document.revision().checkpointSha256()).isEqualTo(dev.offerflow.common.RequestHash.of(json, parsed.result()));
 		assertThat(document.items()).hasSize(1);
 		if (format == AssetModels.Format.PDF) {
 			assertThat(parsed.result().segments()).hasSize(8);
@@ -133,6 +136,8 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		assertThat(before.state()).isEqualTo(State.RETRY_WAIT);
 		assertThat(before.report()).isNull();
 		int sent = stub.requests().size();
+		assertThat(stub.count("/responses")).isEqualTo(5);
+		assertThat(stub.count("/responses/input_tokens")).isEqualTo(5);
 		due(queued.job().id());
 		var done = execute(before);
 		assertThat(done.state()).isEqualTo(State.COMPLETED);
@@ -161,7 +166,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		noFormalWrites();
 		record("pipeline-" + format, Map.of("asset", asset, "parse", parsed, "evidence", document, "before_retry", before,
 			"after_retry", done, "terminal_action", terminal.id(), "requests_before_after_retry", sent, "draft", plan,
-			"requests", stub.requests()));
+			"requests", stub.requests(), "checkpoints", retained));
 	}
 
 	@Test void staleLoopbackCreateConsentCannotBecomeExternalAndSavedIntentsReplayTheirOriginalBinding() throws Exception {
@@ -193,7 +198,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 
 	@Test void resumeRequiresBothTheCurrentConsentAndTheRunsFrozenPolicyWithoutAllocatingRejectedExecutions() throws Exception {
 		var asset = upload(AssetModels.Format.PDF);
-		stub.respond(request -> request.path().endsWith("/input_tokens") ? count(10) :
+		stub.respond(request -> request.path().endsWith("/input_tokens") ? OpenAiFixture.count(10) :
 			text(json.writeValueAsString(new Decision(DecisionKind.WAIT, null, null,
 				List.of("REQUIRED_EVIDENCE:" + asset.id()), "Synthetic missing evidence.")), 6L));
 		var waiting = execute(createReview(asset, null, UUID.randomUUID()));
@@ -233,7 +238,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 	@ParameterizedTest @ValueSource(strings = {"free-limit", "missing-usage", "generation-failure"})
 	void actualProtocolRoutesDriveZeroOrUnknownLedgerStatesWithoutPretendingTheyAreInvoices(String mode) throws Exception {
 		var asset = upload(AssetModels.Format.PNG);
-		stub.respond(request -> request.path().endsWith("/input_tokens") ? count(mode.equals("free-limit") ? 16385 : 10)
+		stub.respond(request -> request.path().endsWith("/input_tokens") ? OpenAiFixture.count(mode.equals("free-limit") ? 16385 : 10)
 			: text("{\"text\":\"synthetic response\",\"unrecognized\":false}", null).status(mode.equals("generation-failure") ? 503 : 200));
 		var result = parse(asset, UUID.randomUUID());
 		var charges = db.queryForList("SELECT currency,state,reserved_micros,settled_micros,problem FROM usage_reservations WHERE owner_id=?", alice.id.toString());
@@ -259,7 +264,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 
 	@Test void invalidPrivateCheckpointStateIsRejectedDurablyAndCannotLeaveAStartedAction() throws Exception {
 		var asset = upload(AssetModels.Format.PDF);
-		stub.respond(request -> request.path().endsWith("/input_tokens") ? count(10)
+		stub.respond(request -> request.path().endsWith("/input_tokens") ? OpenAiFixture.count(10)
 			: text(json.writeValueAsString(new Decision(DecisionKind.CONTINUE, null, null, null, "Synthetic continuation.")), 6L));
 		var queued = createReview(asset, null, UUID.randomUUID());
 		var lease = claim(queued);
@@ -317,29 +322,45 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		}
 	}
 
-	@Test void cancellationAfterSendingPreservesUnknownCostAndNeverPublishesTheLateOriginalText() throws Exception {
+	@ParameterizedTest @ValueSource(strings = {"cancel", "source-version", "delete"})
+	void invalidationAfterSendingPreservesUnknownCostAndNeverPublishesTheLateOriginalText(String invalidation) throws Exception {
 		var asset = upload(AssetModels.Format.PNG);
 		var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
 		stub.respond(request -> {
-			if (request.path().endsWith("/input_tokens")) return count(10);
+			if (request.path().endsWith("/input_tokens")) return OpenAiFixture.count(10);
 			entered.countDown();
 			assertThat(release.await(8, TimeUnit.SECONDS)).isTrue();
 			return text("{\"text\":\"synthetic late private text\",\"unrecognized\":false}", 6L);
 		});
 		var queued = decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput(asset), UUID.randomUUID()), 202, ParsingModels.View.class);
 		try (var executor = Executors.newSingleThreadExecutor()) {
-			var pending = executor.submit(() -> processParse(queued));
+			var pending = executor.submit(() -> new JobWorker(jobs, Map.of(ParsingService.STEP, parsingHandler), UUID.randomUUID(), json)
+				.process(jobMapper.envelope(queued.job().dispatches().getFirst().id())));
 			try {
 				assertThat(entered.await(8, TimeUnit.SECONDS)).isTrue();
 				var current = jobs.get(alice.id, queued.job().id());
-				status(alice.write("/api/jobs/" + current.id() + "/cancel", new JobModels.VersionInput(current.version()), null), 200);
-				var finished = pending.get(8, TimeUnit.SECONDS);
-				assertThat(finished.result()).isNull();
-				assertThat(finished.job().state()).isEqualTo(JobModels.JobState.CANCELLED);
-				assertThat(finished.usage().unknownMicros()).isPositive();
+				AssetModels.View deleting = null;
+				if (invalidation.equals("cancel")) {
+					status(alice.write("/api/jobs/" + current.id() + "/cancel", new JobModels.VersionInput(current.version()), null), 200);
+				} else if (invalidation.equals("source-version")) {
+					assertThat(db.update("UPDATE assets SET version=version+1 WHERE owner_id=? AND id=?",
+						alice.id.toString(), asset.id().toString())).isEqualTo(1);
+				} else deleting = decode(alice.write("/api/assets/" + asset.id() + "/delete",
+					new AssetModels.VersionInput(asset.version()), UUID.randomUUID()), 200, AssetModels.View.class);
+				pending.get(8, TimeUnit.SECONDS);
+				var finished = jobs.get(alice.id, current.id());
+				var accounting = usage.summary(alice.id, queued.rootId(), openai.parseQuote(json, asset.media()));
+				assertThat(finished.state()).isEqualTo(invalidation.equals("source-version") ? JobModels.JobState.FAILED : JobModels.JobState.CANCELLED);
+				assertThat(accounting.unknownMicros()).isEqualTo(openai.parseQuote(json, asset.media()).maximumUnits());
 				assertThat(jobMapper.steps(alice.id, current.id()).getFirst().resultJson()).isNull();
 				assertThat(recovery.slots(alice.id).slots()).isEmpty();
-				record("cancel-after-send", Map.of("parse", finished, "requests", stub.requests()));
+				if (deleting != null) {
+					purge(deleting);
+					status(alice.get("/api/parses/" + queued.id()), 404);
+					assertThat(assets.get(alice.id, asset.id()).deletion().derivedPurged()).isTrue();
+				} else assertThat(parsing.get(alice.id, queued.id()).result()).isNull();
+				record("late-" + invalidation, Map.of("job", finished, "usage", accounting, "requests", stub.requests(),
+					"invalidation", invalidation.equals("source-version") ? "Owned-row version fault injection during an actual protocol send" : invalidation));
 			} finally { release.countDown(); }
 		}
 	}
@@ -356,13 +377,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 			new AssetModels.VersionInput(asset.version()), UUID.randomUUID()), 200, AssetModels.View.class);
 		status(alice.get("/api/analyses/" + done.id()), 404);
 		status(alice.get("/api/assets/" + asset.id() + "/evidence"), 404);
-		var worker = new JobWorker(jobs, Map.of("asset.cleanup", assetHandlers::cleanup, AssetService.PURGE_STEP, assetHandlers::purge), UUID.randomUUID(), json);
-		for (int index = 0; index < 2; index++) {
-			var job = jobs.get(alice.id, deleting.cleanup().id());
-			var dispatch = job.dispatches().stream().filter(value -> job.steps().stream().anyMatch(step ->
-				step.id().equals(value.stepId()) && step.state() != JobModels.StepState.COMPLETED && value.attempt() == step.attempt() + 1)).findFirst().orElseThrow();
-			assertThat(worker.process(jobMapper.envelope(dispatch.id())).persistence()).isEqualTo(JobModels.FinishStatus.COMMITTED);
-		}
+		purge(deleting);
 		var removed = assets.get(alice.id, asset.id());
 		assertThat(removed.deletion().originalErased()).isTrue(); assertThat(removed.deletion().derivedPurged()).isTrue();
 		assertThat(s3.headObject(request -> request.bucket(storage.bucket()).key(OriginalStore.objectKey(alice.id, asset.id()))).contentLength()).isZero();
@@ -373,6 +388,15 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		record("deletion", Map.of("asset", removed, "retained_usage", spent, "redacted_run", mapper.row(alice.id, done.id())));
 	}
 
+	private void purge(AssetModels.View deleting) {
+		var worker = new JobWorker(jobs, Map.of("asset.cleanup", assetHandlers::cleanup, AssetService.PURGE_STEP, assetHandlers::purge), UUID.randomUUID(), json);
+		for (int index = 0; index < 2; index++) {
+			var job = jobs.get(alice.id, deleting.cleanup().id());
+			var dispatch = job.dispatches().stream().filter(value -> job.steps().stream().anyMatch(step ->
+				step.id().equals(value.stepId()) && step.state() != JobModels.StepState.COMPLETED && value.attempt() == step.attempt() + 1)).findFirst().orElseThrow();
+			assertThat(worker.process(jobMapper.envelope(dispatch.id())).persistence()).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		}
+	}
 	private byte[] originalBytes(AssetModels.Format format) throws Exception {
 		return switch (format) {
 			case WAV -> SyntheticAssets.wav();
@@ -422,7 +446,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		return parsed(alice.write("/api/analyses", reviewInput(asset, revision), key), 202);
 	}
 	private void parseReplies(String content, Long cached) {
-		stub.respond(request -> request.path().endsWith("/input_tokens") ? count(10)
+		stub.respond(request -> request.path().endsWith("/input_tokens") ? OpenAiFixture.count(10)
 			: request.path().endsWith("/transcriptions")
 				? OpenAiFixture.Reply.json(Map.of("text", content, "usage", Map.of("type", "duration", "seconds", 1)))
 				: text(json.writeValueAsString(Map.of("text", content, "unrecognized", false)), cached));
@@ -430,7 +454,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 	private void reviewReplies(EvidenceModels.Document document) {
 		var turn = new AtomicInteger();
 		stub.respond(request -> {
-			if (request.path().endsWith("/input_tokens")) return count(10);
+			if (request.path().endsWith("/input_tokens")) return OpenAiFixture.count(10);
 			var index = turn.getAndIncrement();
 			var reply = (ObjectNode) body(text("unused", 6L));
 			var output = reply.putArray("output");
