@@ -4,7 +4,7 @@ import java.nio.file.*;
 import java.util.*;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import static org.assertj.core.api.Assertions.*;
@@ -82,11 +82,11 @@ class OpenAiMigrationIT {
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_runs WHERE model_version='demo-agent-v1' AND quote_json IS NULL", Integer.class)).isEqualTo(1);
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_actions WHERE provider_state_json IS NOT NULL", Integer.class)).isZero();
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM usage_reservations WHERE state='UNKNOWN' AND currency='DEMO_CREDIT' AND reserved_micros=1000000 AND settled_micros IS NULL", Integer.class)).isEqualTo(1);
-		assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() ->
+		constraint("ck_agent_model", () ->
 			db.update("UPDATE agent_runs SET model_version='openai-review-v1' WHERE id=?", run));
-		assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() ->
+		constraint("ck_parse_provider", () ->
 			db.update("UPDATE material_parses SET processor_version='openai-file-v1',scenario='SUCCESS',quote_json='{\"currency\":\"USD\"}' WHERE id=?", parse));
-		assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() ->
+		constraint("ck_usage_quote", () ->
 			db.update("UPDATE usage_reservations SET currency='USD',unit_price_micros=1,maximum_units=1000000 WHERE id=?", reservation));
 		rows.forEach((table, before) -> assertThat(db.queryForList("SELECT " + columns.get(table) + " FROM `" + table + "` ORDER BY 1")).isEqualTo(before));
 		assertThat(flyway.migrate().migrationsExecuted).isZero();
@@ -98,5 +98,13 @@ class OpenAiMigrationIT {
 				"retained_row_counts", rows.entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, item -> item.getValue().size())),
 				"unknown_demo_reservation_retained", true, "invalid_provider_updates_rejected", 3, "repeat_migrations", 0)),
 			StandardOpenOption.CREATE_NEW);
+	}
+
+	private void constraint(String name, Runnable mutation) {
+		assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(mutation::run).satisfies(failure -> {
+			var cause = Objects.requireNonNull(failure.getSQLException());
+			assertThat(cause.getErrorCode()).isEqualTo(3819);
+			assertThat(cause.getMessage()).contains(name);
+		});
 	}
 }

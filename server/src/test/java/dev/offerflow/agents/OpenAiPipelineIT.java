@@ -11,7 +11,7 @@ import org.junit.jupiter.params.provider.*;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.*;
 import org.springframework.context.annotation.*;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -271,8 +271,13 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		try {
 			agents.start(lease);
 			var prepared = agents.prepare(lease, null, null);
-			assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() ->
-				db.update("UPDATE agent_actions SET provider_state_json='[]' WHERE id=?", prepared.action().id().toString()));
+			assertThatExceptionOfType(UncategorizedSQLException.class).isThrownBy(() ->
+				db.update("UPDATE agent_actions SET provider_state_json='[]' WHERE id=?", prepared.action().id().toString()))
+				.satisfies(failure -> {
+					var cause = Objects.requireNonNull(failure.getSQLException());
+					assertThat(cause.getErrorCode()).isEqualTo(3819);
+					assertThat(cause.getMessage()).contains("ck_agent_provider_state");
+				});
 			var response = model.request(prepared.context(), new ProviderCall(() -> agents.fence(lease)));
 			usage.settle(prepared.reservation(), response.units(), null);
 			assertThat(agents.checkpoint(lease, prepared.action().id(), response.content(), "Synthetic invalid state", null, "[]"))
