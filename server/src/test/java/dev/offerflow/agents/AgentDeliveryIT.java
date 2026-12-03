@@ -25,12 +25,12 @@ class AgentDeliveryIT extends AgentIntegrationSupport {
 	private record Worker(Process process, Path log) {}
 
 	@BeforeEach void routes() {
-		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_(?:upgrade_)?agent_live_[a-f0-9]{12}");
+		dev.offerflow.evals.EvaluationScope.database(db, "offerflow_(?:upgrade_)?agent_live_[a-f0-9]{12}");
 		var name = "offerflow.agent.it." + UUID.randomUUID();
 		rabbit = new RabbitSettings("127.0.0.1", Integer.parseInt(System.getenv("OFFERFLOW_RABBIT_PORT")),
 			System.getenv("OFFERFLOW_RABBIT_USERNAME"), System.getenv("OFFERFLOW_RABBIT_PASSWORD"),
 			System.getenv("OFFERFLOW_RABBIT_VIRTUALHOST"), name, name, "agent");
-		assertThat(rabbit.port()).isEqualTo(56777);
+		dev.offerflow.evals.EvaluationScope.rabbitPort(rabbit.port());
 	}
 
 	@AfterEach void stopOwnedWorkersAndRoutes() throws Exception {

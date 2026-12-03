@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.*;
 class PlanCoreIT extends PlanIntegrationSupport {
 	@Test void draftsEditsRejectionAndForgedApprovalNeverWriteFormalResourcesAndEveryRouteIsProtected() throws Exception {
 		var seed = seed(false);
+		noFormalWrites();
 		var plan = seed.plan();
 		assertThat(plan.canConfirm()).isFalse();
 		assertThat(plan.assessments().getFirst().issues()).extracting(Issue::code).contains("MISSING_AVAILABILITY", "NO_AVAILABLE_SLOT");
@@ -77,6 +78,7 @@ class PlanCoreIT extends PlanIntegrationSupport {
 			oneFormalGroup(decode(submitPlan(alice, plan.id(), new Submit(confirmation.id(), binding), UUID.randomUUID()), 200, SubmissionView.class));
 			before = formal();
 		}
+		var storedPlan = planMapper.row(alice.id, plan.id());
 		var response = submitPlan(condition.equals("owner") ? bob : alice, plan.id(), new Submit(confirmation.id(), submitted), UUID.randomUUID());
 		var expected = switch (condition) {
 			case "owner" -> "NOT_FOUND";
@@ -91,6 +93,7 @@ class PlanCoreIT extends PlanIntegrationSupport {
 		};
 		assertThat(error(response, condition.equals("owner") ? 404 : 409)).isEqualTo(expected);
 		assertThat(formal()).isEqualTo(before);
+		assertThat(planMapper.row(alice.id, plan.id())).isEqualTo(storedPlan);
 		record("plan-binding-" + condition, Map.of("expected_code", expected, "actual_response", json.readTree(response.body()), "unchanged_formal", before));
 	}
 
@@ -112,11 +115,13 @@ class PlanCoreIT extends PlanIntegrationSupport {
 		assertThat(decode(alice.get("/api/plans/" + plan.id() + "/confirmations/" + confirmation.id()),
 			200, ConfirmationView.class).state()).isEqualTo(ConfirmationState.INVALIDATED);
 		var before = formal();
+		var storedPlan = planMapper.row(alice.id, plan.id());
 		var response = submitPlan(alice, plan.id(), new Submit(confirmation.id(), confirmation.binding()), UUID.randomUUID());
 		var expected = change.equals("plan") ? "CONFIRMATION_INVALIDATED" : change.equals("calendar") ? "CALENDAR_REVISION_CONFLICT"
 			: change.equals("deleted") ? "PLAN_SOURCE_UNAVAILABLE" : "PLAN_SOURCE_CHANGED";
 		assertThat(error(response, 409)).isEqualTo(expected);
 		assertThat(formal()).isEqualTo(before);
+		assertThat(planMapper.row(alice.id, plan.id())).isEqualTo(storedPlan);
 		assertThat(planMapper.confirmation(alice.id, plan.id(), confirmation.id()).consumedAt()).isNull();
 		record("plan-actual-change-" + change, Map.of("response", json.readTree(response.body()), "unchanged_formal", before));
 	}

@@ -1,0 +1,1032 @@
+{
+  "id": "CR-EVAL-NONAUTH-R6",
+  "method": "direct_self_review",
+  "decision": "approved_for_local_validation",
+  "reviewed_at": "2026-12-03T18:49:23.967Z",
+  "carrier_revision": "014350d6a0d13dbb4f4008e1c8cb37c81ea56caf",
+  "accepted_baseline": "844a516a9969876e9cde02a8246dd304ec805904",
+  "product_baseline": "dec3b274116f660b7273e692b40a61b21b0e670f",
+  "inherited_history": [
+    "453b973b867385d1eb5f1a25e6eacdfe1bc291af",
+    "7df3093d3bab0755793358de9272cf1d6772c4d2",
+    "d8158ea608ec9db1b70e17141bdbfeee12369a07"
+  ],
+  "registry_sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48",
+  "scope": {
+    "selected_designs": 56,
+    "unit_minimum": 11,
+    "integration_minimum": 45,
+    "excluded": [
+      "AUTH-*",
+      "JOB-011",
+      "CONF-009",
+      "DEL-004",
+      "DEL-009"
+    ]
+  },
+  "changes_reviewed": [
+    "Direct review of the registry oracles, selected assertions and their actual production call paths preceded application execution. No result or pass is inferred from a method name, count or this record.",
+    "Found shared-service stop/restart controls in live suites. Replaced them with nonce/schema/port/full-container-ID ownership gates; new resource manager uses only existing pinned images with --pull=never, private credentials, labelled volumes/network and exact-ID cleanup.",
+    "Found raw parameter/repetition names incompatible with method-only admission. Added fixed per-invocation source bindings and all-of results; missing/extra/duplicate/failing/skipped instances are ineligible.",
+    "Found missing oracle edges: pixel-product versus width, actual HTTP byte/body boundaries and decoded audio duration, initial missing/changed S3 originals, true cleanup targets, real unavailable ledger, provider counters, unchanged plan/idempotency rows, old versus new evidence citations, and model-supplied approval. Added focused assertions rather than weakening the registry.",
+    "Review preserves v1/v2/default recipes, full registry/protocol semantic pins, private load snapshot, original nonce/report bytes, source/dependency before-after checks and pure archived-seal verification. New full-server pins are a compile closure, not a claim that unselected sources or authentication cases were newly executed or semantically reviewed.",
+    "BUD-007/008 have an explicit capability for their reviewed unit contract within real integration. Browser, mocked HTTP/database and unrelated higher-level evidence are never promoted numerically.",
+    "All provider text, usage currency and time-expiry fixtures are explicitly synthetic. Paused/terminated workers/containers are identified precisely; uncertain cleanup blocks passing admission and retains the isolated resources.",
+    "First real integration setup exposed Docker internal-network port publication suppression and a misplaced pre-execution cleanup block. The failed run and its external cleanup receipt remain sealed. Lifecycle cleanup is now in the outer finally, after execution or setup failure; only loopback published ports on the separate run network are used. Fresh disposable MySQL alone receives PROCESS/performance_schema read privileges for actual lock observations. No shared grant is changed.",
+    "The first real calendar HTTP attempt correctly rejected the new fixture: it sent the full application edit body to PATCH (stage-only) instead of PUT. Corrected the test request and added an actual agenda/list comparison; also supplied the required explicit empty JD/resume fields in the free-business ledger-outage fixture. These are fixture corrections, not production changes or lowered oracles.",
+    "The r3 calendar run exposed a second new-fixture route error: the agenda endpoint is GET /api/calendar/events, not /agenda. Read the actual controller mapping, corrected the route and added an explicit 200 assertion before inspecting items. The failed r3 run and its completed cleanup remain sealed; its nine passing invocations do not admit any design from that failed recipe.",
+    "The r4 ledger run exposed two new-fixture errors: a known-zero, never-invoked receipt was incorrectly labelled EXECUTION_FAILED (not a provider ledger problem), and real application creation added material/history foreign keys absent from the previous test cleanup. The corrected receipt has no invented provider failure and explicitly asserts durable SETTLED/zero units/null problem; cleanup deletes the actual child rows before their application/owner. The failed run and cleanup remain sealed; no production schema or oracle was changed.",
+    "The first owned Rabbit restart exposed a real harness defect: Docker dynamically reassigned its host port from 55054 to 55226 because the creation binding left HostPort empty. Every substrate now gets a locally allocated explicit loopback port, and admission checks configured and observed bindings agree; bind collisions fail rather than touching another listener. Added a focused rejection regression and actual authenticated AMQP restart readiness. Broker-control client termination is awaited. The failed r5 run and removed-resource receipt remain sealed."
+  ],
+  "boundary": "Approval to attempt local deterministic validation only. Executed source is the captured working tree, not a claim that the carrier commit contains these new uncommitted changes. Old records and archives remain unchanged; no production code, provider, shared preview, fetch, download or external publication is authorized.",
+  "files": [
+    {
+      "file": "evals/JdbcReady.java",
+      "sha256": "aecf3ca2ef818621497691c393fe9e5bc96f8818b3f860738597db5cb3e2fc4f"
+    },
+    {
+      "file": "evals/cli.mjs",
+      "sha256": "f408d102da12d0cc2c94187a091e6b133b0c590b3765926f60be19e2d1d6a773"
+    },
+    {
+      "file": "evals/contracts.mjs",
+      "sha256": "239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757"
+    },
+    {
+      "file": "evals/deterministic-cases.v1.jsonl",
+      "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"
+    },
+    {
+      "file": "evals/foundation.test.mjs",
+      "sha256": "8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b"
+    },
+    {
+      "file": "evals/integration-runner.test.mjs",
+      "sha256": "f5e85814c19958e01f5304ce7e574bee96cd07c988492b1fbe708e8aef836816"
+    },
+    {
+      "file": "evals/junit.mjs",
+      "sha256": "61047336e314e69e92b26ffa81fa5e0c9c638828cd0a28c76d8fae36bc14ef07"
+    },
+    {
+      "file": "evals/local-resources.mjs",
+      "sha256": "273f2f2e8f99a1749b02b8f1a7df7bccebc196bfa4c9ea5e0ef2a93bfab8ee09"
+    },
+    {
+      "file": "evals/non-auth-mappings.v3.json",
+      "sha256": "746ad09f2f5d3b51c7dfff786f499181396fb281911afdad2c2f07ca61723673"
+    },
+    {
+      "file": "evals/non-auth-recipes.mjs",
+      "sha256": "312539afc60979fa77c8c2da37c69311dacad59059043e13be704fdbd7d25ceb"
+    },
+    {
+      "file": "evals/prepare.mjs",
+      "sha256": "55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef"
+    },
+    {
+      "file": "evals/process.mjs",
+      "sha256": "26b1cfbc05d250a2362cf952756f0011130cfd7faa2bdc1ba2a1245d9b58c519"
+    },
+    {
+      "file": "evals/protocol.md",
+      "sha256": "4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"
+    },
+    {
+      "file": "evals/review-binding.test.mjs",
+      "sha256": "83417d88dfd8ee7a9f46552a4cf38f137e0d6b2ca8bb02bda00c3e13e6a2a282"
+    },
+    {
+      "file": "evals/runner.mjs",
+      "sha256": "9e49bf19fea775ab3ac3741624ea6cca5963c00342fea84bc2d0ed42bc4bfb2d"
+    },
+    {
+      "file": "evals/runner.test.mjs",
+      "sha256": "52833c7c59ff022f2b401c297e90c7760e1ac9d76b1496daff3b8c5f202acc9f"
+    },
+    {
+      "file": "server/.mvn/settings.xml",
+      "sha256": "6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"
+    },
+    {
+      "file": "server/.mvn/wrapper/maven-wrapper.properties",
+      "sha256": "4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"
+    },
+    {
+      "file": "server/pom.xml",
+      "sha256": "1f7f8dd77f8fd73906769d75dca5991f912653dfc40026e16cb8f4c3bc045f20"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/OfferFlowApplication.java",
+      "sha256": "4044aa93a1fe8259ffc5232c7e6667cd4e4e13d24811731d42614273c9fae22e"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentCleanup.java",
+      "sha256": "d1c8274eb39e50f564f4549e88993f45686ef4f309c6acbe3127f19309df4498"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentConfiguration.java",
+      "sha256": "8802a304bc30c50c693b886109f5b99b19d43a93bb022e6dccd9dbea9a0933a9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentController.java",
+      "sha256": "2e8fb09269335595d5c52d64e49b1d368e9809549ca999f53c07c8c26f417389"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentFailure.java",
+      "sha256": "4ee8b075a3a0e70f2820933ef046b376992ad70b50f2ca4e69b0ee7392c0f230"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentHandler.java",
+      "sha256": "e8f1c9c5a78930437cc8c12d836bc05367d63111086e04f80e0e0055e80ba4ba"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentMapper.java",
+      "sha256": "0c56f42cfd8e7e5e4ae6322816aca7c74ee9f8ce5aca9a6d4b3848dbc3784557"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentModel.java",
+      "sha256": "4df7e03f4e5c864ab7c0cca0db4402f547ecb45f2c2a37532b8662f05739696a"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentModels.java",
+      "sha256": "22fc71e97557fa2902fe0f331e707de1880dae0ae5fd2f7f7491839802c3b4f3"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentReadAccess.java",
+      "sha256": "acc088f4a5d1e758f8272666f439c366216f014f136670183eec6befbefca8eb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentRules.java",
+      "sha256": "9d576ade7275d8c536770d539e6d82379eccb89ef4bb9419be120f221bc309b7"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentService.java",
+      "sha256": "4bf1b4eb3efe7fc62beafd890fdb7439cc464d5636a2d292212de39009a8c0a0"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentSettings.java",
+      "sha256": "5ca04a6d1d51b148022fbe3a6c95395de9caa2dba395c628a30764fb27fbac55"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentSources.java",
+      "sha256": "dd0761be3ea853d3f18c50e2118da684cc356c7b1139a31f0b707910e09ef564"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AgentTools.java",
+      "sha256": "1bf74c5096601d365a6098f505ea3c7f5ea83e797525a275db3bf90f156fa744"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AnalysisEventController.java",
+      "sha256": "af14fb9e26c1ae0bc86f0f8387d9a09092a7114998fe225b3fa024ee39c07946"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AnalysisEventMapper.java",
+      "sha256": "0725be6ee6f96acfc24772a7b0cfe927abb1069184b7c3228541ca383592a221"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AnalysisEventStreams.java",
+      "sha256": "c6045c6ae6269d3abbd86fc9a781f399880da83868a3f7b2eb9d93aa24855c02"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AnalysisEvents.java",
+      "sha256": "712f071b044231c520afff22280cc62b6e46b0b45ed89b64a1d0ba224355861e"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/AnalysisSession.java",
+      "sha256": "963426e3f73c3b2154115072b0192970ba83aa211113b0ac54a758dda072234b"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/agents/DemoAgentModel.java",
+      "sha256": "322e3f55ca4475fc431e5c8455486c196e445cb22e1ea1400019d479c72e03d3"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/applications/ApplicationController.java",
+      "sha256": "8c9f19b125bb3694568afa9cb14c01d42fb1789ed5a36841095a303a8085a3db"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/applications/ApplicationMapper.java",
+      "sha256": "3df4267e2536f1e9230a73dee3ad156276c0ba6781e7764021f433a407b2f366"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/applications/ApplicationModels.java",
+      "sha256": "7ae86e3d59f107f1d9fc801554ad5767f51afcf74981c74ba976a5114e74a263"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/applications/ApplicationService.java",
+      "sha256": "767a4c53f4e8e3202ee1d051eec9bc0fc79e3204f35fad18611267e4f4747fbb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetConfiguration.java",
+      "sha256": "57b717d829cafaa123c479cb2787246766e048c82fdce912a28e434f2ee0ea59"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetController.java",
+      "sha256": "e0f392a7f3186c4a5ac664708f73e0966adc41e1e6ffd31d08bfc1d7510a4bab"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetHandlers.java",
+      "sha256": "6a15f107922db18fff95e4bc36a89c91b81a1905a163349072c5a605fc947dda"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetMaintenance.java",
+      "sha256": "9c7a2d09e65dac89040d1870dec896898cf3a3a20be9dca906a00d2d4c0b4732"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetMapper.java",
+      "sha256": "cc4d4261f19b3e2719c0627ebacdac94520c74df6d269025e7a6e81de95c1ccb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetModels.java",
+      "sha256": "d8044a7f116786886d56c2e632a80e003419532e12463e3763588829b40feaa1"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetService.java",
+      "sha256": "475f71ba0599f0a676b3c7aa91dbe75dcb917fad7929b455cc5bf5d456376bf2"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetSettings.java",
+      "sha256": "db8a94257e6cec512b466119eff102813aac3f64960ecf04680648b9e61250c8"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetSpool.java",
+      "sha256": "12f0b0f56b4d27a15e0ec6ab2e135e53f9aeaba21d9158309cb62060ed07040f"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetTransfers.java",
+      "sha256": "67decbcbe9199619abc8b5f740039c667cf9194366a91337add33f35f57092cf"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/MediaInspector.java",
+      "sha256": "a255ffe4ff2e71ac94a092b68058e3f91fadcb1507ce23d202ac8b9cb71825b3"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/OriginalStore.java",
+      "sha256": "c8900ed897220f16c67859298abc4a87ab1b229452b5c59086f506ccd577ca04"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/UploadPolicy.java",
+      "sha256": "5ee646ca87df9ed37a83593ebed5b946fa9a0ac49564e12e921035cfc64e14d1"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/auth/AuthController.java",
+      "sha256": "d24ee9c98d494bd7e5abb72f9f868a4943bedf54ba8411e4e76da5299a8b45f5"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/auth/ExpectedUserFilter.java",
+      "sha256": "432f210cd2a2cf59af018028a9cf686be6ca2a9e7564c98dde64e2c52dae9591"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/auth/LocalDemoUsers.java",
+      "sha256": "b0b39e6c067c15deabae062881e420fa3d7f9b727a2b36f7e8855e54ae687661"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/auth/LoginRateLimitSettings.java",
+      "sha256": "45193b60b575ae86008abb9233fffb52820798c62e63cbf384326cbfbcad5691"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/auth/LoginRateLimiter.java",
+      "sha256": "0d459d4f91bb7ff81017d19ef84940c3653af11f1c4b603701efe005501d0d34"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/auth/SecurityConfiguration.java",
+      "sha256": "c49e4e400ddbc9871355e6eb5564278385f6d66e1ec46342acaebb331e9077fb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/auth/UserMapper.java",
+      "sha256": "9bc91d1e4cec09fdca59c502592b8afb13f6734ad15532dce9167ebf854ff08d"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/auth/UserPrincipal.java",
+      "sha256": "26353485d61618035386be6303fef5424fe6239e69ac0af1ee7a1a53741067b1"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/calendar/CalendarController.java",
+      "sha256": "8d6fe0ff7ab008352159e1ad7f6e7635f29b19aa4e2dd2232095fa8436c20352"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/calendar/CalendarMapper.java",
+      "sha256": "4e22bec0bc5d3fc64e0f4a9a7cd9ec421a18a1b84d2bab66a031f0dce62e9371"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/calendar/CalendarModels.java",
+      "sha256": "058195c51bc9f5a445064c88390a85292090a036436cd1466777cf5c828fd603"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/calendar/CalendarRules.java",
+      "sha256": "34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/calendar/CalendarService.java",
+      "sha256": "66b41c4ed0cb222392b3a86ffa33539ab277d301bd51ff0bc23775c132e96445"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/ApiErrors.java",
+      "sha256": "ff94a2c7c4cb96867050b1d9246087d20ef9480bb65a9f19aa1cf6bb474daad2"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/AppException.java",
+      "sha256": "031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/CoreConfiguration.java",
+      "sha256": "a0844fcf6e45654138d79551cd0762c9ac5752564d247bef2f03f3bd69918ad9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/IdempotencyMapper.java",
+      "sha256": "be419859e237ef6b5610a74492656547d633d9d47bf6700933312852f5276f88"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/ListQuery.java",
+      "sha256": "732f849cde3fb12921d4980abaf162830b57509d2d7dde467ed990fb0c494452"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/PageCursor.java",
+      "sha256": "30fee2bbf4c1a53f6e52086683c695a30be3152d5846f422082db75e1937df56"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/RequestHash.java",
+      "sha256": "3a7c9b492db6e58bea62769bfd5d4e21554ed87f128a73391270b6ef50e633cc"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/RequestIds.java",
+      "sha256": "439f5fe65ffcfdb7f7c3a82853bf6109b0d998368292b7571aa63bb0f6598e15"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/UuidTypeHandler.java",
+      "sha256": "9f2305d23f49935e4329e4cbaa4252a3965ad02bba520c0219d40d5e5a7bd18e"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/evidence/EvidenceController.java",
+      "sha256": "d2568dfd32460904277722841279c285ebf24962d6f96a181d26de65bae3ed26"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/evidence/EvidenceMapper.java",
+      "sha256": "630f381027764bd73d153c9672838f1a26278774fad4f4cf2aebae4899d0edd9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/evidence/EvidenceModels.java",
+      "sha256": "e3a415119d85eac2398d0f18ee94bcd37f77654dbe71e49e798e3ecbebc9b1ca"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/evidence/EvidenceRules.java",
+      "sha256": "622ffbf8ad7b13fa12d0c6a87345b5f2bf96bb8fddaa8fb2042a818f1aafead6"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/evidence/EvidenceService.java",
+      "sha256": "dd81ede34fc51f79757e83946fba6b2dcd4d13bef3efb5c79301f3d388a855d0"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobChangeListener.java",
+      "sha256": "12accf06a43b0315afa66043381fdb8198dd783d92294c961792f455c597543c"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobController.java",
+      "sha256": "2764e104da8102006d5b93c633b13328deea4d058535f6ea32c81173b6ab9986"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobLogContext.java",
+      "sha256": "53b7e38aadef4772bbeb308f99ddae129a57e6788d561a0a6fdf1c9a55a51bd6"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobMapper.java",
+      "sha256": "780d6315f73c5aab03d5069d4ea70d9c02b9e469d5abaeb1857ba86a4744e69d"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobModels.java",
+      "sha256": "87c5b84d9880c1301435292feae9041da189f125a79e1d1ea05ce418e37a9260"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobPublicationGuard.java",
+      "sha256": "a9e52fc17fccdc0a845bc295ed146857240a41e347c2eeb27d612a6a461e453f"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobRules.java",
+      "sha256": "ac5bb5aa15b0f8a5a8a2ecc5799b3840e8f3a31d53d4a18e91f810ba3d5d936a"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobService.java",
+      "sha256": "7a389d7a519cb064b7c87c3804febaad1cf5b8f2ec84e8362d9cd9e319af20e9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobWorker.java",
+      "sha256": "c6164d17bc577c9f9aba5f713e8c750fd66cbf24eb4c6398f0a641bab80a52ea"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/OutboxDispatcher.java",
+      "sha256": "2cd9504570d75797df1e856f0fe1eb85f07bb36ba84de5c87acad379fdf3c749"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/OutboxService.java",
+      "sha256": "423374a726b8b6a92f20f141063261153eed3e5de9d8c05646ab7d41cb64b507"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/RabbitConsumer.java",
+      "sha256": "83e550c69ba46dd5cb287538ec3c32047d17dc5e27eaf6b5dfd558b22d22f6fc"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/RabbitJobRuntime.java",
+      "sha256": "d78db9c3210951a31f46ac36c132358f746697458b559f0d321df3791a4e156a"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/RabbitPublisher.java",
+      "sha256": "5f0f00f8967c80b241ea55e178d36c24443b77ac9f5b65707391882d4ab37ebe"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/RabbitSettings.java",
+      "sha256": "41d91cae75166f60b6ede04df01c892f24aee1e739927b4f9c2b63c94a5c4459"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/RabbitTopology.java",
+      "sha256": "f82f7e0a15f4a0cf274d9412fbe039f782ec6a51be99f73120da22e9083d3bc0"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/WorkerProcess.java",
+      "sha256": "6bc5f0e838faf200b0e260adef011e2bd5b5b7b27b67ed73914b15c04bc4d474"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/learning/LearningController.java",
+      "sha256": "6068a0c5af839853175273df537936bf61c7026a84c995e678fa1978e650b1ff"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/learning/LearningMapper.java",
+      "sha256": "a38a5311cf0f2f9c3fb687d30f760b8f4cdf09c585074a283a35492ca025f17a"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/learning/LearningModels.java",
+      "sha256": "fb8e34cf10c30bb549e2f58bb09040cd218ac87ba108fcac39a88bc28539a531"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/learning/LearningService.java",
+      "sha256": "02683ea9a9a3996812599153f1a27cb5808852428d73b54c1879b632207f87ad"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/overview/OverviewController.java",
+      "sha256": "90e84c94c03fd8cf16cb285c8b8d7bd81365477ffcdee57d4c5226ad46a9948e"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/overview/OverviewMapper.java",
+      "sha256": "55b20854bd7a56d3346c89c8f33ad81df5940c60d386e8f6e84ed53e8714d044"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/overview/OverviewService.java",
+      "sha256": "a5b2704da7408905de4d8aac5fe0197d282d04a9de233354cd0c28f56b2c167f"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/DemoProvider.java",
+      "sha256": "ccae1ef518b7772f278e3105447192d072f2f607f99c70d3ca68b81c2ddb2cbb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/LocalUsageProcess.java",
+      "sha256": "127996c3f1339a1b91b7c0f9a86d7021e56b341393f1e3e3c67399059ce54734"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingConfiguration.java",
+      "sha256": "71355d4d316dd33c8767e74502d12449dc11cbea4047f69be5c138d8679b2d7d"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingController.java",
+      "sha256": "8779519eb83402913f651e805e688350b9204bed4da734596b374a1e42e2c1ea"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingFailure.java",
+      "sha256": "9ba2fe8845590652d1afbe2006f21c927fe9a72147e24d91feca3426688b2fcb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingHandler.java",
+      "sha256": "a988e534a8e268799d53733c1030964d61ab8dda3d27869fc716b132ad79fb5e"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingMapper.java",
+      "sha256": "98395de259e11f24f1ed64345416be5e0a63b23105a46d6268cbffc6a0c839f9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingModels.java",
+      "sha256": "3023b520e987d3de437ee90e7e6a96688504e536c5eb5c93d9d4ff231cda3e1a"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingService.java",
+      "sha256": "875e5d2e3b81509041e3433785619b347129aaa28ce4af6cdbf5e82a07c2cff8"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingSettings.java",
+      "sha256": "abcedfa1af7bac1cdc386f296029f6ab28803c53ada543fd3d93238e624af633"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ProviderAdapter.java",
+      "sha256": "607a2b5f20917443df2ab8a4c40fdf64ac23f7a114d54daf9780e8cf56e2005b"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/TranscriptAssembler.java",
+      "sha256": "3d3e913262b8bea52c313328b26fa26a32537abd663326eeae708ab291ea7849"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageBudgetRules.java",
+      "sha256": "ce802bf42212fd748a50fd12291404db16ca79e8d7d615101ed3ddc1225d9bab"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageBudgetService.java",
+      "sha256": "e9dd0514230da7a2c5c7974d63ab5ec56a52667fc7caff1a404f48beb174574d"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageController.java",
+      "sha256": "9648c217717fe13dc72b3848230883930059b9fae6153b35e616007dc8a2a15e"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageMapper.java",
+      "sha256": "ff845258ad64f192f8cb4271fd127ffa9906d9319c51ae38630b5f2b61e0b223"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageModels.java",
+      "sha256": "a760c29aad3139a8c4f039fff9d71bd12351d385dd48bc74d82e62a6c64b8325"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageRecoveryService.java",
+      "sha256": "6f62876fcf56d30f78595115e4b29359cc8f9f3de04cf0122ac4a7e624dcb7c6"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/plans/ApprovalPolicy.java",
+      "sha256": "239308a5baf36d6217e0316d48e9a9b0f47fa894bf7f3d53e831e4f804376567"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/plans/PlanCleanup.java",
+      "sha256": "030faa52ecabfe9f2709314aaee35e32c3f0a99bc5b2ec030db400fde1a350ae"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/plans/PlanController.java",
+      "sha256": "db0a9d1891ac35954eb11d78cb6adde420f0c7b3eccd6d20c6c07c1a3bd6e2e3"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/plans/PlanMapper.java",
+      "sha256": "731249c0ec6ae4654906f59c87f71a8506e211e98fe29711b68d2f975304115e"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/plans/PlanModels.java",
+      "sha256": "7566f3c91f1e5f559644a08b694ed7ea9588d16272f682062aa50de4924b460d"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/plans/PlanProposalService.java",
+      "sha256": "40340d42e195668e8948ba48904407e97c3e75c8df9261a76aaeb7a4929c303c"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/plans/PlanService.java",
+      "sha256": "4e61aca4a87bb4d7ff97633f36ecbc8fd3cac9298b966046e83d6e9db0d09926"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/plans/PlanSources.java",
+      "sha256": "d80b95ce080a9bb92b5a3f1a150de975cd921c24fce4b1c731186b009fa619c6"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/plans/PlanSubmissionService.java",
+      "sha256": "466d9032a17a5fccce47e954944f4f98cf979edbd9090b6ff31934f24d18ae35"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/recovery/RecoveryAdmin.java",
+      "sha256": "7f189f3c66dfb966f1a0ef35e1ad85399d2e92d3689edb090f5ddef98f2e2218"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/recovery/RecoveryFilter.java",
+      "sha256": "8793c118749e5010c418814e0746b028c32cfdfc32b392fa47427a26374392de"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/recovery/RecoveryJournal.java",
+      "sha256": "092ef142f60addd6d4eb3032871c4a4bbc9211154bd17505041921d802afeac7"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/recovery/RecoveryObjects.java",
+      "sha256": "ad7b859aaf50482f33efa2e640488ce094fca461bb25999e07d2414e1f0eb2b9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/recovery/RecoveryProcess.java",
+      "sha256": "7323a4a48318163401ed66a77324bcf5914dffe06b3ec79d9bde6ef007ebac63"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/recovery/RecoveryReplay.java",
+      "sha256": "8783e8bc910af10d4a12822242a6d1dac7e0c770cbaf29f3476540ea4da5e8ad"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/NotificationController.java",
+      "sha256": "9f86118ff6ed448571cab928a71cac08721516cc49d92982b80f6582a0e7df4e"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/NotificationService.java",
+      "sha256": "1e3e4151914634950842819bc14dda355b77fb1065c2de17fefe7a63a79227c4"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderConfiguration.java",
+      "sha256": "d9ce8aa6d3aa2043d2ecb73bf92355de8d3299b30af0c68593ba458b5b879218"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderController.java",
+      "sha256": "ab4396fefef4f7089f5d0ab1e125c193d7d4a38617028057d65aa3bc79484d96"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderMaintenance.java",
+      "sha256": "c49ed25e0e212b661d1abe8078e43b373f4aed25bf25b0f7b58b3e9dda717a74"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderMapper.java",
+      "sha256": "2c00eb6547272528bedf6ce213ca8c922e6dc3db79c786474fa65bc218bc6f51"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderModels.java",
+      "sha256": "14670d1b06a8e0e5033b1235a07bc0973fb855439537b75a12ed3b45b4779da2"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderRules.java",
+      "sha256": "203129f67ee6bbbbdfee9aa89d4df00961c2a05d4804fe72d2fd8e5d4a811b1a"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderScanCancellation.java",
+      "sha256": "643a313ad38dcacc169773b276579f02dcb373c1bca267b3bbe194691985b4c5"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderScanJob.java",
+      "sha256": "cd881b49b22da5e2abaf0182960396a225eb0b073f5c6308b7322f7ecd4a0367"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderSchedule.java",
+      "sha256": "8c95effa3e52ebbb3320fdd61b49ff531015611d5ddb8954224faa694deb1db6"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderScheduler.java",
+      "sha256": "76400989d28345f2c61d9c724b80a28c397f1d0241aa320c18b3c0ffb1fa79a0"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/reminders/ReminderService.java",
+      "sha256": "34654ee71f0db5688325266995c310cf341fbf54363c4c73e16ef64d81a44b89"
+    },
+    {
+      "file": "server/src/main/resources/application-local.properties",
+      "sha256": "b5a8a88eb3f0bef8074f4006b416df9c32fc2e1a3009c60667093bd83ac56bb0"
+    },
+    {
+      "file": "server/src/main/resources/application.properties",
+      "sha256": "56363ac1f6c52b88ba1bcf84535006c3a7d25b81933e29af01c11207a18db129"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V10__material_parsing.sql",
+      "sha256": "46ba916d4c299fede70949b8ff57d397e659bf115f9f78d92ddd4822fc6841b1"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V11__versioned_evidence.sql",
+      "sha256": "3d8f73a11fd03cf28603cac1f4b60703e0f4c5c15ebaf2694aea6b6d3a48777e"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V12__derived_asset_cleanup.sql",
+      "sha256": "f4fadccd9b45981eeffd57ed97a195daf3a32dc28dee66e059865bea0929f658"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V13__durable_agent_reviews.sql",
+      "sha256": "b10956fc2df74a92773bbecdc88886b80eca4ca79c25d8ce366e3017c5167e71"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V14__plan_confirmations.sql",
+      "sha256": "4525afa8d021fb87b2251c36aca2f9442d80202f70a85fe9d3a1fb563a0e58ed"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V15__analysis_event_history.sql",
+      "sha256": "4a5317083d29e37e0a0684f598218e78109aa7ff655bc6725a28859487548484"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V16__recovery_binding.sql",
+      "sha256": "66482c28d0da67f0df648a983d24ce81f19c95631654912d2123170726bac5d2"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V1__users_and_applications.sql",
+      "sha256": "ee01aba38a247659ed0e9925f03c55a560d290c647d29cef2606b826a5fdc21f"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V2__calendar.sql",
+      "sha256": "2f5b4781e58ddb9f47f50fc2273a3d1b1886248cc9013d5922fc7a717a60768d"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V3__calendar_settings_lock_scope.sql",
+      "sha256": "9c7aa02ccb69e4b9a2ec25b1fdec8508e53c9e4408881350a25b1b6a176d2dce"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V4__learning.sql",
+      "sha256": "75e1fe5266b68b52499584e9eb8d80196c0fbe10989bc07b4401a994c26a2ae9"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V5__durable_jobs.sql",
+      "sha256": "8c8265d48520999fd3c9c5544c81dea95361cd94e69233943ffa35aeb31e2842"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V6__outbox_recovery.sql",
+      "sha256": "7ae340db80ba0bda909e1e6bf8e0164834028ddfdef3ef7eeb05fe48b23ef27c"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V7__asset_lifecycle.sql",
+      "sha256": "7c4982965832d9b841714b5db59678f5e99a8522db150e21f247e20ae2439e5c"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V8__interview_reminders.sql",
+      "sha256": "66107fe5ff0046a817c3d25f29313fed50f0f0b949bede2e8d0453b8dee36be7"
+    },
+    {
+      "file": "server/src/main/resources/db/migration/V9__quartz_jdbc_store.sql",
+      "sha256": "505d38b603c8e9bc92ae2345cf2c8866e54f12c4e05342f41788e29a244dc79a"
+    },
+    {
+      "file": "server/src/main/resources/recovery-journal.sql",
+      "sha256": "e7e08477989986275f99b394319ef323ac3c42506810ad54c0d819ed94435dd7"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/BusinessApiIT.java",
+      "sha256": "64c7a1bbce269f1762b81e2312b0b0677e1a3fb98a7991c1cb785a7092d0f061"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/CalendarMigrationIT.java",
+      "sha256": "77b2f045f40c43a4861eb27718c8f5ab545b64b9e6059b41a1f8a1da9f70e7c5"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/HealthEndpointIT.java",
+      "sha256": "c14a3508b7a60ebc12849870b80cc89fd5cb11bf86283e4a48fcd862b1699b81"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/AgentCoreIT.java",
+      "sha256": "ca191d8674f22fd388b92a5d831455995bd3a7cd07ec1badc47a08a0d8c035c7"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/AgentDeliveryIT.java",
+      "sha256": "abb0637a9750f2f32ec35603bb44a9233f84b93b13dd56256e62801f604eae4b"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/AgentIntegrationSupport.java",
+      "sha256": "fce6043a629385455998bbaab9d8feaeb34aa2541d1c87e8e7e1af118fb9c8c3"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/AgentMigrationIT.java",
+      "sha256": "3a436ad3396d4cb5ef6eec38c0c3306eb0203981963b3659e1924c15471d5e84"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/AgentPoolIT.java",
+      "sha256": "66cb8050091f2dd5f51d43dff03706ebe13076f47731849c777fb10438184a17"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/AgentRulesTest.java",
+      "sha256": "a5919aab99f4bc302d95b60df6cf9ff3a18b514b2904d4691bcc48a69b91837b"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/AnalysisEventStreamsTest.java",
+      "sha256": "36abb31b99f8f94f28fd009906bb0b780aa6a3554b2a7f2ef679cacc5d5b089d"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/AnalysisEventsIT.java",
+      "sha256": "f138468e1dd227ae9fabff3e15250c482b0f4ab498bfeaff0c5499203b9dae26"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/AnalysisEventsTest.java",
+      "sha256": "9375ecff1c6501b5f43a6fc67812593f26a29c6c409675d208707d1783a37c23"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/PlanCleanupIT.java",
+      "sha256": "67994e12f8864e9ddeba66a4bc9eae50f1db279dc3fe9564b5fb25ff308cef79"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/PlanConcurrencyIT.java",
+      "sha256": "6a1c9700d67444642e9feda24c037d70e1ae52101585da11de717886f8c4a05c"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/PlanCoreIT.java",
+      "sha256": "9530d0a4e2efa2316baf74a5fd7b714e2f83ce35dab1910e0d9c9b0e109bb52f"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/PlanHttpFixture.java",
+      "sha256": "05d04b188b7d386bca08c3e84482220d5a1d675a4cc969d35a60e4bc8817a477"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/PlanIntegrationSupport.java",
+      "sha256": "731453c6cef0d79cada42376994cc079db41ff1168ba89da5e156c8d988b3c74"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/PlanMigrationIT.java",
+      "sha256": "6f197ce92f3501dc87706650ae79468ec71fbe90cec86dddb529bedca0beb413"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/PlanPoolIT.java",
+      "sha256": "10eb9421799c8b405e65b94b27a5a8b5b80c5d8fb56b0abfe6b4121a805c4528"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/agents/SlotProposalTest.java",
+      "sha256": "22ea82520d0c6e244571f87192b1d22b4e39dbaabd8b3c0da415f0cf361290dc"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/applications/ApplicationServiceTest.java",
+      "sha256": "cb88bbe18e9ef2bc47a83ace00aacbd5af262235675f4a4a71d5ae120ee7afeb"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/assets/AssetCoreIT.java",
+      "sha256": "a4dc6e8df84a8e63a172d2badf7e3a2a9b06edaabb359c037a21385387930771"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/assets/AssetDeletionMigrationIT.java",
+      "sha256": "337466552162ece5619321df2ccab8c088496aefcdc15a00bee0034b921c848a"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/assets/AssetMaintenanceTest.java",
+      "sha256": "419cfb34eade9091dc5d5c768833a01b73e4e926dbb6769c4d7ade6afe4a977e"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/assets/AssetSpoolTest.java",
+      "sha256": "a4935fdf4d202ac91b2a4caea2a243005a4302af4707f77e45db48d7e20fd8c3"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/assets/AssetStorageIT.java",
+      "sha256": "e0dc6b70a44cdafb81cdb7cff33165e3d49e69d21516556e426cbf0e754dc97a"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/assets/AssetTransfersTest.java",
+      "sha256": "067593f683a37af1460ae8770388ec870599c04b086ebe5a50c1486e029ab534"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/assets/ParsingDeliveryIT.java",
+      "sha256": "be39ec1f6cfbce1e2a37611ab1c33a469a9d942f5574403989dfd0545c386b57"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/assets/SyntheticAssets.java",
+      "sha256": "80cc4e67a12b3fa4d1d8292e535cd16a5423edb68626296f909b5c4e6758dade"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/assets/UploadPolicyTest.java",
+      "sha256": "79c11af654ff7fae5f8758c1f1d42cb0c099d4d6658e89353ab5ffa82eb86abc"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/auth/LoginRateLimitHttpTest.java",
+      "sha256": "da339d0062b1129661f3a508bf3d1882e84768c122f0e45f5edc2bc210513480"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/auth/LoginRateLimitWindowHttpTest.java",
+      "sha256": "6b1a3b3587cf58847e42465015f02c69b3e34bf1879fc9e5f1d679a0c0dede65"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/auth/LoginRateLimiterTest.java",
+      "sha256": "9bf7fd73fa373daf83f68f5daab06eff1a90826e9e2b4bbfa0545fa9b2ad66e5"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/auth/SecurityConfigurationTest.java",
+      "sha256": "ee1d7d63fd371ddf324fbc0a168b6404b81c7ca5c4afeb7ac541ee73f5696b28"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java",
+      "sha256": "0f214d8ffbf03506f3b312a30907eae1ef1ea70d3d89fa98c9dfc17c9e2cb957"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/calendar/CalendarServiceTest.java",
+      "sha256": "8377c6daeac6fa58ed762173ab70362c4ffdb797f0e76902477ed02b3dff3522"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/common/PageCursorTest.java",
+      "sha256": "0d8e429a9905fcf4e50f20dab6b5b3c7850caed227d23b5ecae23909edd07c0f"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/common/RequestIdsTest.java",
+      "sha256": "a6e211bc8e850f4aef1477ca412f40d237b667bbc8fc3ef550c0dbf976151c7f"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/evals/EvaluationScope.java",
+      "sha256": "32ae810e8be8a3f1c1c484c10eb5bb3019d20bafce7db928521b431312cd2e46"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/evidence/EvidenceMigrationIT.java",
+      "sha256": "08e6c6814438ad57f30414b6f64acc6713e56145496e1d3412b59719105bb7db"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/evidence/EvidenceRulesTest.java",
+      "sha256": "98cd6fa5a8ce625078a4123688a915e3d6fab05a74dc94e5ce992c882bb1dc6c"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/BrokerProcessProbe.java",
+      "sha256": "fefb0c640fd6823fe09d35e466038d6d426dc53f0deda1f84e7eaa8656b55166"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/JobStateMachineTest.java",
+      "sha256": "cc4b8e78a87abbdf5119c408c16292a9851c4b4b86d79ca09e1a6336db72a837"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/JobWorkerTest.java",
+      "sha256": "69975fce6700423fa08741a232cd73b370e49971a71bbc2d1f7c6866c5a20441"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/JobsCoreIT.java",
+      "sha256": "ba3fd76cabbad4e85f0faab6f5d290b90b93e11799d632b66ba87bb29ae2d768"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/OutboxPublisherTest.java",
+      "sha256": "51ff2ccfa333d9d39c0bba5b0c66bd1cefdcd3c66e0259be491396af303112c5"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/PlanWorkerContextIT.java",
+      "sha256": "ba528a1b53b173d6c263d7336d0e0318ab6d2ff35b11ee532d2a3e153c1c94f2"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/RabbitBrokerIT.java",
+      "sha256": "79f97596df0cfffc0231165bc6feae753e7c06bd262ad3bb5e397c3a4ce5051d"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/RabbitConsumerTest.java",
+      "sha256": "35d88919bdca6be529dba8d7c6284620cd20be25a47cfe192ff0dc707316c220"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/RabbitPublisherTest.java",
+      "sha256": "dd169b8dd421aee0aa07b26c1286badca674fc73de50dcba9c104f119d9f53f4"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/WorkerProcessProbe.java",
+      "sha256": "78423eb3fbb7b93d07c96670d9d38ff6da780de5390c93d7b563cfbecac66899"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/learning/LearningServiceTest.java",
+      "sha256": "74b6bd579754fb05c9b8cb45c0f2f2b2b6800f6f84de5a14d4b8ed6d0815547d"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/overview/OverviewServiceTest.java",
+      "sha256": "f06efd3ef288375914c9964386d1048aaf0a535c65572c56feea7703252a59fa"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/LocalUsageProcessTest.java",
+      "sha256": "7b56e6b651b1d6f981ca1b7beaf7d886754a830b45f18486a9d389ff079fdc58"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ParsingAdmissionTest.java",
+      "sha256": "4e4608540dac45c060f2ea2687cd30c42b1cb7fe8a1c9099ef126bc1d5fe87b0"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ParsingCoreIT.java",
+      "sha256": "64ff3309b2d7d9e6721dba836673970df5360c78793ba4cd48eff8478499a0d4"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ParsingHandlerTest.java",
+      "sha256": "8e4cb325d31cf9447af7b0c0ea4900fed27fc7dc8b17f2f7a816a3266f3d2622"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ParsingMigrationIT.java",
+      "sha256": "66cb659b96fc7fda23b98dd1b69a47536defa42afcca1a3aaf03ce8a8b9c3c74"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ProviderAdapterTest.java",
+      "sha256": "c2f3833cb6d54b4c2af73ba004ded26c11f95969a74b29cc800c522f0202fc63"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/TranscriptAssemblerTest.java",
+      "sha256": "9a7cadd82474616f3ba2716b0f2cfca5fb589a478ff2000fcb9f7e1f8c21daa7"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/UsageBudgetServiceTest.java",
+      "sha256": "c75b0415ba6a0b177a731422ff008b641fd0f39b786f37795a77f3c260a28c1b"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/plans/ApprovalPolicyTest.java",
+      "sha256": "68b0492a5935fada306f2561393090cd9e8c40f83a13cd2a3d6a1bc661812fe9"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/plans/PlanProposalServiceTest.java",
+      "sha256": "206155ffc13205d0d1ca0b01827c7cd9a4e12a05eb640066ff2e5ef3c0fc8af6"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/plans/PlanSubmissionServiceTest.java",
+      "sha256": "df2e33cbac1d23c1b3904cf87b457df4eb0fcde33d41fba5fc6cfa87be1dc14b"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/recovery/RecoveryCommandIT.java",
+      "sha256": "68af0349f12a6b9aca2c847724d0148baaf52a67115fa631fca9490935ff25ac"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/recovery/RecoveryFilterTest.java",
+      "sha256": "c539d7aed074867b4a068085b201aca867337846cbba5cba5bf200bf876dade5"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/recovery/RecoveryJournalIT.java",
+      "sha256": "fa21c63b757e94f1bd4d833f211ee0714c854f9c76e2d495d53cfe72108b332f"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/recovery/RecoveryReplayTest.java",
+      "sha256": "c43d69bb76d399c994f1d111f62611b5fa0961a5f3f1dd71bc792fd20fd20286"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/reminders/ReminderCoreIT.java",
+      "sha256": "82d3374ba18eccbd14592ed3df04e36a1fccc3600bddbe71a9138ac25a611f72"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/reminders/ReminderDeliveryIT.java",
+      "sha256": "fd4f880e1a28619c0b88ad0816a81813b201bca2e46654a79da8a7a1a1fab54c"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/reminders/ReminderRulesTest.java",
+      "sha256": "7c045ddb64d9e22ae55830c211dec9fdcf3d099820f29d26fbf7ed18c49090b7"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/reminders/ReminderScanJobTest.java",
+      "sha256": "e73e8264f5b730e2ad9fd0c6d15c3ef3350b92d18f7cc5c478d1cc899c43c4ea"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/reminders/ReminderSchedulerIT.java",
+      "sha256": "12dcaa052aa42e361cee05dea4931b8a759667364e776bd91197267250d0510a"
+    },
+    {
+      "file": "server/src/test/resources/application-integration.properties",
+      "sha256": "5898779b4b5222b71b7394cf43fc0cbba9ebf7ffd7e50453aaf4a973904667d7"
+    }
+  ]
+}

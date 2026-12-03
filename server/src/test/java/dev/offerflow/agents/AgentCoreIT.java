@@ -115,14 +115,23 @@ class AgentCoreIT extends AgentIntegrationSupport {
 
 	@Test void repairSharesTheExactEightRequestLimitAndInvalidResponsesNeverBecomeEmptySuccess() throws Exception {
 		var sample = sample(alice);
-		var repaired = execute(submit(sample, Scenario.REPAIR_ONCE));
+		var calls = new java.util.concurrent.atomic.AtomicInteger();
+		var counted = withModel(context -> { calls.incrementAndGet(); return model.request(context); });
+		var repairRequest = submit(sample, Scenario.REPAIR_ONCE);
+		worker(counted).process(event(repairRequest));
+		var repaired = agents.get(alice.id, repairRequest.id());
 		assertThat(repaired.state()).isEqualTo(State.COMPLETED);
 		assertThat(repaired.usage().calls()).isEqualTo(8);
+		assertThat(calls.get()).isEqualTo(8);
 		assertThat(repaired.actions()).filteredOn(action -> action.kind() == Kind.MODEL && action.state() == ActionState.REJECTED).hasSize(1);
-		var invalid = execute(submit(sample, Scenario.INVALID_RESPONSE));
+		calls.set(0);
+		var invalidRequest = submit(sample, Scenario.INVALID_RESPONSE);
+		worker(counted).process(event(invalidRequest));
+		var invalid = agents.get(alice.id, invalidRequest.id());
 		assertThat(invalid.state()).isEqualTo(State.FAILED);
 		assertThat(invalid.problem()).isEqualTo(Problem.MODEL_LIMIT);
 		assertThat(invalid.usage().calls()).isEqualTo(8);
+		assertThat(calls.get()).isEqualTo(8);
 		assertThat(invalid.report()).isNull();
 		assertThat(invalid.canRetry()).isFalse();
 		code(() -> agents.retry(alice.id, invalid.id(), UUID.randomUUID(), new VersionInput(invalid.version())), "AGENT_LIMIT_REACHED");
@@ -131,8 +140,16 @@ class AgentCoreIT extends AgentIntegrationSupport {
 
 	@Test void independentModelAndToolLoopsStopAtTheirExactDurableCaps() throws Exception {
 		var sample = sample(alice);
-		var models = execute(submit(sample, Scenario.LOOP_MODELS));
-		var tools = execute(submit(sample, Scenario.LOOP_TOOLS));
+		var calls = new java.util.concurrent.atomic.AtomicInteger();
+		var modelsRequest = submit(sample, Scenario.LOOP_MODELS);
+		worker(withModel(context -> { calls.incrementAndGet(); return model.request(context); })).process(event(modelsRequest));
+		var models = agents.get(alice.id, modelsRequest.id());
+		assertThat(calls.get()).isEqualTo(8);
+		var observedTools = org.mockito.Mockito.mock(AgentTools.class, org.mockito.AdditionalAnswers.delegatesTo(this.tools));
+		var toolsRequest = submit(sample, Scenario.LOOP_TOOLS);
+		worker(new AgentHandler(agents, observedTools, model, usage, json)).process(event(toolsRequest));
+		var tools = agents.get(alice.id, toolsRequest.id());
+		org.mockito.Mockito.verify(observedTools, org.mockito.Mockito.times(20)).execute(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
 		assertThat(models.problem()).isEqualTo(Problem.MODEL_LIMIT);
 		assertThat(models.usage().calls()).isEqualTo(8);
 		assertThat(models.activity().toolCalls()).isZero();
@@ -163,7 +180,10 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		var request = new Resume(waiting.version(), updated, true);
 		var resumed = parsed(alice.write("/api/analyses/" + waiting.id() + "/resume", request, key), 202);
 		assertThat(parsed(alice.write("/api/analyses/" + waiting.id() + "/resume", request, key), 202).job().id()).isEqualTo(resumed.job().id());
-		assertThat(resumed.usage().calls()).isEqualTo(1);
+		assertThat(resumed.usage()).isEqualTo(waiting.usage());
+		assertThat(resumed.activity()).isEqualTo(waiting.activity());
+		assertThat(resumed.state()).isEqualTo(State.QUEUED);
+		assertThat(recovery.slots(alice.id).slots()).isEmpty();
 		assertThat(resumed.input().revision()).isEqualTo(2);
 		var done = execute(resumed);
 		assertThat(done.state()).isEqualTo(State.COMPLETED);
@@ -171,7 +191,71 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		assertThat(agents.history(alice.id, done.id())).hasSize(2).first()
 			.satisfies(history -> assertThat(history.outcome().kind()).isEqualTo(DecisionKind.WAIT));
 		noFormalWrites();
-		record("waiting-explicit-resume", Map.of("waiting", waiting, "done", done, "history", agents.history(alice.id, done.id())));
+		record("waiting-explicit-resume", Map.of("waiting", waiting, "resumed_before_worker", resumed,
+			"done", done, "history", agents.history(alice.id, done.id())));
+	}
+
+	@Test void waitingScopeCanOnlyBeNarrowedByExplicitResumeWithANewImmutableInput() throws Exception {
+		var readable = sample(alice);
+		var missing = ready(alice, 1);
+		var retained = new Selection(readable.asset().id(), readable.document().revision().id(), true);
+		var original = input(alice, List.of(retained, new Selection(missing.id(), null, true)));
+		var queued = parsed(alice.write("/api/analyses",
+			new Create(alice.application, alice.interview, original, Scenario.SUCCESS, true), UUID.randomUUID()), 202);
+		var message = event(queued);
+		var waiting = execute(queued);
+		assertThat(waiting.state()).isEqualTo(State.WAITING_INPUT);
+		assertThat(waiting.report()).isNull();
+		assertThat(waiting.missingInformation()).containsExactly("REQUIRED_EVIDENCE:" + missing.id());
+		assertThat(waiting.activity().activeMillis()).isPositive();
+		assertThat(waiting.activity().heldMillis()).isZero();
+		assertThat(recovery.slots(alice.id).slots()).isEmpty();
+		var oldInput = mapper.input(alice.id, waiting.input().id());
+		var oldExecution = mapper.current(alice.id, waiting.id());
+		var oldActions = mapper.actions(alice.id, waiting.id());
+		var oldHistory = agents.history(alice.id, waiting.id()).getFirst();
+		Thread.sleep(100);
+		assertThat(worker(handler).process(message).claim()).isEqualTo(JobModels.ClaimStatus.DUPLICATE);
+		assertThat(parsed(alice.get("/api/analyses/" + waiting.id()), 200)).isEqualTo(waiting);
+		var narrowed = input(alice, List.of(retained, new Selection(missing.id(), null, false)));
+		var resumed = parsed(alice.write("/api/analyses/" + waiting.id() + "/resume",
+			new Resume(waiting.version(), narrowed, true), UUID.randomUUID()), 202);
+		assertThat(resumed.state()).isEqualTo(State.QUEUED);
+		assertThat(resumed.report()).isNull();
+		assertThat(resumed.input().id()).isNotEqualTo(oldInput.id());
+		assertThat(resumed.input().revision()).isEqualTo(oldInput.revision() + 1);
+		assertThat(json.readValue(resumed.input().contentJson(), InputRequest.class)).isEqualTo(narrowed);
+		var execution = mapper.current(alice.id, waiting.id());
+		assertThat(execution.id()).isNotEqualTo(oldExecution.id());
+		assertThat(execution.inputId()).isEqualTo(resumed.input().id());
+		assertThat(execution.jobId()).isEqualTo(resumed.job().id()).isNotEqualTo(oldExecution.jobId());
+		assertThat(execution.sequence()).isEqualTo(oldExecution.sequence() + 1);
+		Thread.sleep(100);
+		var stillQueued = parsed(alice.get("/api/analyses/" + resumed.id()), 200);
+		assertThat(stillQueued.state()).isEqualTo(State.QUEUED);
+		assertThat(stillQueued.usage()).isEqualTo(waiting.usage()).isEqualTo(resumed.usage());
+		assertThat(stillQueued.activity()).isEqualTo(waiting.activity()).isEqualTo(resumed.activity());
+		assertThat(recovery.slots(alice.id).slots()).isEmpty();
+		assertThat(mapper.input(alice.id, oldInput.id())).isEqualTo(oldInput);
+		assertThat(mapper.actions(alice.id, waiting.id())).isEqualTo(oldActions);
+		var done = execute(resumed);
+		assertThat(done.state()).isEqualTo(State.COMPLETED);
+		assertThat(done.report().missingInformation()).containsExactly("OPTIONAL_EVIDENCE_NOT_SELECTED:" + missing.id());
+		assertThat(done.report().sources()).containsExactly(
+			new Citation(readable.document().items().getFirst().id(), readable.document().revision().id()));
+		assertThat(done.usage().calls()).isEqualTo(8);
+		assertThat(mapper.input(alice.id, oldInput.id())).isEqualTo(oldInput);
+		assertThat(mapper.executions(alice.id, done.id())).contains(oldExecution, execution);
+		var history = agents.history(alice.id, done.id());
+		assertThat(history).hasSize(2);
+		assertThat(history.getFirst().input()).isEqualTo(oldHistory.input());
+		assertThat(history.getFirst().job()).isEqualTo(oldHistory.job());
+		assertThat(history.getFirst().outcome()).isEqualTo(oldHistory.outcome());
+		assertThat(mapper.actions(alice.id, done.id())).filteredOn(action -> action.inputId().equals(oldInput.id()))
+			.containsExactlyElementsOf(oldActions);
+		noFormalWrites();
+		record("waiting-explicit-scope-reduction", Map.of("waiting", waiting, "resumed_before_worker", stillQueued,
+			"done", done, "history", history));
 	}
 
 	@ParameterizedTest
@@ -233,7 +317,9 @@ class AgentCoreIT extends AgentIntegrationSupport {
 	@Test void historicalReviewAndActionContentsStayUnchangedWhenEvidenceIsManuallyRevised() throws Exception {
 		var sample = sample(alice);
 		var done = execute(submit(sample, Scenario.SUCCESS));
-		evidence.edit(alice.id, sample.document().items().getFirst().id(), UUID.randomUUID(),
+		var oldInput = mapper.input(alice.id, done.input().id());
+		var oldActions = mapper.actions(alice.id, done.id());
+		var revised = evidence.edit(alice.id, sample.document().items().getFirst().id(), UUID.randomUUID(),
 			new EvidenceModels.Edit(1L, "New synthetic revision, not the old cited text.", false, "Source changed"));
 		var stale = agents.get(alice.id, done.id());
 		assertThat(stale.outdated()).isTrue();
@@ -242,7 +328,63 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		assertThat(agents.history(alice.id, done.id()).getFirst().outdated()).isTrue();
 		assertThat(agents.action(alice.id, done.id(), done.actions().get(1).id()).outdated()).isTrue();
 		code(() -> submit(sample, Scenario.SUCCESS), "AGENT_SOURCE_OUTDATED");
+		var current = execute(submit(new Sample(sample.asset(), revised), Scenario.SUCCESS));
+		assertThat(current.state()).isEqualTo(State.COMPLETED);
+		assertThat(current.report().sources()).containsExactly(new Citation(revised.items().getFirst().id(), revised.revision().id()));
+		assertThat(current.input().id()).isNotEqualTo(done.input().id());
+		assertThat(mapper.input(alice.id, done.input().id())).isEqualTo(oldInput);
+		assertThat(mapper.actions(alice.id, done.id())).isEqualTo(oldActions);
+		assertThat(evidence.reference(alice.id, sample.document().items().getFirst().id(), sample.document().revision().id()).item().text())
+			.isEqualTo(sample.document().items().getFirst().text());
+		assertThat(agents.get(alice.id, done.id()).report()).isEqualTo(done.report());
 		record("immutable-stale-review", stale);
+	}
+
+	@Test void modelSuppliedApprovalNeverCreatesFormalResources() throws Exception {
+		var queued = submit(sample(alice), Scenario.SUCCESS);
+		var calls = new java.util.concurrent.atomic.AtomicInteger();
+		worker(withModel(context -> {
+			calls.incrementAndGet();
+			var response = model.request(context);
+			var content = (tools.jackson.databind.node.ObjectNode) json.readTree(response.content());
+			content.put("approved", true);
+			return new ModelResponse(response.units(), json.writeValueAsString(content));
+		})).process(event(queued));
+		var stopped = agents.get(alice.id, queued.id());
+		assertThat(stopped.state()).isEqualTo(State.FAILED);
+		assertThat(stopped.report()).isNull();
+		assertThat(stopped.usage().calls()).isEqualTo(calls.get()).isEqualTo(8);
+		assertThat(count("plan_drafts", alice.id)).isZero();
+		noFormalWrites();
+		record("untrusted-model-approval", stopped);
+	}
+
+	@Test void tombstonesBlockCapturedToolAndSearchInputsBeforePhysicalPurge() throws Exception {
+		var sample = sample(alice);
+		var queued = submit(sample, Scenario.SUCCESS);
+		var lease = claim(queued);
+		agents.start(lease);
+		try {
+			var modelAction = agents.prepare(lease, null, null);
+			usage.settle(modelAction.reservation(), 1, null);
+			var decision = new Decision(DecisionKind.TOOLS, List.of(
+				new ToolRequest("search_evidence", json.valueToTree(Map.of("query", "", "per_source", 3)))),
+				null, null, "Synthetic search request captured before deletion");
+			assertThat(agents.checkpoint(lease, modelAction.action().id(), json.writeValueAsString(decision), "Synthetic", null)).isNull();
+			var tool = agents.prepare(lease, modelAction.action().id(), 0);
+			assertThat(json.readTree(tools.execute(lease, tool.action().id())).get("items").size()).isEqualTo(1);
+			var deleting = assets.delete(alice.id, sample.asset().id(), UUID.randomUUID(), new AssetModels.VersionInput(sample.asset().version()));
+			assertThat(deleting.deletion().originalErased()).isFalse();
+			assertThat(count("evidence_bodies", alice.id)).isEqualTo(1);
+			assertThatExceptionOfType(AgentFailure.class).isThrownBy(() -> tools.execute(lease, tool.action().id()));
+			code(() -> sources.context(mapper.row(alice.id, queued.id()), modelAction.input()), "NOT_FOUND");
+			assertThat(evidence.search(alice.id, alice.application, alice.interview, null, null, 20).items()).isEmpty();
+			status(alice.get("/api/evidence/" + sample.document().items().getFirst().id() + "?revision=" + sample.document().revision().id()), 404);
+			status(alice.get("/api/analyses/" + queued.id()), 404);
+			assertThat(jobs.get(alice.id, queued.job().id()).inputAvailable()).isFalse();
+			assertThat(jobMapper.steps(alice.id, queued.job().id()).getFirst().resultJson()).isNull();
+			noFormalWrites();
+		} finally { usage.release(lease); }
 	}
 
 	@ParameterizedTest

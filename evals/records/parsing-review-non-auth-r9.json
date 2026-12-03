@@ -1,0 +1,236 @@
+{
+  "id": "CR-EVAL-PARSING-NONAUTH-R9",
+  "method": "direct_self_review",
+  "decision": "approved_for_local_validation",
+  "reviewed_at": "2026-12-03T19:04:10.620Z",
+  "carrier_revision": "014350d6a0d13dbb4f4008e1c8cb37c81ea56caf",
+  "accepted_baseline": "844a516a9969876e9cde02a8246dd304ec805904",
+  "product_baseline": "dec3b274116f660b7273e692b40a61b21b0e670f",
+  "inherited_history": [
+    "453b973b867385d1eb5f1a25e6eacdfe1bc291af",
+    "7df3093d3bab0755793358de9272cf1d6772c4d2",
+    "d8158ea608ec9db1b70e17141bdbfeee12369a07"
+  ],
+  "registry_sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48",
+  "scope": {
+    "selected_designs": 56,
+    "unit_minimum": 11,
+    "integration_minimum": 45,
+    "excluded": [
+      "AUTH-*",
+      "JOB-011",
+      "CONF-009",
+      "DEL-004",
+      "DEL-009"
+    ]
+  },
+  "changes_reviewed": [
+    "Direct review of the registry oracles, selected assertions and their actual production call paths preceded application execution. No result or pass is inferred from a method name, count or this record.",
+    "Found shared-service stop/restart controls in live suites. Replaced them with nonce/schema/port/full-container-ID ownership gates; new resource manager uses only existing pinned images with --pull=never, private credentials, labelled volumes/network and exact-ID cleanup.",
+    "Found raw parameter/repetition names incompatible with method-only admission. Added fixed per-invocation source bindings and all-of results; missing/extra/duplicate/failing/skipped instances are ineligible.",
+    "Found missing oracle edges: pixel-product versus width, actual HTTP byte/body boundaries and decoded audio duration, initial missing/changed S3 originals, true cleanup targets, real unavailable ledger, provider counters, unchanged plan/idempotency rows, old versus new evidence citations, and model-supplied approval. Added focused assertions rather than weakening the registry.",
+    "Review preserves v1/v2/default recipes, full registry/protocol semantic pins, private load snapshot, original nonce/report bytes, source/dependency before-after checks and pure archived-seal verification. New full-server pins are a compile closure, not a claim that unselected sources or authentication cases were newly executed or semantically reviewed.",
+    "BUD-007/008 have an explicit capability for their reviewed unit contract within real integration. Browser, mocked HTTP/database and unrelated higher-level evidence are never promoted numerically.",
+    "All provider text, usage currency and time-expiry fixtures are explicitly synthetic. Paused/terminated workers/containers are identified precisely; uncertain cleanup blocks passing admission and retains the isolated resources.",
+    "First real integration setup exposed Docker internal-network port publication suppression and a misplaced pre-execution cleanup block. The failed run and its external cleanup receipt remain sealed. Lifecycle cleanup is now in the outer finally, after execution or setup failure; only loopback published ports on the separate run network are used. Fresh disposable MySQL alone receives PROCESS/performance_schema read privileges for actual lock observations. No shared grant is changed.",
+    "The first real calendar HTTP attempt correctly rejected the new fixture: it sent the full application edit body to PATCH (stage-only) instead of PUT. Corrected the test request and added an actual agenda/list comparison; also supplied the required explicit empty JD/resume fields in the free-business ledger-outage fixture. These are fixture corrections, not production changes or lowered oracles.",
+    "The r3 calendar run exposed a second new-fixture route error: the agenda endpoint is GET /api/calendar/events, not /agenda. Read the actual controller mapping, corrected the route and added an explicit 200 assertion before inspecting items. The failed r3 run and its completed cleanup remain sealed; its nine passing invocations do not admit any design from that failed recipe.",
+    "The r4 ledger run exposed two new-fixture errors: a known-zero, never-invoked receipt was incorrectly labelled EXECUTION_FAILED (not a provider ledger problem), and real application creation added material/history foreign keys absent from the previous test cleanup. The corrected receipt has no invented provider failure and explicitly asserts durable SETTLED/zero units/null problem; cleanup deletes the actual child rows before their application/owner. The failed run and cleanup remain sealed; no production schema or oracle was changed.",
+    "The first owned Rabbit restart exposed a real harness defect: Docker dynamically reassigned its host port from 55054 to 55226 because the creation binding left HostPort empty. Every substrate now gets a locally allocated explicit loopback port, and admission checks configured and observed bindings agree; bind collisions fail rather than touching another listener. Added a focused rejection regression and actual authenticated AMQP restart readiness. Broker-control client termination is awaited. The failed r5 run and removed-resource receipt remain sealed.",
+    "The r6 physical batch successfully provisioned S3 and ran ParsingDeliveryIT, then correctly rejected the batch when cached Spring contexts overlapped the exclusive web-spool lock. Both physical suites now close their context after the class and leave the shared-in-this-run empty bucket to the runner-owned volume cleanup. Local inspector/control client termination is awaited. This changes test resource lifetimes, not the production lock, storage oracle or invalid-report rejection; the original failed raw reports remain sealed.",
+    "The r7 physical run executed all 10 selectors and retained two failures. The size fixture now expects the actual pinned DTO rejection (400 INVALID_REQUEST for audio above the global maximum, otherwise 413 FILE_SIZE_LIMIT), while preserving exact-limit/plus-one HTTP and S3 assertions. The 42-million-pixel fixture remains the same dimensions but is grayscale instead of RGB, so its scanline allocation fits the independent 64-MiB tool allocation cap and the exact LIMIT_EXCEEDED pixel-policy assertion is still required. Neither failure is counted as a pass or hidden by accepting arbitrary rejection codes.",
+    "The r8 physical run confirms the 42-million-pixel LIMIT_EXCEEDED assertion; its remaining size-fixture failure distinguishes the actual ApiErrors bean-validation code VALIDATION_FAILED from malformed-request INVALID_REQUEST. Corrected that exact expected code without relaxing byte-boundary checks. Coordinator review also found that old agent-contract-r5 did not execute post-WAIT scope reduction. Added one actual required-to-optional resume HTTP selector with new input/execution IDs, unchanged queued activity/usage, immutable old snapshots/history and explicit final omissions; both UPLOAD-012 and BUD-008 now require it. Old r5 evidence remains historical and is not retroactively strengthened."
+  ],
+  "boundary": "Approval to attempt local deterministic validation only. Executed source is the captured working tree, not a claim that the carrier commit contains these new uncommitted changes. Old records and archives remain unchanged; no production code, provider, shared preview, fetch, download or external publication is authorized.",
+  "selected_recipe": "parsing-budget-unit",
+  "files": [
+    {
+      "file": "evals/JdbcReady.java",
+      "sha256": "aecf3ca2ef818621497691c393fe9e5bc96f8818b3f860738597db5cb3e2fc4f"
+    },
+    {
+      "file": "evals/cli.mjs",
+      "sha256": "f408d102da12d0cc2c94187a091e6b133b0c590b3765926f60be19e2d1d6a773"
+    },
+    {
+      "file": "evals/contracts.mjs",
+      "sha256": "239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757"
+    },
+    {
+      "file": "evals/deterministic-cases.v1.jsonl",
+      "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"
+    },
+    {
+      "file": "evals/foundation.test.mjs",
+      "sha256": "8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b"
+    },
+    {
+      "file": "evals/integration-runner.test.mjs",
+      "sha256": "f5e85814c19958e01f5304ce7e574bee96cd07c988492b1fbe708e8aef836816"
+    },
+    {
+      "file": "evals/junit.mjs",
+      "sha256": "61047336e314e69e92b26ffa81fa5e0c9c638828cd0a28c76d8fae36bc14ef07"
+    },
+    {
+      "file": "evals/local-resources.mjs",
+      "sha256": "273f2f2e8f99a1749b02b8f1a7df7bccebc196bfa4c9ea5e0ef2a93bfab8ee09"
+    },
+    {
+      "file": "evals/non-auth-recipes.mjs",
+      "sha256": "1022622377e1fbd370691c7f26b471f95469352c03f9376897a87d80d17342f4"
+    },
+    {
+      "file": "evals/parsing-mappings.v2.json",
+      "sha256": "38bce5aed7ade8cd7e61672d1a297ab9e9c32d8b531ce36cc163e684c80fa5ab"
+    },
+    {
+      "file": "evals/prepare.mjs",
+      "sha256": "55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef"
+    },
+    {
+      "file": "evals/process.mjs",
+      "sha256": "26b1cfbc05d250a2362cf952756f0011130cfd7faa2bdc1ba2a1245d9b58c519"
+    },
+    {
+      "file": "evals/protocol.md",
+      "sha256": "4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"
+    },
+    {
+      "file": "evals/review-binding.test.mjs",
+      "sha256": "83417d88dfd8ee7a9f46552a4cf38f137e0d6b2ca8bb02bda00c3e13e6a2a282"
+    },
+    {
+      "file": "evals/runner.mjs",
+      "sha256": "9e49bf19fea775ab3ac3741624ea6cca5963c00342fea84bc2d0ed42bc4bfb2d"
+    },
+    {
+      "file": "evals/runner.test.mjs",
+      "sha256": "52833c7c59ff022f2b401c297e90c7760e1ac9d76b1496daff3b8c5f202acc9f"
+    },
+    {
+      "file": "server/.mvn/settings.xml",
+      "sha256": "6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"
+    },
+    {
+      "file": "server/.mvn/wrapper/maven-wrapper.properties",
+      "sha256": "4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"
+    },
+    {
+      "file": "server/pom.xml",
+      "sha256": "1f7f8dd77f8fd73906769d75dca5991f912653dfc40026e16cb8f4c3bc045f20"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetModels.java",
+      "sha256": "d8044a7f116786886d56c2e632a80e003419532e12463e3763588829b40feaa1"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/AppException.java",
+      "sha256": "031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobLogContext.java",
+      "sha256": "53b7e38aadef4772bbeb308f99ddae129a57e6788d561a0a6fdf1c9a55a51bd6"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobMapper.java",
+      "sha256": "780d6315f73c5aab03d5069d4ea70d9c02b9e469d5abaeb1857ba86a4744e69d"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobModels.java",
+      "sha256": "87c5b84d9880c1301435292feae9041da189f125a79e1d1ea05ce418e37a9260"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobRules.java",
+      "sha256": "ac5bb5aa15b0f8a5a8a2ecc5799b3840e8f3a31d53d4a18e91f810ba3d5d936a"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobService.java",
+      "sha256": "7a389d7a519cb064b7c87c3804febaad1cf5b8f2ec84e8362d9cd9e319af20e9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobWorker.java",
+      "sha256": "c6164d17bc577c9f9aba5f713e8c750fd66cbf24eb4c6398f0a641bab80a52ea"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/OutboxDispatcher.java",
+      "sha256": "2cd9504570d75797df1e856f0fe1eb85f07bb36ba84de5c87acad379fdf3c749"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/DemoProvider.java",
+      "sha256": "ccae1ef518b7772f278e3105447192d072f2f607f99c70d3ca68b81c2ddb2cbb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingFailure.java",
+      "sha256": "9ba2fe8845590652d1afbe2006f21c927fe9a72147e24d91feca3426688b2fcb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingHandler.java",
+      "sha256": "a988e534a8e268799d53733c1030964d61ab8dda3d27869fc716b132ad79fb5e"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingMapper.java",
+      "sha256": "98395de259e11f24f1ed64345416be5e0a63b23105a46d6268cbffc6a0c839f9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingModels.java",
+      "sha256": "3023b520e987d3de437ee90e7e6a96688504e536c5eb5c93d9d4ff231cda3e1a"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingService.java",
+      "sha256": "875e5d2e3b81509041e3433785619b347129aaa28ce4af6cdbf5e82a07c2cff8"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingSettings.java",
+      "sha256": "abcedfa1af7bac1cdc386f296029f6ab28803c53ada543fd3d93238e624af633"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ProviderAdapter.java",
+      "sha256": "607a2b5f20917443df2ab8a4c40fdf64ac23f7a114d54daf9780e8cf56e2005b"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/TranscriptAssembler.java",
+      "sha256": "3d3e913262b8bea52c313328b26fa26a32537abd663326eeae708ab291ea7849"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageBudgetRules.java",
+      "sha256": "ce802bf42212fd748a50fd12291404db16ca79e8d7d615101ed3ddc1225d9bab"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageBudgetService.java",
+      "sha256": "e9dd0514230da7a2c5c7974d63ab5ec56a52667fc7caff1a404f48beb174574d"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageMapper.java",
+      "sha256": "ff845258ad64f192f8cb4271fd127ffa9906d9319c51ae38630b5f2b61e0b223"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageModels.java",
+      "sha256": "a760c29aad3139a8c4f039fff9d71bd12351d385dd48bc74d82e62a6c64b8325"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/JobStateMachineTest.java",
+      "sha256": "cc4b8e78a87abbdf5119c408c16292a9851c4b4b86d79ca09e1a6336db72a837"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ParsingAdmissionTest.java",
+      "sha256": "4e4608540dac45c060f2ea2687cd30c42b1cb7fe8a1c9099ef126bc1d5fe87b0"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ParsingHandlerTest.java",
+      "sha256": "8e4cb325d31cf9447af7b0c0ea4900fed27fc7dc8b17f2f7a816a3266f3d2622"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ProviderAdapterTest.java",
+      "sha256": "c2f3833cb6d54b4c2af73ba004ded26c11f95969a74b29cc800c522f0202fc63"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/TranscriptAssemblerTest.java",
+      "sha256": "9a7cadd82474616f3ba2716b0f2cfca5fb589a478ff2000fcb9f7e1f8c21daa7"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/UsageBudgetServiceTest.java",
+      "sha256": "c75b0415ba6a0b177a731422ff008b641fd0f39b786f37795a77f3c260a28c1b"
+    }
+  ]
+}

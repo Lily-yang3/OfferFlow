@@ -44,10 +44,11 @@ public final class BrokerProcessProbe {
 		application.setBannerMode(Banner.Mode.OFF);
 		application.setLogStartupInfo(false);
 		var context = application.run(args);
-		var database = context.getBean(JdbcTemplate.class).queryForObject("SELECT DATABASE()", String.class);
-		if (database == null || !database.matches("offerflow_jobs_test_[a-z0-9_]{1,32}")) {
+		try {
+			dev.offerflow.evals.EvaluationScope.database(context.getBean(JdbcTemplate.class), "offerflow_jobs_test_[a-z0-9_]{1,32}");
+		} catch (RuntimeException failure) {
 			context.close();
-			throw new IllegalStateException("Broker probes require a separately created offerflow_jobs_test_* database");
+			throw failure;
 		}
 		return context;
 	}

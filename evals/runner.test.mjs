@@ -325,7 +325,7 @@ describe('source/report provenance and immutable archives', () => {
       const mappingFile = join(directory, `${index}.json`)
       await writeFile(mappingFile, JSON.stringify(mapping))
       await assert.rejects(() => loadRun({ configFile, recipeId: parsing.id, mappingFile }),
-        /reviewed unit recipe|unknown or duplicate exact selector|unsupported mapping|expected fields|pin every reviewed recipe input/)
+        /trusted recipe evidence kind|unknown or duplicate exact selector|unsupported mapping|expected fields|pin every reviewed recipe input/)
     }
     assert.throws(() => { parsing.evidence.level = 'integration' }, TypeError)
     assert.throws(() => { parsing.tests[0].methods.push('external') }, TypeError)

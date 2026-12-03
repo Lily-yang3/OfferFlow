@@ -1,0 +1,12 @@
+{
+  "schema_version": "offerflow-local-config/2",
+  "maven_home": ".cache/eval-tools/maven",
+  "maven_repository": ".cache/eval-tools/m2",
+  "java_home": "/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home",
+  "timeout_ms": 600000,
+  "infrastructure": {
+    "docker": "/usr/local/bin/docker",
+    "docker_config": "/absolute/path/to/existing/docker-config",
+    "docker_context": "desktop-linux"
+  }
+}

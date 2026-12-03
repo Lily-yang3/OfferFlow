@@ -51,7 +51,7 @@ abstract class AgentIntegrationSupport {
 	Client alice, bob;
 
 	@BeforeEach void fixture() throws Exception {
-		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_(?:upgrade_)?agent_(core|live)_[a-f0-9]{12}");
+		dev.offerflow.evals.EvaluationScope.database(db, "offerflow_(?:upgrade_)?agent_(core|live)_[a-f0-9]{12}");
 		alice = new Client(); bob = new Client();
 	}
 	@AfterEach void cleanOwnedRows() {

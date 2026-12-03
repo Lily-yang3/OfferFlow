@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -36,6 +37,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AssetStorageIT {
 	@Value("${local.server.port}") int port;
 	@Autowired AssetService assets;
@@ -60,10 +62,8 @@ class AssetStorageIT {
 	private boolean isolatedBoundariesVerified;
 
 	@BeforeAll void boundaries() throws Exception {
-		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_upgrade_assetlive_[a-f0-9]{12}");
-		assertThat(settings.endpoint().toString()).isEqualTo("http://127.0.0.1:9007");
-		assertThat(settings.bucket()).matches("offerflow-asset-it-[a-f0-9]{12}");
-		assertThat(settings.spoolDirectory().toString()).contains("materials-live-2026-12-02");
+		dev.offerflow.evals.EvaluationScope.database(db, "offerflow_upgrade_assetlive_[a-f0-9]{12}");
+		dev.offerflow.evals.EvaluationScope.storage(settings);
 		isolatedBoundariesVerified = true;
 		evidence = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "asset-live-evidence-");
 		Files.writeString(Path.of("target/asset-live-evidence-dir.txt"), evidence.toString());
@@ -71,11 +71,14 @@ class AssetStorageIT {
 			System.getenv("OFFERFLOW_RABBIT_USERNAME"), System.getenv("OFFERFLOW_RABBIT_PASSWORD"),
 			System.getenv("OFFERFLOW_RABBIT_VIRTUALHOST"), "offerflow.asset.it." + UUID.randomUUID(),
 			"offerflow.asset.it." + UUID.randomUUID(), "assets");
-		assertThat(rabbit.port()).isEqualTo(56777);
+		dev.offerflow.evals.EvaluationScope.rabbitPort(rabbit.port());
 		Files.writeString(evidence.resolve("isolated-scope.json"), json.writeValueAsString(Map.of("schema",
 			db.queryForObject("SELECT DATABASE()", String.class), "bucket", settings.bucket(), "queue", rabbit.queue(), "exchange", rabbit.exchange())));
 		var versions = control(List.of("docker", "--context", settings.dockerContext(), "run", "--rm", "--pull=never",
-			"--network", "none", "--read-only", settings.inspectorImage(), "dpkg-query", "-W", "ffmpeg", "poppler-utils"));
+			"--label", "dev.offerflow.workspace=" + settings.workspaceId(),
+			"--label", "dev.offerflow.eval.run=" + System.getenv("OFFERFLOW_EVAL_RUN_ID"),
+			"--network", "none", "--read-only", settings.inspectorImage(), "timeout", "--signal=KILL", "30",
+			"dpkg-query", "-W", "ffmpeg", "poppler-utils"));
 		assertThat(versions).contains("7:7.1.5-0+deb13u1", "25.03.0-5+deb13u4");
 		Files.writeString(evidence.resolve("installed-media-versions.txt"), versions);
 	}
@@ -97,7 +100,7 @@ class AssetStorageIT {
 				s3.deleteObject(b -> b.bucket(settings.bucket()).key(key));
 			}
 			for (var table : List.of("asset_runs", "assets", "outbox_recoveries", "outbox_events", "job_steps",
-					"processing_jobs", "job_input_snapshots", "idempotency_records", "interviews", "applications")) {
+					"processing_jobs", "job_input_snapshots", "idempotency_records", "calendar_state", "interviews", "applications")) {
 				db.update("DELETE FROM " + table + " WHERE owner_id=?", client.id.toString());
 			}
 			db.update("DELETE FROM users WHERE id=?", client.id.toString());
@@ -109,7 +112,7 @@ class AssetStorageIT {
 		if (!isolatedBoundariesVerified) return;
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM assets", Integer.class)).isZero();
 		assertThat(s3.listObjectsV2(b -> b.bucket(settings.bucket())).contents()).isEmpty();
-		s3.deleteBucket(b -> b.bucket(settings.bucket()));
+		// The runner owns this bucket across suites and removes its isolated storage volume at the end.
 	}
 
 	@Test void authenticatedUploadQueueVerificationOriginalAndDeletionUseRealBytes() throws Exception {
@@ -208,9 +211,226 @@ class AssetStorageIT {
 			assertThat(rejected.canDownload()).isFalse();
 			assertThat(rejected.canRetry()).isFalse();
 			assertStatus(alice.get(path(rejected, "original")), 409);
+			assertStatus(alice.write("POST", "/api/assets/" + rejected.id() + "/parses",
+				new dev.offerflow.parsing.ParsingModels.Create(rejected.version(), dev.offerflow.parsing.ParsingModels.Scenario.SUCCESS, true), UUID.randomUUID()), 409);
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM material_parses WHERE asset_id=?", Integer.class, rejected.id().toString())).isZero();
 		}
 	}
 	private record Rejection(String name, byte[] bytes, Problem problem) {}
+
+	@Test void everyFormatEnforcesItsExactByteLimitOverRealHttp() throws Exception {
+		Files.write(evidence.resolve("synthetic.wav"), SyntheticAssets.wav());
+		var prefixes = Map.of(Format.WAV, SyntheticAssets.wav(), Format.MP3, convertAudio("mp3"), Format.M4A, convertAudio("m4a"),
+			Format.PNG, SyntheticAssets.image("png", 2, 2), Format.JPEG, SyntheticAssets.image("jpeg", 2, 2), Format.PDF, SyntheticAssets.pdf(1, false, 1));
+		var observations = new ArrayList<Map<String, Object>>();
+		for (var format : Format.values()) {
+			var limit = UploadPolicy.byteLimit(format.kind());
+			var name = "limit-" + format.name().toLowerCase(Locale.ROOT) + "." + (format == Format.JPEG ? "jpg" : format.name().toLowerCase(Locale.ROOT));
+			var before = db.queryForObject("SELECT COUNT(*) FROM assets WHERE owner_id=?", Integer.class, alice.id.toString());
+			var oversized = alice.write("POST", "/api/assets",
+				new Initialize(alice.application, alice.interview, name, format.contentType(), format.kind(), limit + 1), UUID.randomUUID());
+			// Audio exceeds the DTO's global maximum before the narrower per-kind policy runs.
+			assertStatus(oversized, format.kind() == Kind.AUDIO ? 400 : 413);
+			assertThat(json.readTree(oversized.body()).get("code").asString())
+				.isEqualTo(format.kind() == Kind.AUDIO ? "VALIDATION_FAILED" : "FILE_SIZE_LIMIT");
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM assets WHERE owner_id=?", Integer.class, alice.id.toString())).isEqualTo(before);
+			var exact = view(alice.write("POST", "/api/assets",
+				new Initialize(alice.application, alice.interview, name, format.contentType(), format.kind(), limit), UUID.randomUUID()), 201);
+			var input = SyntheticAssets.padded(evidence, UUID.randomUUID() + ".bin", prefixes.get(format), limit);
+			try {
+				var stored = view(alice.uploadFile(exact, input), 200);
+				assertThat(stored.state()).isEqualTo(State.WAITING_CONFIRMATION);
+				var row = mapper.row(alice.id, exact.id());
+				assertThat(row.expectedBytes()).isEqualTo(limit);
+				assertThat(s3.headObject(b -> b.bucket(settings.bucket()).key(row.objectKey())).contentLength()).isEqualTo(limit);
+			} finally { Files.delete(input); }
+			var misleading = view(alice.write("POST", "/api/assets",
+				new Initialize(alice.application, alice.interview, name, format.contentType(), format.kind(), limit), UUID.randomUUID()), 201);
+			var larger = SyntheticAssets.padded(evidence, UUID.randomUUID() + ".bin", prefixes.get(format), limit + 1);
+			try {
+				var rejected = alice.uploadFile(misleading, larger);
+				assertStatus(rejected, 400);
+				assertThat(json.readTree(rejected.body()).get("code").asString()).isEqualTo("UPLOAD_LENGTH_MISMATCH");
+				assertThat(assets.get(alice.id, misleading.id()).state()).isEqualTo(State.UPLOAD_FAILED);
+				assertThat(assets.get(alice.id, misleading.id()).verification()).isNull();
+				assertThat(s3.listObjectsV2(b -> b.bucket(settings.bucket()).prefix(mapper.row(alice.id, misleading.id()).objectKey())).contents()).isEmpty();
+			} finally { Files.delete(larger); }
+			observations.add(Map.of("format", format, "accepted_bytes", limit, "rejected_bytes", limit + 1,
+				"accepted_state", "WAITING_CONFIRMATION", "boundary", "HTTP byte admission, not a claim that padded media has passed decoding"));
+		}
+		Files.writeString(evidence.resolve("http-byte-boundaries.json"), json.writeValueAsString(observations));
+	}
+
+	@Test void realAudioDurationBoundaryDoesNotTrustClientDuration() throws Exception {
+		var observations = new ArrayList<Map<String, Object>>();
+		for (long millis : new long[]{3_600_000, 3_600_001}) {
+			var input = SyntheticAssets.wav(evidence, millis);
+			try {
+				var request = new Initialize(alice.application, alice.interview, "claimed-short.wav", "audio/wav", Kind.AUDIO, Files.size(input));
+				var forged = (tools.jackson.databind.node.ObjectNode) json.valueToTree(request);
+				forged.put("duration_millis", 1);
+				assertStatus(alice.write("POST", "/api/assets", forged, UUID.randomUUID()), 400);
+				var fresh = view(alice.write("POST", "/api/assets", request, UUID.randomUUID()), 201);
+				var stored = view(alice.uploadFile(fresh, input), 200);
+				var queued = view(alice.write("POST", path(stored, "complete"), new VersionInput(stored.version()), UUID.randomUUID()), 200);
+				if (worker == null) startWorker();
+				var result = waitState(queued.id(), millis == 3_600_000 ? State.READY : State.REJECTED);
+				if (millis == 3_600_000) assertThat(result.media().durationMillis()).isEqualTo(millis);
+				else {
+					assertThat(result.problem()).isEqualTo(Problem.LIMIT_EXCEEDED);
+					assertThat(result.canDownload()).isFalse();
+					assertThat(result.media()).isNull();
+				}
+				observations.add(Map.of("actual_pcm_duration_millis", millis, "result", result));
+			} finally { Files.delete(input); }
+		}
+		Files.writeString(evidence.resolve("decoded-audio-boundaries.json"), json.writeValueAsString(observations));
+	}
+
+	@Test void compressedImagePixelLimitAndDeclaredMimeMismatchAreRejected() throws Exception {
+		var bomb = SyntheticAssets.compressedPng(7000, 6000);
+		assertThat(bomb.length).isLessThan((int) UploadPolicy.byteLimit(Kind.IMAGE));
+		var mismatch = alice.write("POST", "/api/assets",
+			new Initialize(alice.application, alice.interview, "declared.pdf", "image/png", Kind.PDF, bomb.length), UUID.randomUUID());
+		assertStatus(mismatch, 400);
+		assertThat(json.readTree(mismatch.body()).get("code").asString()).isEqualTo("FILE_TYPE_MISMATCH");
+		var pixels = queue("many-pixels.png", bomb);
+		var signature = queue("wrong-signature.pdf", SyntheticAssets.image("png", 2, 2));
+		startWorker();
+		assertThat(waitState(pixels.id(), State.REJECTED).problem()).isEqualTo(Problem.LIMIT_EXCEEDED);
+		assertThat(waitState(signature.id(), State.REJECTED).problem()).isEqualTo(Problem.TYPE_MISMATCH);
+		Files.writeString(evidence.resolve("compressed-pixel-limit.json"), json.writeValueAsString(Map.of(
+			"compressed_bytes", bomb.length, "width", 7000, "height", 6000, "decoded_pixels", 42_000_000, "maximum_pixels", 40_000_000)));
+	}
+
+	@Test void serverVerificationRejectsMissingAndChangedUploadedObjects() throws Exception {
+		var bytes = SyntheticAssets.pdf(1, false, 1);
+		var missing = queue("missing.pdf", bytes);
+		var changed = queue("changed.pdf", bytes);
+		s3.deleteObject(b -> b.bucket(settings.bucket()).key(mapper.row(alice.id, missing.id()).objectKey()));
+		var row = mapper.row(alice.id, changed.id());
+		var replacement = bytes.clone(); replacement[replacement.length - 8] ^= 1;
+		s3.putObject(b -> b.bucket(settings.bucket()).key(row.objectKey()).metadata(Map.of("sha256", row.sha256())),
+			RequestBody.fromBytes(replacement));
+		startWorker();
+		for (var id : List.of(missing.id(), changed.id())) {
+			var rejected = waitState(id, State.REJECTED);
+			assertThat(rejected.problem()).isEqualTo(Problem.FILE_CHANGED);
+			assertThat(rejected.media()).isNull();
+			assertThat(rejected.canDownload()).isFalse();
+			assertStatus(alice.write("POST", "/api/assets/" + id + "/parses",
+				new dev.offerflow.parsing.ParsingModels.Create(rejected.version(), dev.offerflow.parsing.ParsingModels.Scenario.SUCCESS, true), UUID.randomUUID()), 409);
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM material_parses WHERE asset_id=?", Integer.class, id.toString())).isZero();
+		}
+	}
+
+	@Test void filenamesCannotChooseObjectKeysTemporaryPathsOrInspectorCommands() throws Exception {
+		var bytes = SyntheticAssets.pdf(1, false, 1);
+		for (var name : List.of("../escape.pdf", "..\\escape.pdf", "bad\nname.pdf", "bad\u0000.pdf", "bad\u007f.pdf")) {
+			var before = db.queryForObject("SELECT COUNT(*) FROM assets WHERE owner_id=?", Integer.class, alice.id.toString());
+			var rejected = alice.write("POST", "/api/assets",
+				new Initialize(alice.application, alice.interview, name, "application/pdf", Kind.PDF, bytes.length), UUID.randomUUID());
+			assertStatus(rejected, 400);
+			assertThat(json.readTree(rejected.body()).get("code").asString()).isEqualTo("INVALID_FILE_NAME");
+			assertThat(db.queryForObject("SELECT COUNT(*) FROM assets WHERE owner_id=?", Integer.class, alice.id.toString())).isEqualTo(before);
+		}
+		var literal = "quoted '; echo harmless-marker; #.pdf";
+		var queued = queue(literal, bytes);
+		var row = mapper.row(alice.id, queued.id());
+		assertThat(row.objectKey()).isEqualTo(OriginalStore.objectKey(alice.id, queued.id())).doesNotContain(literal, "..", ";");
+		startWorker();
+		var ready = waitState(queued.id(), State.READY);
+		assertThat(alice.get(path(ready, "original")).body()).isEqualTo(bytes);
+		assertSpoolEmpty();
+	}
+
+	@Test void inspectorTimeoutRecordsFailureCleansTemporaryBytesAndUnblocksOtherWork() throws Exception {
+		var queued = queue("bounded-render.pdf", SyntheticAssets.pdf(100, false, 1200));
+		startWorker();
+		var id = awaitRenderer();
+		var started = System.nanoTime();
+		control(List.of("docker", "--context", settings.dockerContext(), "pause", id));
+		try {
+			var waiting = waitState(queued.id(), State.RETRY_WAIT);
+			assertThat(waiting.verification().steps().getFirst().lastError()).isEqualTo(JobModels.Failure.TRANSIENT_FAILURE);
+			assertThat(waiting.verification().steps().getFirst().resultId()).isNull();
+			assertThat(waiting.media()).isNull();
+			assertThat(Duration.ofNanos(System.nanoTime() - started).toSeconds()).isBetween(60L, 105L);
+			var job = jobs.get(alice.id, waiting.verification().id());
+			jobs.cancel(alice.id, job.id(), job.version());
+			until(() -> {
+				try { return control(List.of("docker", "--context", settings.dockerContext(), "ps", "-aq", "--no-trunc", "--filter", "id=" + id)).isBlank(); }
+				catch (Exception failure) { throw new IllegalStateException(failure); }
+			}, Duration.ofSeconds(10));
+			assertSpoolEmpty();
+			var healthy = queue("after-timeout.pdf", SyntheticAssets.pdf(1, false, 1));
+			assertThat(waitState(healthy.id(), State.READY).media().pages()).isEqualTo(1);
+			Files.writeString(evidence.resolve("actual-inspector-timeout.json"), json.writeValueAsString(Map.of(
+				"fault", "Paused this owned real pdftoppm container; the production host timeout terminated it",
+				"container_id", id, "failed_attempt", waiting, "subsequent_ready", healthy.id(), "temporary_bytes_remaining", 0)));
+		} finally {
+			if (!control(List.of("docker", "--context", settings.dockerContext(), "ps", "-aq", "--no-trunc", "--filter", "id=" + id)).isBlank()) {
+				control(List.of("docker", "--context", settings.dockerContext(), "rm", "-f", id));
+			}
+		}
+	}
+
+	@Test void cleanupIgnoresForgedLeaseTargetsAndCannotEraseAnotherOwnersOriginal() throws Exception {
+		var bytes = SyntheticAssets.pdf(1, false, 1);
+		var target = queue("owned-cleanup.pdf", bytes);
+		var foreign = view(bob.write("POST", "/api/assets",
+			new Initialize(bob.application, bob.interview, "retained.pdf", "application/pdf", Kind.PDF, bytes.length), UUID.randomUUID()), 201);
+		var stored = view(bob.upload(foreign, bytes), 200);
+		var queuedForeign = view(bob.write("POST", path(stored, "complete"), new VersionInput(stored.version()), UUID.randomUUID()), 200);
+		startWorker();
+		var ready = waitState(target.id(), State.READY);
+		until(() -> assets.get(bob.id, queuedForeign.id()).state() == State.READY, Duration.ofSeconds(30));
+		stopWorker();
+		var untouched = mapper.row(bob.id, foreign.id());
+		assertStatus(alice.write("POST", path(foreign, "delete"), new VersionInput(untouched.version()), UUID.randomUUID()), 404);
+		assertThat(mapper.row(bob.id, foreign.id())).isEqualTo(untouched);
+		var deleting = view(alice.write("POST", path(ready, "delete"), new VersionInput(ready.version()), UUID.randomUUID()), 200);
+		var lease = jobs.claim(jobMapper.envelope(deleting.cleanup().dispatches().getFirst().id()), UUID.randomUUID()).lease();
+		var forged = new JobModels.Lease(lease.event(), lease.workerId(), lease.generation(), lease.stepName(),
+			json.writeValueAsString(Map.of("purpose", "CLEANUP", "asset_id", foreign.id(), "object_key", untouched.objectKey(), "owner_id", bob.id)), List.of());
+		var result = json.readValue(handlers.cleanup(forged), Cleanup.class);
+		assertThat(result.assetId()).isEqualTo(ready.id());
+		assertThat(jobs.complete(lease, json.writeValueAsString(result))).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var unbound = jobs.submit(alice.id, UUID.randomUUID(), new JobModels.Spec("asset.cleanup", AssetService.CLEANUP_VERSION,
+			forged.input(), List.of("asset.cleanup", AssetService.PURGE_STEP), 1));
+		assertThatThrownBy(() -> new JobWorker(jobs, Map.of("asset.cleanup", handlers::cleanup), UUID.randomUUID(), json)
+			.process(jobMapper.envelope(unbound.dispatches().getFirst().id()))).isInstanceOf(IllegalStateException.class)
+			.hasMessage("Missing durable asset/job association");
+		assertThat(mapper.row(bob.id, foreign.id())).isEqualTo(untouched);
+		assertThat(bob.get(path(foreign, "original")).body()).isEqualTo(bytes);
+		assertThat(s3.getObjectAsBytes(b -> b.bucket(settings.bucket()).key(untouched.objectKey())).asByteArray()).isEqualTo(bytes);
+		assertThat(db.queryForObject("SELECT COUNT(*) FROM asset_runs WHERE owner_id=? AND purpose='CLEANUP'", Integer.class, bob.id.toString())).isZero();
+		var current = jobs.get(alice.id, unbound.id());
+		jobs.cancel(alice.id, current.id(), current.version());
+		startWorker();
+		waitState(ready.id(), State.DELETED);
+		assertThat(mapper.row(bob.id, foreign.id())).isEqualTo(untouched);
+	}
+
+	private String awaitRenderer() throws Exception {
+		var found = new String[1];
+		until(() -> {
+			try {
+				found[0] = control(List.of("docker", "--context", settings.dockerContext(), "ps", "--no-trunc",
+					"--filter", "label=dev.offerflow.workspace=" + settings.workspaceId(), "--filter", "label=dev.offerflow.inspector",
+					"--format", "{{.ID}}\t{{.Command}}")).lines().filter(line -> line.contains("pdftoppm"))
+					.map(line -> line.split("\t", 2)[0]).findFirst().orElse("");
+				return !found[0].isBlank();
+			} catch (Exception failure) { throw new IllegalStateException(failure); }
+		}, Duration.ofSeconds(20));
+		assertThat(found[0]).matches("[a-f0-9]{64}");
+		return found[0];
+	}
+	private void assertSpoolEmpty() throws Exception {
+		try (var files = Files.walk(settings.spoolDirectory())) {
+			assertThat(files.filter(path -> path.getFileName().toString().startsWith("asset-")).toList()).isEmpty();
+		}
+	}
 
 	@Test void anIdleHttpBodyTimesOutAndReleasesItsPrivateSpoolSlot() throws Exception {
 		var fresh = assets.initialize(alice.id, UUID.randomUUID(), new Initialize(alice.application, alice.interview,
@@ -406,6 +626,8 @@ class AssetStorageIT {
 		var retried = view(alice.write("POST", path(deleteFailed, "retry"), new VersionInput(deleteFailed.version()), UUID.randomUUID()), 200);
 		assertThat(retried.cleanup().id()).isNotEqualTo(deleteFailed.cleanup().id());
 		assertThat(jobs.get(alice.id, deleteFailed.cleanup().id()).state()).isEqualTo(JobModels.JobState.FAILED);
+		stopWorker();
+		startWorker();
 		waitState(ready.id(), State.DELETED);
 		assertThat(s3.headObject(b -> b.bucket(settings.bucket()).key(mapper.row(alice.id, ready.id()).objectKey())).contentLength()).isZero();
 	}
@@ -457,6 +679,7 @@ class AssetStorageIT {
 		db.update("UPDATE job_steps SET lease_until=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE job_id=? AND state='RUNNING'", firstJob.id().toString());
 		startWorker();
 		var ready = waitState(queued.id(), State.READY);
+		assertThat(ready.media().pages()).isEqualTo(100);
 		assertThat(ready.verification().id()).isEqualTo(firstJob.id());
 		assertThat(ready.verification().steps().getFirst().attempt()).isEqualTo(2);
 		assertThat(jobMapper.steps(alice.id, firstJob.id()).getFirst().generation()).isEqualTo(2);
@@ -535,11 +758,7 @@ class AssetStorageIT {
 		recordWorker(); worker = null;
 	}
 	private String ownedStorage() throws Exception {
-		var name = "offerflow-" + settings.workspaceId() + "-assets-storage-1";
-		assertThat(control(List.of("docker", "--context", settings.dockerContext(), "inspect", name, "--format",
-			"{{index .Config.Labels \"dev.offerflow.workspace\"}} {{index .Config.Labels \"com.docker.compose.project\"}}")).strip())
-			.isEqualTo(settings.workspaceId() + " offerflow-" + settings.workspaceId() + "-assets");
-		return name;
+		return dev.offerflow.evals.EvaluationScope.container("STORAGE", settings.dockerContext());
 	}
 	private void untilStorageReady() throws Exception {
 		until(() -> {
@@ -552,9 +771,11 @@ class AssetStorageIT {
 		var uid = Files.getAttribute(evidence, "unix:uid");
 		var gid = Files.getAttribute(evidence, "unix:gid");
 		control(List.of("docker", "--context", settings.dockerContext(), "run", "--rm", "--pull=never", "--network", "none",
+			"--label", "dev.offerflow.workspace=" + settings.workspaceId(),
+			"--label", "dev.offerflow.eval.run=" + System.getenv("OFFERFLOW_EVAL_RUN_ID"),
 			"--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", uid + ":" + gid,
 			"--memory", "512m", "--cpus", "1", "--pids-limit", "64", "--mount", "type=bind,source=" + evidence + ",target=/work",
-			settings.inspectorImage(), "ffmpeg", "-v", "error", "-nostdin", "-y", "-i", "/work/synthetic.wav",
+			settings.inspectorImage(), "timeout", "--signal=KILL", "40", "ffmpeg", "-v", "error", "-nostdin", "-y", "-i", "/work/synthetic.wav",
 			"-map", "0:a:0", "-c:a", format.equals("mp3") ? "libmp3lame" : "aac", "/work/synthetic." + format));
 		return Files.readAllBytes(evidence.resolve("synthetic." + format));
 	}
@@ -565,7 +786,12 @@ class AssetStorageIT {
 			var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
 			assertThat(process.exitValue()).as("Local infrastructure command: %s", output).isZero();
 			return output;
-		} finally { if (process.isAlive()) process.destroyForcibly(); }
+		} finally {
+			if (process.isAlive()) {
+				process.destroyForcibly();
+				assertThat(process.waitFor(5, TimeUnit.SECONDS)).as("Local infrastructure client termination").isTrue();
+			}
+		}
 	}
 	private final class Client {
 		final UUID id = UUID.randomUUID();
@@ -600,6 +826,13 @@ class AssetStorageIT {
 		HttpResponse<byte[]> upload(View asset, byte[] bytes) throws Exception {
 			return send("PUT", path(asset, "content") + "?version=" + asset.version(), bytes,
 				Map.of("Content-Type", "application/octet-stream", "X-CSRF-TOKEN", csrf(), "X-Expected-User", id.toString()));
+		}
+		HttpResponse<byte[]> uploadFile(View asset, Path file) throws Exception {
+			var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path(asset, "content") + "?version=" + asset.version()))
+				.timeout(Duration.ofSeconds(150)).header("Content-Type", "application/octet-stream")
+				.header("X-CSRF-TOKEN", csrf()).header("X-Expected-User", id.toString())
+				.PUT(HttpRequest.BodyPublishers.ofFile(file)).build();
+			return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
 		}
 		HttpResponse<byte[]> send(String method, String path, byte[] body, Map<String, String> headers) throws Exception {
 			var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(150))

@@ -5,6 +5,8 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,6 +34,45 @@ final class SyntheticAssets {
 			.put("data".getBytes(StandardCharsets.US_ASCII)).putInt(16_000);
 		for (int sample = 0; sample < 8000; sample++) data.putShort((short) (1200 * Math.sin(sample * Math.PI * 2 * 440 / 8000)));
 		return data.array();
+	}
+	static Path padded(Path directory, String name, byte[] prefix, long bytes) throws Exception {
+		if (bytes < prefix.length) throw new IllegalArgumentException("Fixture would truncate its signature");
+		var path = directory.resolve(name);
+		try (var channel = java.nio.channels.FileChannel.open(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+			channel.write(ByteBuffer.wrap(prefix));
+			channel.position(bytes - 1);
+			channel.write(ByteBuffer.wrap(new byte[1]));
+		}
+		return path;
+	}
+	static Path wav(Path directory, long millis) throws Exception {
+		var bytes = Math.toIntExact(millis * 16);
+		var header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
+		header.put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(bytes + 36)
+			.put("WAVEfmt ".getBytes(StandardCharsets.US_ASCII)).putInt(16).putShort((short) 1).putShort((short) 1)
+			.putInt(8000).putInt(16000).putShort((short) 2).putShort((short) 16)
+			.put("data".getBytes(StandardCharsets.US_ASCII)).putInt(bytes);
+		return padded(directory, "duration-" + millis + ".wav", header.array(), bytes + 44L);
+	}
+	static byte[] compressedPng(int width, int height) throws Exception {
+		var compressed = new ByteArrayOutputStream();
+		try (var deflater = new java.util.zip.DeflaterOutputStream(compressed)) {
+			var row = new byte[width + 1];
+			for (int index = 0; index < height; index++) deflater.write(row);
+		}
+		var bytes = new ByteArrayOutputStream();
+		var output = new java.io.DataOutputStream(bytes);
+		output.write(new byte[]{(byte)137,80,78,71,13,10,26,10});
+		pngChunk(output, "IHDR", ByteBuffer.allocate(13).putInt(width).putInt(height)
+			.put((byte)8).put((byte)0).put((byte)0).put((byte)0).put((byte)0).array());
+		pngChunk(output, "IDAT", compressed.toByteArray());
+		pngChunk(output, "IEND", new byte[0]);
+		return bytes.toByteArray();
+	}
+	private static void pngChunk(java.io.DataOutputStream output, String name, byte[] data) throws Exception {
+		var type = name.getBytes(StandardCharsets.US_ASCII);
+		var crc = new java.util.zip.CRC32(); crc.update(type); crc.update(data);
+		output.writeInt(data.length); output.write(type); output.write(data); output.writeInt((int) crc.getValue());
 	}
 	static String sha256(byte[] bytes) throws Exception { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
 	static byte[] pdf(int pages, boolean encrypted, int drawings) throws Exception {

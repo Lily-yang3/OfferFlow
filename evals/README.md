@@ -215,9 +215,11 @@ against its separately retained original seal. This is a new run, not reuse of
 the sibling branch's results; see
 [runner-integration-v1.json](records/runner-integration-v1.json).
 
-This slice provides two explicit, reviewed, **offline, unit-only** recipes.
+The initial slice provided two explicit, reviewed, **offline, unit-only** recipes.
 The default `calendar-rules-unit` remains compatible with its v1 mapping and CLI;
-`parsing-budget-unit` adds a bounded multi-file v2 mapping. Each runs Maven/Surefire
+`parsing-budget-unit` uses a bounded multi-file v2 mapping. The current bounded
+non-authentication extension adds eleven fixed recipes, including actual local
+HTTP/MySQL/RabbitMQ/S3/Worker integration, as described below. Each runs Maven/Surefire
 in a fresh private source copy, not by importing a hand-filled success report.
 Node built-ins implement the runner,
 subprocess capture and a strict Surefire XML subset; no new package is needed.
@@ -257,7 +259,9 @@ This recipe leaves **76 not_run**, including CONF-001/005 because the calendar
 recipe is a separate invocation. Calendar runs still leave the four parsing
 designs `not_run`. Never merge the two executions into a fictional six-design
 single run or add rerun/test-method counts to coverage. BUD-007/008, T-18,
-real DB/HTTP/browser and the remaining system mappings are outside this batch.
+real DB/HTTP/browser and the remaining system mappings were outside that historical
+unit-extension batch; the separately recorded non-authentication batches below
+do not retroactively strengthen it.
 
 The local source baseline for this extension is
 `f9f379e2f3b89469730d9a543a62eee425530579`. Merge
@@ -283,10 +287,11 @@ installed JDK path. Configuration can select **paths and a bounded timeout**, no
 a shell command, test selector, arbitrary arguments, environment, plugin or model.
 
 After freezing and directly reviewing the implementation, tests, mapping and
-adapter (see `records/runner-review-v5.json` and `records/parsing-review-v2.json`):
+adapter (the current bindings reference the immutable `*-non-auth-r13.json`
+and `non-auth-review-r13.json` review records):
 
 ```sh
-node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs evals/review-binding.test.mjs
+node --test --test-reporter=tap evals/foundation.test.mjs evals/runner.test.mjs evals/review-binding.test.mjs evals/integration-runner.test.mjs
 node evals/cli.mjs validate
 mkdir -p .cache/eval-runs
 node evals/cli.mjs run --config evals/local-config.example.json \
@@ -310,10 +315,11 @@ reruns tests nor certifies a changed checkout. A replaced seal is not trusted.
 No command accepts an imported report as a new application execution.
 `--mapping FILE` accepts an explicitly reviewed local mapping of the same recipe,
 with matching review/source hashes; it is not an arbitrary-command extension.
-`--recipe` accepts only the two IDs declared in reviewed local code. A mapping
+`--recipe` accepts only the thirteen IDs declared in reviewed local code. A mapping
 cannot choose another recipe, add methods, alias a class to a different file or
-upgrade the recipe's frozen unit capabilities. V1 mappings retain their single
-case-level `test_file`; v2 requires that field on each exact selector.
+upgrade the recipe's frozen capabilities. V1 mappings retain their single
+case-level `test_file`; v2 requires that field on each exact selector. V3 is a
+bundle of fixed recipe mappings, not an execution language.
 Paths with spaces are supported. JVM options use the JDK's own quoted-option
 parser, not shell-expanded `MAVEN_OPTS`; paths containing line breaks or both
 single and double quote characters are rejected explicitly. The JDK may print
@@ -339,8 +345,10 @@ merely because its revision is recorded.
 The only spawned test command is constructed by reviewed local code, with
 `shell: false`, offline Maven, exact class **and method** selection, no automatic retries,
 failure-ignore disabled, a private HOME/temp directory, an allowlisted environment
-and an independent cache. It runs `test`, never `verify`, ITs, a service, DB,
-broker or object store. Fixture/answer/material text never becomes a command,
+and an independent cache. It runs `test`, never an unrestricted `verify`.
+Unit recipes do not start services. Integration recipes explicitly select their
+reviewed `*IT` methods and provision only the owned local resources listed below.
+Fixture/answer/material text never becomes a command,
 argument, selector or environment entry. Existing input/control/gold preparation
 and private load-time provenance remain unchanged; no model is invoked.
 
@@ -354,7 +362,9 @@ selectors, inconsistent counts, unsupported/flaky outcome elements and stale
 nonces fail closed. A nonzero Surefire `flakes` summary also fails, even if every
 final testcase claims success. Raw reports are saved before interpretation and sealed along
 with stdout/stderr; edits, additions, missing files and result tampering fail
-archive verification.
+archive verification. Parameterized and repeated tests additionally require the
+complete exact set of raw Surefire names, with each argument/repetition bound to
+reviewed code. A single passing instance cannot stand in for the whole method.
 
 `passed` requires **every** mapped selector to pass, valid provenance and a
 successful subprocess. Any required failure/error, skip or missing selector
@@ -367,8 +377,10 @@ not kill services by name. A SIGKILL/machine loss can leave `started.json` witho
 
 Evidence kinds are not an ordered score: unit evidence cannot replace integration,
 and browser/mock-HTTP evidence cannot substitute for a real database. Each recipe
-declares `unit`, `database: none`, `http: none`, `browser: none`; no capability is
-inferred from test names or counts.
+declares its actual capabilities; all currently declare `browser: none`.
+Only BUD-007/008 explicitly admit their required unit assertions inside the real
+Agent integration recipe. That exception does not promote arbitrary integration
+evidence into unrelated unit or browser coverage.
 
 Each result preserves all 80 design IDs with `passed`, `failed`, `error`,
 `skipped` or `not_run`, explicit reasons and every required selector's outcome.
@@ -376,6 +388,91 @@ Unmapped/insufficient evidence stays in the denominator. Successful execution of
 this partial mapping emits `outcome: partial` and exit 0, **not full-suite success**.
 Any mapped execution/evidence failure exits nonzero. Repeated runs remain separate;
 their counts must never be summed into new design coverage.
+If an entire raw report is rejected, `reported_application_tests: 0` means no
+test entries were admitted, not that no Java method ran. Preserve and inspect
+the raw XML and process result rather than hiding partial execution.
+
+### Fixed non-authentication recipes
+
+The additional `non-auth-mappings.v3.json` bundle covers 49 designs; the two
+compatible mappings above cover six. The assigned scope is exactly 56 IDs:
+11 with a unit minimum and 45 with an integration minimum. The other 24 are
+outside this work: all twenty AUTH IDs, browser JOB-011/CONF-009/DEL-004, and
+DEL-009. Neither their registry state nor their historical results are changed.
+Of the assigned designs, **JOB-009 remains `not_run`**: its explicit frontend
+rendering oracle is not satisfied by durable restart and HTTP projections.
+Its backend selectors remain regression evidence, not a complete design mapping;
+the mainline owns the missing DOM evidence alongside its JOB-011 browser flow.
+A minimum evidence level does not remove any clause of the oracle.
+
+| Recipe | Mapped designs | Actual evidence |
+|---|---|---|
+| `calendar-rules-unit` | CONF-001/005 | Eight selected calendar-rule methods |
+| `parsing-budget-unit` | UPLOAD-011, JOB-010, BUD-001/005 | Supplied chunks, service/handler rules and mocked persistence |
+| `planning-rules-unit` | CONF-002/003/006 | All overlap shapes and invalid/absent candidate inputs; mocked calendar persistence |
+| `calendar-http-integration` | CONF-004/007/010/011 | Actual HTTP/MySQL, all eight race repetitions and idempotent replay |
+| `plans-http-integration` | CONF-008/012/013/014/015/016 | HTTP/MySQL confirmation bindings, transactions, locks and replay |
+| `jobs-database-integration` | JOB-001/012 | MySQL outbox/idempotency and stale reminder delivery |
+| `jobs-rabbit-integration` | JOB-002/003/004/005/006/007 | MySQL/RabbitMQ, separate worker probes and real broker restart; HTTP state is only partial JOB-009 evidence |
+| `parsing-ledger-integration` | JOB-008, BUD-002/003/004/006/010 | MySQL ledger, actual storage outage, pre-provider counters and ordinary HTTP |
+| `agent-contract-integration` | UPLOAD-012, DEL-007, BUD-007/008 | HTTP/MySQL, durable limits, explicit post-WAIT resume and immutable history |
+| `agent-worker-integration` | BUD-009 | Real RabbitMQ/MySQL and a separate production Worker JVM |
+| `physical-upload-integration` | UPLOAD-001 through UPLOAD-010 | Actual HTTP/S3 bytes, media probes, inspector failure and production Worker |
+| `physical-deletion-integration` | DEL-001/003/005/006/008/010 | Actual S3 cleanup/barriers, queued and late messages, restart and HTTP access |
+| `deletion-publication-integration` | DEL-002 | Physical/redelivery guards plus all four proposal-publication rejection parameters, including deletion after computation and before commit |
+
+V3 reviews pin the full current server compilation closure, including POM,
+settings, wrapper properties, sources, resources and test helpers. These pins
+prevent unnoticed source substitution; they do not mean unselected tests were
+executed. Every per-ID record still identifies the actual required selectors
+and complete oracle assertion review.
+
+Use `local-integration-config.example.json` as the shape of a private
+`offerflow-local-config/2` config. Set its explicit installed Docker executable,
+existing local Docker config directory and Unix-socket context; no endpoint,
+image tag, arbitrary environment or command can be supplied. The v1 config
+remains sufficient for all three unit recipes.
+
+```sh
+node evals/cli.mjs run --config evals/local-config.example.json \
+  --recipe planning-rules-unit --out .cache/eval-runs/planning-next
+node evals/cli.mjs run --config .cache/eval-local-integration.json \
+  --recipe jobs-database-integration --out .cache/eval-runs/jobs-next
+```
+
+Integration needs the exact already-installed images in `local-resources.mjs`
+and the existing offline JDBC dependency. Missing prerequisites fail visibly:
+there is no pull, install, wrapper download or shared-service fallback. Each
+run creates its own UUID-derived schema, bucket, routes, network and labelled
+volumes, ephemeral credentials and explicitly fixed loopback ports. Shared
+33077/56777/9007 and 8101/4187/8087 ports are ineligible. A normal isolated
+bridge permits host access; this is **not** an outbound-network sandbox.
+Media inspectors separately use the production `--network none` and resource
+limits. Only the fresh disposable MySQL receives the observation privileges
+needed for real lock assertions.
+
+Before provisioning and cleanup, bind the named Unix endpoint, daemon identity,
+Docker executable and installed image IDs/layers. Cleanup follows the test
+process, including setup or test failure. It checks full IDs, nonce ownership
+and pinned images before removing only owned containers, then owned volumes
+and the empty network. Unknown process termination, changed runtime identity or
+unexpected ownership retains resources and rejects passing admission.
+Daemon commands use the initially verified explicit Unix `--host`, not a mutable
+context alias. Application and Worker children receive a run-private Docker
+context for that same endpoint, with its metadata bound before/after; the shared
+context store is not modified. Cleanup also requires every created substrate's
+full-ID receipt in that daemon's inventory before any removal.
+Readiness, resource commands, raw receipts, before/after inputs and cleanup
+outcome are sealed; no Docker `exec` client is used as a command-lifetime proxy.
+
+All provider outputs are explicitly synthetic and `DEMO_CREDIT` is not a real
+price or payment permission. Generated media exercises deterministic boundaries,
+not ASR/OCR quality or licensed real-scene acceptance. BUD-008 separately records
+the actual WAITING_INPUT-to-queued window without changing activity/usage; the
+injected 179999-to-180000 limit case and completed-analysis human wait retain
+their narrower meanings. A missing required source is not silently discarded:
+UPLOAD-012 also requires the explicit user scope-reduction resume, a new input
+snapshot/execution, preserved old history and visible final omissions.
 
 ### Artifact layout and trust boundary
 
@@ -508,3 +605,53 @@ unchanged during execution; each application's before/after runtime identities
 also matched. No service, database, browser, provider, quality experiment or
 publication was involved. Subsequent relevant source or POM changes require a
 new review/binding; these results belong to `935eb73`, not a later combination.
+
+### Non-authentication extension verification
+
+[non-auth-validation-v1.json](records/non-auth-validation-v1.json) records every
+assigned ID, its complete oracle, actual raw invocation/arguments, source and
+review pins, original seal, raw report and cleanup. The local carrier
+`014350d6` preserves the old history and exactly the `844a516a` baseline tree;
+only the later implementation/results increments are portable.
+
+The final framework suite passed **53 distinct checks**, including the unchanged
+14 foundation tests. Two actual synthetic red/green regressions demonstrate
+Docker target-change refusal and the narrower post-image-check alias race.
+No real Docker alias was changed; neither regression is application coverage. These
+separate application batches supply **55 complete-oracle design results**, not
+one combined 56/80 execution:
+
+| Selected batch suffix | Actual Java invocations | Designs admitted in the final matrix |
+|---|---:|---:|
+| `calendar-unit-r13` | 8 | 2 |
+| `parsing-unit-r10` | 16 | 4 |
+| `planning-r10` | 10 | 3 |
+| `calendar-http-r4` | 10 | 4 |
+| `plans-http-r3` | 24 | 6 |
+| `jobs-database-r11` | 3 | 2 |
+| `jobs-rabbit-r6` | 8 | 6 |
+| `parsing-ledger-r5` | 7 | 6 |
+| `agent-contract-r9` | 12 | 4 |
+| `agent-worker-r6` | 1 | 1 |
+| `physical-upload-r9` | 10 | 10 |
+| `physical-deletion-r10` | 8 | 6 |
+| `deletion-publication-r13` | 6 | 1 |
+
+JOB-009 remains `not_run` pending the mainline-owned rendering evidence.
+The historical Rabbit r6 result originally declared seven designs passed; its
+unchanged bytes/seal are retained, but its JOB-009 declaration is explicitly
+withheld from this final matrix. Likewise, Agent r5 is not used to claim the
+post-WAIT scope-reduction branch that only r9 actually exercised.
+Physical-deletion r10 is not retroactively called a complete DEL-002 pass:
+the narrow r13 recipe actually computes a proposal, deletes its source, then
+submits it to the real commit path and requires STALE/EXPIRED with no publication.
+Its other parameter instances and two physical/redelivery guards also passed.
+
+Every earlier failed setup/fixture run is retained with zero design admission.
+The old RGB 42-million-pixel fixture was rejected as `CORRUPT_MEDIA`; a different
+grayscale fixture reaches the exact pixel-limit policy. This is not a same-input
+product red/green. Audio size-plus-one is rejected by DTO validation with
+HTTP 400 `VALIDATION_FAILED`, not the per-kind HTTP 413 used for image/PDF.
+The deletion r9 failure was owned test-row cleanup, not silently accepted
+deletion success. No production source, original registry/protocol/legacy
+content, dependency or previous sealed evidence was changed.

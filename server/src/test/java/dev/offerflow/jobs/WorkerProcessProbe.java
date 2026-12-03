@@ -42,9 +42,11 @@ public final class WorkerProcessProbe {
 		application.setLogStartupInfo(false);
 		application.setRegisterShutdownHook(false);
 		var context = application.run();
-		if (!"offerflow_test".equals(context.getBean(JdbcTemplate.class).queryForObject("SELECT DATABASE()", String.class))) {
+		try {
+			dev.offerflow.evals.EvaluationScope.database(context.getBean(JdbcTemplate.class), "offerflow_test");
+		} catch (RuntimeException failure) {
 			context.close();
-			throw new IllegalStateException("Worker probe requires the isolated test database");
+			throw failure;
 		}
 		return context;
 	}

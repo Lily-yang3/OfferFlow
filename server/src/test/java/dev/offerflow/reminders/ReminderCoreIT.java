@@ -41,7 +41,7 @@ class ReminderCoreIT {
 	private UUID owner, application, interview;
 
 	@BeforeEach void fixture() {
-		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("offerflow_test");
+		dev.offerflow.evals.EvaluationScope.database(db, "offerflow_test");
 		owner = user();
 		application = application(owner);
 		interview = interview(owner, application);

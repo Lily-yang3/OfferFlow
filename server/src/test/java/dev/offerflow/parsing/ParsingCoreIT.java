@@ -49,7 +49,7 @@ class ParsingCoreIT {
 	private Client alice, bob;
 
 	@BeforeEach void fixture() throws Exception {
-		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_upgrade_parsingcore_[a-f0-9]{12}");
+		dev.offerflow.evals.EvaluationScope.database(db, "offerflow_upgrade_parsingcore_[a-f0-9]{12}");
 		alice = new Client(); bob = new Client();
 	}
 
@@ -69,7 +69,8 @@ class ParsingCoreIT {
 				db.update("DELETE FROM material_parses WHERE owner_id=? AND id=?", client.id.toString(), id);
 			}
 			for (var table : List.of("usage_budgets", "asset_runs", "assets", "outbox_recoveries", "outbox_events", "job_steps",
-					"processing_jobs", "job_input_snapshots", "idempotency_records", "interviews", "applications")) {
+					"processing_jobs", "job_input_snapshots", "idempotency_records", "application_material_versions",
+					"jd_snapshots", "resume_versions", "application_stage_history", "interviews", "applications")) {
 				db.update("DELETE FROM " + table + " WHERE owner_id=?", client.id.toString());
 			}
 			db.update("DELETE FROM users WHERE id=?", client.id.toString());
@@ -254,7 +255,11 @@ class ParsingCoreIT {
 		assertThat(usage.summary(alice.id, queued.id()).reservedMicros()).isZero();
 		assertThat(jobs.recover(queued.job().id())).isTrue();
 		usage.settle(prepared.reservation(), 1, null);
+		var settledRows = db.queryForList("SELECT * FROM usage_reservations ORDER BY id");
+		var settledBudgets = db.queryForList("SELECT * FROM usage_budgets ORDER BY budget_key");
 		usage.settle(prepared.reservation(), 1, null);
+		assertThat(db.queryForList("SELECT * FROM usage_reservations ORDER BY id")).isEqualTo(settledRows);
+		assertThat(db.queryForList("SELECT * FROM usage_budgets ORDER BY budget_key")).isEqualTo(settledBudgets);
 		var summary = usage.summary(alice.id, queued.id());
 		assertThat(summary.calls()).isEqualTo(1);
 		assertThat(summary.settledMicros()).isEqualTo(1_000_000);
@@ -303,6 +308,10 @@ class ParsingCoreIT {
 				assertStatus(alice.write("/api/jobs/" + current.id() + "/cancel", new JobModels.VersionInput(current.version()), null), 200);
 				assertThat(parses.get(alice.id, queued.id()).result()).isNull();
 				assertThat(parses.get(alice.id, queued.id()).usage().unknownMicros()).isEqualTo(1_000_000);
+				var beforeRepeat = parses.get(alice.id, queued.id()).usage();
+				var cancelled = jobs.get(alice.id, current.id());
+				assertStatus(alice.write("/api/jobs/" + current.id() + "/cancel", new JobModels.VersionInput(cancelled.version()), null), 200);
+				assertThat(parses.get(alice.id, queued.id()).usage()).isEqualTo(beforeRepeat);
 			} finally { barrier.release.countDown(); }
 			assertThat(pending.get(15, TimeUnit.SECONDS).persistence()).isEqualTo(JobModels.FinishStatus.STALE);
 		}
@@ -310,6 +319,58 @@ class ParsingCoreIT {
 		assertThat(cancelled.job().state()).isEqualTo(JobModels.JobState.CANCELLED);
 		assertThat(cancelled.result()).isNull();
 		assertThat(cancelled.usage().settledMicros()).isEqualTo(1_000_000);
+		assertThat(jobMapper.steps(alice.id, queued.job().id()).getFirst().resultJson()).isNull();
+		for (var table : List.of("learning_tasks", "calendar_events", "interview_reminders", "notifications")) {
+			assertThat(count(table, alice.id)).isZero();
+		}
+	}
+
+	@Test void knownUninvokedReservationReleasesOnlyItsOwnHoldAndRepeatedReceiptIsIdempotent() {
+		var queued = submit(ready(alice, 1), Scenario.SUCCESS);
+		var prepared = parses.prepare(claim(queued));
+		assertThat(usage.summary(alice.id, queued.id()).reservedMicros()).isEqualTo(1_000_000);
+		var current = jobs.get(alice.id, queued.job().id());
+		jobs.cancel(alice.id, current.id(), current.version());
+		// This fixture holds the reservation before any provider invocation; its zero receipt is known, not guessed.
+		usage.settle(prepared.reservation(), 0, null);
+		var settled = usage.summary(alice.id, queued.id());
+		assertThat(settled.reservedMicros()).isZero();
+		assertThat(settled.unknownMicros()).isZero();
+		assertThat(settled.settledMicros()).isZero();
+		assertThat(settled.calls()).isEqualTo(1);
+		assertThat(settled.remainingMicros()).isEqualTo(UsageBudgetRules.REQUEST_LIMIT);
+		var receipt = usageMapper.row(alice.id, prepared.reservation().id());
+		assertThat(receipt.state()).isEqualTo(UsageModels.State.SETTLED);
+		assertThat(receipt.actualUnits()).isZero();
+		assertThat(receipt.problem()).isNull();
+		var ledger = db.queryForList("SELECT * FROM usage_budgets ORDER BY budget_key");
+		usage.settle(prepared.reservation(), 0, null);
+		assertThat(usage.summary(alice.id, queued.id())).isEqualTo(settled);
+		assertThat(db.queryForList("SELECT * FROM usage_budgets ORDER BY budget_key")).isEqualTo(ledger);
+		assertThat(parses.get(alice.id, queued.id()).result()).isNull();
+	}
+
+	@Test void unavailableBudgetStorageFailsClosedBeforeProviderWhileOrdinaryHttpStillWorks() throws Exception {
+		var queued = submit(ready(alice, 1), Scenario.SUCCESS);
+		var provider = new CountingProvider();
+		db.execute("RENAME TABLE usage_budgets TO eval_unavailable_usage_budgets");
+		try {
+			assertThatThrownBy(() -> worker(blockingHandler(provider)).process(event(queued)))
+				.isInstanceOf(org.springframework.dao.DataAccessException.class);
+			assertThat(provider.calls.get()).isZero();
+			assertThat(count("usage_reservations", alice.id)).isZero();
+			assertThat(jobs.get(alice.id, queued.job().id()).state()).isEqualTo(JobModels.JobState.RUNNING);
+			assertThat(jobMapper.steps(alice.id, queued.job().id()).getFirst().resultJson()).isNull();
+			var created = alice.write("/api/applications", Map.of("company_name", "Free synthetic business",
+				"job_title", "Synthetic role", "stage", "SAVED", "jd_content", "", "resume_content", ""), UUID.randomUUID());
+			assertStatus(created, 201);
+			assertStatus(alice.get("/api/applications/" + json.readTree(created.body()).get("id").asString()), 200);
+		} finally { db.execute("RENAME TABLE eval_unavailable_usage_budgets TO usage_budgets"); }
+		expire(queued.job().id());
+		assertThat(jobs.recover(queued.job().id())).isTrue();
+		due(queued.job().id());
+		assertThat(worker(blockingHandler(provider)).process(event(queued)).persistence()).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		assertThat(provider.calls.get()).isEqualTo(1);
 	}
 
 	@Test void expiredLeaseCannotPublishAfterItsReplacementButBothRealInvocationsRemainAccounted() throws Exception {
@@ -351,13 +412,19 @@ class ParsingCoreIT {
 		var key = "demo:global:" + jobMapper.now().atOffset(ZoneOffset.UTC).toLocalDate();
 		usageMapper.ensure(key, null, UsageBudgetRules.GLOBAL_LIMIT, 2000);
 		db.update("UPDATE usage_budgets SET settled_micros=? WHERE budget_key=?", UsageBudgetRules.GLOBAL_LIMIT - 100_000_000, key);
-		var outcomes = concurrent(() -> worker(handler).process(event(first)), () -> worker(handler).process(event(second)));
+		var firstProvider = new CountingProvider();
+		var secondProvider = new CountingProvider();
+		var outcomes = concurrent(() -> worker(blockingHandler(firstProvider)).process(event(first)),
+			() -> worker(blockingHandler(secondProvider)).process(event(second)));
 		assertThat(outcomes).filteredOn(item -> item.failure() == null).hasSize(1);
 		assertThat(outcomes).filteredOn(item -> item.failure() == JobModels.Failure.PERMANENT_FAILURE).hasSize(1);
 		assertThat(db.queryForObject("SELECT settled_micros FROM usage_budgets WHERE budget_key=?", Long.class, key)).isEqualTo(UsageBudgetRules.GLOBAL_LIMIT);
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM usage_reservations", Integer.class)).isEqualTo(1);
 		assertThat(List.of(parses.get(alice.id, first.id()), parses.get(bob.id, second.id())))
 			.filteredOn(item -> item.problem() == Problem.BUDGET_EXCEEDED).hasSize(1);
+		assertThat(List.of(firstProvider.calls.get(), secondProvider.calls.get())).containsExactlyInAnyOrder(1, 0);
+		assertThat(firstProvider.calls.get()).isEqualTo(outcomes.getFirst().failure() == null ? 1 : 0);
+		assertThat(secondProvider.calls.get()).isEqualTo(outcomes.getLast().failure() == null ? 1 : 0);
 	}
 
 	@Test void ownerDailyBudgetCannotBeBypassedByStartingAnotherAssetOrRequest() throws Exception {
@@ -367,11 +434,17 @@ class ParsingCoreIT {
 		var key = "demo:owner:" + alice.id + ":" + day;
 		usageMapper.ensure(key, alice.id, UsageBudgetRules.OWNER_LIMIT, 200);
 		db.update("UPDATE usage_budgets SET settled_micros=? WHERE budget_key=?", UsageBudgetRules.OWNER_LIMIT - 100_000_000, key);
-		var outcomes = concurrent(() -> worker(handler).process(event(first)), () -> worker(handler).process(event(second)));
+		var firstProvider = new CountingProvider();
+		var secondProvider = new CountingProvider();
+		var outcomes = concurrent(() -> worker(blockingHandler(firstProvider)).process(event(first)),
+			() -> worker(blockingHandler(secondProvider)).process(event(second)));
 		assertThat(outcomes).filteredOn(item -> item.failure() == null).hasSize(1);
 		assertThat(count("usage_reservations", alice.id)).isEqualTo(1);
 		assertThat(db.queryForObject("SELECT held_micros+settled_micros FROM usage_budgets WHERE budget_key=?", Long.class, key))
 			.isEqualTo(UsageBudgetRules.OWNER_LIMIT);
+		assertThat(List.of(firstProvider.calls.get(), secondProvider.calls.get())).containsExactlyInAnyOrder(1, 0);
+		assertThat(firstProvider.calls.get()).isEqualTo(outcomes.getFirst().failure() == null ? 1 : 0);
+		assertThat(secondProvider.calls.get()).isEqualTo(outcomes.getLast().failure() == null ? 1 : 0);
 	}
 
 	@Test void forgedLeaseBodyIsIgnoredAndInvalidOwnerOrUsageBindingsCannotPublishText() {
@@ -920,6 +993,15 @@ class ParsingCoreIT {
 			var b = pool.submit(() -> { start.await(); return second.call(); });
 			start.countDown();
 			return List.of(a.get(25, TimeUnit.SECONDS), b.get(25, TimeUnit.SECONDS));
+		}
+	}
+	private static final class CountingProvider implements ProviderAdapter {
+		final java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+		private final DemoProvider delegate = new DemoProvider();
+		@Override public UsageModels.Quote quote(AssetModels.Media media) { return delegate.quote(media); }
+		@Override public ProviderResult parse(AssetModels.Media media, Scenario scenario, int attempt) {
+			calls.incrementAndGet();
+			return delegate.parse(media, scenario, attempt);
 		}
 	}
 	private static final class BlockingProvider implements ProviderAdapter {

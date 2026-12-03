@@ -9,6 +9,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.json.JsonMapper;
@@ -59,6 +61,26 @@ class CalendarServiceTest {
 		order.verify(mapper).conflict(eq(owner), any(), any(), isNull());
 		verify(mapper, never()).insertEvent(any(), any());
 		verify(mapper, never()).advance(any());
+	}
+
+	@ParameterizedTest @ValueSource(strings = {"partial", "containing", "contained", "identical"})
+	void everyOverlappingShapeRejectsWithoutChangingTheCalendar(String shape) {
+		var existing = event(2);
+		var start = existing.startsAt();
+		var end = existing.endsAt();
+		var from = switch (shape) { case "partial", "contained" -> start.plusSeconds(1800); case "containing" -> start.minusSeconds(60); default -> start; };
+		var to = switch (shape) { case "partial", "containing" -> end.plusSeconds(60); case "contained" -> end.minusSeconds(60); default -> end; };
+		var requested = new EventInput("Rejected overlap", Kind.INTERVIEW, from.atOffset(ZoneOffset.UTC), to.atOffset(ZoneOffset.UTC),
+			"UTC", null, null, null, null, null);
+		when(mapper.conflict(eq(owner), eq(from), eq(to), isNull())).thenAnswer(call ->
+			CalendarRules.overlaps(new Interval(existing.startsAt(), existing.endsAt()), new Interval(from, to)) ? existing : null);
+		assertThatThrownBy(() -> service.createEvent(owner, key, requested))
+			.isInstanceOfSatisfying(AppException.class, failure -> assertThat(failure.code()).isEqualTo("CALENDAR_CONFLICT"));
+		assertThat(existing).isEqualTo(event(2));
+		verify(mapper, never()).insertEvent(any(), any());
+		verify(mapper, never()).editEvent(any(), any());
+		verify(mapper, never()).advance(any());
+		verify(idempotency, never()).claim(any(), any(), any(), any(), any(), any());
 	}
 
 	@Test

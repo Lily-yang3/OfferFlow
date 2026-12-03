@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import software.amazon.awssdk.services.s3.S3Client;
 import tools.jackson.databind.json.JsonMapper;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "offerflow.agents.demo-enabled=true")
 @ActiveProfiles("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ParsingDeliveryIT {
 	@Value("${local.server.port}") int port;
 	@Autowired AssetService assets;
@@ -56,10 +58,8 @@ class ParsingDeliveryIT {
 	private boolean isolated, routesCreated;
 
 	@BeforeAll void boundaries() throws Exception {
-		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).matches("offerflow_upgrade_parsinglive_[a-f0-9]{12}");
-		assertThat(settings.endpoint().toString()).isEqualTo("http://127.0.0.1:9007");
-		assertThat(settings.bucket()).matches("offerflow-parsing-it-[a-f0-9]{12}");
-		assertThat(settings.spoolDirectory().toString()).containsPattern("(parsing-2026-12-02|evidence-2026-12-03|deletion-2026-12-03)");
+		dev.offerflow.evals.EvaluationScope.database(db, "offerflow_upgrade_parsinglive_[a-f0-9]{12}");
+		dev.offerflow.evals.EvaluationScope.storage(settings);
 		assertThat(parses.capabilities().demoEnabled()).isTrue();
 		assertThat(parses.capabilities().realProviderEnabled()).isFalse();
 		assertThat(agents.capabilities().demoEnabled()).isTrue();
@@ -68,7 +68,7 @@ class ParsingDeliveryIT {
 			System.getenv("OFFERFLOW_RABBIT_USERNAME"), System.getenv("OFFERFLOW_RABBIT_PASSWORD"),
 			System.getenv("OFFERFLOW_RABBIT_VIRTUALHOST"), "offerflow.parsing.it." + UUID.randomUUID(),
 			"offerflow.parsing.it." + UUID.randomUUID(), "parsing");
-		assertThat(rabbit.port()).isEqualTo(56777);
+		dev.offerflow.evals.EvaluationScope.rabbitPort(rabbit.port());
 		isolated = true;
 		evidence = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "parsing-delivery-evidence-");
 		Files.writeString(Path.of("target/parsing-delivery-evidence-dir.txt"), evidence.toString());
@@ -127,7 +127,6 @@ class ParsingDeliveryIT {
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM assets", Integer.class)).isZero();
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM usage_reservations", Integer.class)).isZero();
 		assertThat(s3.listObjectsV2(b -> b.bucket(settings.bucket())).contents()).isEmpty();
-		s3.deleteBucket(b -> b.bucket(settings.bucket()));
 	}
 
 	@Test void everyExistingKindUsesRealVerifiedMetadataAndExplicitlySyntheticDurableText() throws Exception {
@@ -427,6 +426,9 @@ class ParsingDeliveryIT {
 		assertThat(evidenceService.revision(client.id, retained.id(), retainedDocument.revision().id())).isEqualTo(retainedDocument);
 		assertThat(evidenceService.search(client.id, client.application, client.interview, null, null, 20).items())
 			.isNotEmpty().allSatisfy(item -> assertThat(item.assetId()).isEqualTo(retained.id()));
+		try (var files = Files.walk(settings.spoolDirectory())) {
+			assertThat(files.filter(path -> path.getFileName().toString().startsWith("asset-")).toList()).isEmpty();
+		}
 		for (var table : List.of("learning_tasks", "calendar_events", "interview_reminders", "notifications")) {
 			assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_id=?", Integer.class, client.id.toString())).isZero();
 		}

@@ -83,7 +83,7 @@ class BusinessApiIT {
 
 	@BeforeEach
 	void accounts() throws Exception {
-		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("offerflow_test");
+		dev.offerflow.evals.EvaluationScope.database(db, "offerflow_test");
 		alice = new Client();
 		bob = new Client();
 	}
@@ -203,6 +203,38 @@ class BusinessApiIT {
 		try (var anonymous = HttpClient.newHttpClient()) {
 			assertStatus(anonymous.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString()), 401);
 		}
+	}
+
+	@Test
+	void persistedCheckpointAndRetryStatesAreExposedWithoutPretendingTheJobCompleted() throws Exception {
+		var job = jobs.submit(alice.id, UUID.randomUUID(), new JobModels.Spec(
+			"synthetic-checkpoint-view", "v1", "{\"fixture\":\"status projection\"}", List.of("first", "second"), 2));
+		var path = "/api/jobs/" + job.id();
+		assertThat(body(alice.get(path)).get("state").asString()).isEqualTo("QUEUED");
+		var first = jobs.claim(jobMapper.envelope(job.dispatches().getFirst().id()), UUID.randomUUID()).lease();
+		assertThat(jobs.complete(first, "{\"checkpoint\":\"committed\"}")).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var next = jobs.get(alice.id, job.id());
+		var checkpoint = next.steps().getFirst().resultId();
+		var second = jobs.claim(jobMapper.envelope(next.dispatches().getLast().id()), UUID.randomUUID()).lease();
+		assertThat(body(alice.get(path)).get("state").asString()).isEqualTo("RUNNING");
+		assertThat(jobs.fail(second, JobModels.Failure.TRANSIENT_FAILURE)).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var waiting = body(alice.get(path));
+		assertThat(waiting.get("state").asString()).isEqualTo("RETRY_WAIT");
+		assertThat(waiting.get("steps").get(0).get("state").asString()).isEqualTo("COMPLETED");
+		assertThat(waiting.get("steps").get(0).get("result_id").asString()).isEqualTo(checkpoint.toString());
+		assertThat(waiting.get("steps").get(1).get("last_error").asString()).isEqualTo("TRANSIENT_FAILURE");
+		assertThat(waiting.get("steps").get(1).get("result_id").isNull()).isTrue();
+		db.update("UPDATE job_steps SET next_attempt_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE job_id=? AND state='RETRY_WAIT'", job.id().toString());
+		db.update("UPDATE outbox_events SET available_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE job_id=? AND state='PENDING'", job.id().toString());
+		var retry = jobs.claim(jobMapper.envelope(jobs.get(alice.id, job.id()).dispatches().getLast().id()), UUID.randomUUID()).lease();
+		assertThat(retry.checkpoints()).hasSize(1);
+		assertThat(retry.checkpoints().getFirst().resultId()).isEqualTo(checkpoint);
+		assertThat(jobs.complete(retry, "{\"second\":\"complete\"}")).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var complete = body(alice.get(path));
+		assertThat(complete.get("state").asString()).isEqualTo("COMPLETED");
+		assertThat(complete.get("steps").get(0).get("attempt").asInt()).isEqualTo(1);
+		assertThat(complete.get("steps").get(1).get("attempt").asInt()).isEqualTo(2);
+		assertThat(complete.get("steps").get(0).get("result_id").asString()).isEqualTo(checkpoint.toString());
 	}
 
 	@Test
@@ -716,9 +748,47 @@ class BusinessApiIT {
 		assertStatus(alice.write("POST", "/api/calendar/events/" + id + "/cancel", Map.of("version", 0), null), 200);
 		assertThat(body(alice.write("POST", "/api/calendar/events", input, key)).get("id").asString()).isEqualTo(id);
 		assertThat(calendarRevision(alice)).isEqualTo(2);
+		var preserved = db.queryForList("SELECT * FROM idempotency_records WHERE owner_id=? ORDER BY idempotency_key", alice.id.toString());
 		input.put("title", "Changed");
-		assertStatus(alice.write("POST", "/api/calendar/events", input, key), 409);
+		var conflict = alice.write("POST", "/api/calendar/events", input, key);
+		assertStatus(conflict, 409);
+		assertThat(body(conflict).get("code").asString()).isEqualTo("IDEMPOTENCY_CONFLICT");
+		assertThat(count("calendar_events", alice.id)).isEqualTo(1);
+		assertThat(calendarRevision(alice)).isEqualTo(2);
+		assertThat(db.queryForList("SELECT * FROM idempotency_records WHERE owner_id=? ORDER BY idempotency_key", alice.id.toString())).isEqualTo(preserved);
 		assertStatus(bob.write("POST", "/api/calendar/events", input, key), 201);
+	}
+
+	@Test
+	void crossZoneCalendarAndListProjectionsPreserveInstantsAndPureDates() throws Exception {
+		var application = create(alice, "Cross-zone synthetic application");
+		var path = "/api/applications/" + application;
+		assertStatus(alice.write("PUT", path, Map.of("company_name", "Cross-zone synthetic application", "job_title", "Synthetic role",
+			"stage", "SUBMITTED", "follow_up_date", "2026-12-01", "version", 0), null), 200);
+		var id = createEvent(alice, event("INTERVIEW", "2026-12-01T23:30:00+08:00", "2026-12-02T00:30:00+08:00", "Asia/Shanghai"));
+		var stored = body(alice.get("/api/calendar/events/" + id));
+		assertThat(stored.get("starts_at").asString()).isEqualTo("2026-12-01T15:30:00Z");
+		assertThat(stored.get("ends_at").asString()).isEqualTo("2026-12-01T16:30:00Z");
+		assertThat(stored.get("time_zone").asString()).isEqualTo("Asia/Shanghai");
+		for (var zone : List.of("Asia/Shanghai", "America/Los_Angeles", "Pacific/Kiritimati")) {
+			assertStatus(alice.write("PUT", "/api/calendar/settings", Map.of("time_zone", zone, "revision", calendarRevision(alice)), null), 200);
+			var detail = body(alice.get("/api/calendar/events/" + id));
+			var calendarView = body(alice.get("/api/calendar?from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z"));
+			assertThat(calendarView.get("events").size()).isEqualTo(1);
+			assertThat(calendarView.get("events").get(0)).isEqualTo(detail).isEqualTo(stored);
+			assertThat(calendarView.get("settings").get("time_zone").asString()).isEqualTo(zone);
+			var agendaResponse = alice.get("/api/calendar/events?from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z");
+			assertStatus(agendaResponse, 200);
+			var agenda = body(agendaResponse).get("items");
+			assertThat(agenda.size()).isEqualTo(1);
+			assertThat(agenda.get(0)).isEqualTo(detail);
+			assertThat(body(alice.get(path)).get("follow_up_date").asString()).isEqualTo("2026-12-01");
+			var listed = body(alice.get("/api/applications")).get("items");
+			assertThat(listed.size()).isEqualTo(1);
+			assertThat(listed.get(0).get("follow_up_date").asString()).isEqualTo("2026-12-01");
+			assertThat(db.queryForObject("SELECT follow_up_date FROM applications WHERE id=?", java.sql.Date.class, application).toLocalDate())
+				.isEqualTo(java.time.LocalDate.of(2026, 12, 1));
+		}
 	}
 
 	@Test

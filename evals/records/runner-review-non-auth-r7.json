@@ -1,0 +1,138 @@
+{
+  "id": "CR-EVAL-RUNNER-NONAUTH-R7",
+  "method": "direct_self_review",
+  "decision": "approved_for_local_validation",
+  "reviewed_at": "2026-12-03T18:52:58.977Z",
+  "carrier_revision": "014350d6a0d13dbb4f4008e1c8cb37c81ea56caf",
+  "accepted_baseline": "844a516a9969876e9cde02a8246dd304ec805904",
+  "product_baseline": "dec3b274116f660b7273e692b40a61b21b0e670f",
+  "inherited_history": [
+    "453b973b867385d1eb5f1a25e6eacdfe1bc291af",
+    "7df3093d3bab0755793358de9272cf1d6772c4d2",
+    "d8158ea608ec9db1b70e17141bdbfeee12369a07"
+  ],
+  "registry_sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48",
+  "scope": {
+    "selected_designs": 56,
+    "unit_minimum": 11,
+    "integration_minimum": 45,
+    "excluded": [
+      "AUTH-*",
+      "JOB-011",
+      "CONF-009",
+      "DEL-004",
+      "DEL-009"
+    ]
+  },
+  "changes_reviewed": [
+    "Direct review of the registry oracles, selected assertions and their actual production call paths preceded application execution. No result or pass is inferred from a method name, count or this record.",
+    "Found shared-service stop/restart controls in live suites. Replaced them with nonce/schema/port/full-container-ID ownership gates; new resource manager uses only existing pinned images with --pull=never, private credentials, labelled volumes/network and exact-ID cleanup.",
+    "Found raw parameter/repetition names incompatible with method-only admission. Added fixed per-invocation source bindings and all-of results; missing/extra/duplicate/failing/skipped instances are ineligible.",
+    "Found missing oracle edges: pixel-product versus width, actual HTTP byte/body boundaries and decoded audio duration, initial missing/changed S3 originals, true cleanup targets, real unavailable ledger, provider counters, unchanged plan/idempotency rows, old versus new evidence citations, and model-supplied approval. Added focused assertions rather than weakening the registry.",
+    "Review preserves v1/v2/default recipes, full registry/protocol semantic pins, private load snapshot, original nonce/report bytes, source/dependency before-after checks and pure archived-seal verification. New full-server pins are a compile closure, not a claim that unselected sources or authentication cases were newly executed or semantically reviewed.",
+    "BUD-007/008 have an explicit capability for their reviewed unit contract within real integration. Browser, mocked HTTP/database and unrelated higher-level evidence are never promoted numerically.",
+    "All provider text, usage currency and time-expiry fixtures are explicitly synthetic. Paused/terminated workers/containers are identified precisely; uncertain cleanup blocks passing admission and retains the isolated resources.",
+    "First real integration setup exposed Docker internal-network port publication suppression and a misplaced pre-execution cleanup block. The failed run and its external cleanup receipt remain sealed. Lifecycle cleanup is now in the outer finally, after execution or setup failure; only loopback published ports on the separate run network are used. Fresh disposable MySQL alone receives PROCESS/performance_schema read privileges for actual lock observations. No shared grant is changed.",
+    "The first real calendar HTTP attempt correctly rejected the new fixture: it sent the full application edit body to PATCH (stage-only) instead of PUT. Corrected the test request and added an actual agenda/list comparison; also supplied the required explicit empty JD/resume fields in the free-business ledger-outage fixture. These are fixture corrections, not production changes or lowered oracles.",
+    "The r3 calendar run exposed a second new-fixture route error: the agenda endpoint is GET /api/calendar/events, not /agenda. Read the actual controller mapping, corrected the route and added an explicit 200 assertion before inspecting items. The failed r3 run and its completed cleanup remain sealed; its nine passing invocations do not admit any design from that failed recipe.",
+    "The r4 ledger run exposed two new-fixture errors: a known-zero, never-invoked receipt was incorrectly labelled EXECUTION_FAILED (not a provider ledger problem), and real application creation added material/history foreign keys absent from the previous test cleanup. The corrected receipt has no invented provider failure and explicitly asserts durable SETTLED/zero units/null problem; cleanup deletes the actual child rows before their application/owner. The failed run and cleanup remain sealed; no production schema or oracle was changed.",
+    "The first owned Rabbit restart exposed a real harness defect: Docker dynamically reassigned its host port from 55054 to 55226 because the creation binding left HostPort empty. Every substrate now gets a locally allocated explicit loopback port, and admission checks configured and observed bindings agree; bind collisions fail rather than touching another listener. Added a focused rejection regression and actual authenticated AMQP restart readiness. Broker-control client termination is awaited. The failed r5 run and removed-resource receipt remain sealed.",
+    "The r6 physical batch successfully provisioned S3 and ran ParsingDeliveryIT, then correctly rejected the batch when cached Spring contexts overlapped the exclusive web-spool lock. Both physical suites now close their context after the class and leave the shared-in-this-run empty bucket to the runner-owned volume cleanup. Local inspector/control client termination is awaited. This changes test resource lifetimes, not the production lock, storage oracle or invalid-report rejection; the original failed raw reports remain sealed."
+  ],
+  "boundary": "Approval to attempt local deterministic validation only. Executed source is the captured working tree, not a claim that the carrier commit contains these new uncommitted changes. Old records and archives remain unchanged; no production code, provider, shared preview, fetch, download or external publication is authorized.",
+  "selected_recipe": "calendar-rules-unit",
+  "files": [
+    {
+      "file": "evals/JdbcReady.java",
+      "sha256": "aecf3ca2ef818621497691c393fe9e5bc96f8818b3f860738597db5cb3e2fc4f"
+    },
+    {
+      "file": "evals/application-mappings.v1.json",
+      "sha256": "93e618988235ec88180ea09d8377cc79007fc8626f0d903881a14f55c1b2a115"
+    },
+    {
+      "file": "evals/cli.mjs",
+      "sha256": "f408d102da12d0cc2c94187a091e6b133b0c590b3765926f60be19e2d1d6a773"
+    },
+    {
+      "file": "evals/contracts.mjs",
+      "sha256": "239fffc244897fb4c95f8b7bbcf7b260f0da7a9f0df78f8c9212c6c881266757"
+    },
+    {
+      "file": "evals/deterministic-cases.v1.jsonl",
+      "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48"
+    },
+    {
+      "file": "evals/foundation.test.mjs",
+      "sha256": "8229927427f711074069be5115ac7aebd945aa804ae94b87d46a7bede622995b"
+    },
+    {
+      "file": "evals/integration-runner.test.mjs",
+      "sha256": "f5e85814c19958e01f5304ce7e574bee96cd07c988492b1fbe708e8aef836816"
+    },
+    {
+      "file": "evals/junit.mjs",
+      "sha256": "61047336e314e69e92b26ffa81fa5e0c9c638828cd0a28c76d8fae36bc14ef07"
+    },
+    {
+      "file": "evals/local-resources.mjs",
+      "sha256": "273f2f2e8f99a1749b02b8f1a7df7bccebc196bfa4c9ea5e0ef2a93bfab8ee09"
+    },
+    {
+      "file": "evals/non-auth-recipes.mjs",
+      "sha256": "312539afc60979fa77c8c2da37c69311dacad59059043e13be704fdbd7d25ceb"
+    },
+    {
+      "file": "evals/prepare.mjs",
+      "sha256": "55c66048595ba05dff5676e38581b7f32776466218e142534254bd058ab4d5ef"
+    },
+    {
+      "file": "evals/process.mjs",
+      "sha256": "26b1cfbc05d250a2362cf952756f0011130cfd7faa2bdc1ba2a1245d9b58c519"
+    },
+    {
+      "file": "evals/protocol.md",
+      "sha256": "4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5"
+    },
+    {
+      "file": "evals/review-binding.test.mjs",
+      "sha256": "83417d88dfd8ee7a9f46552a4cf38f137e0d6b2ca8bb02bda00c3e13e6a2a282"
+    },
+    {
+      "file": "evals/runner.mjs",
+      "sha256": "9e49bf19fea775ab3ac3741624ea6cca5963c00342fea84bc2d0ed42bc4bfb2d"
+    },
+    {
+      "file": "evals/runner.test.mjs",
+      "sha256": "52833c7c59ff022f2b401c297e90c7760e1ac9d76b1496daff3b8c5f202acc9f"
+    },
+    {
+      "file": "server/.mvn/settings.xml",
+      "sha256": "6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"
+    },
+    {
+      "file": "server/.mvn/wrapper/maven-wrapper.properties",
+      "sha256": "4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"
+    },
+    {
+      "file": "server/pom.xml",
+      "sha256": "1f7f8dd77f8fd73906769d75dca5991f912653dfc40026e16cb8f4c3bc045f20"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/calendar/CalendarModels.java",
+      "sha256": "058195c51bc9f5a445064c88390a85292090a036436cd1466777cf5c828fd603"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/calendar/CalendarRules.java",
+      "sha256": "34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/AppException.java",
+      "sha256": "031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java",
+      "sha256": "0f214d8ffbf03506f3b312a30907eae1ef1ea70d3d89fa98c9dfc17c9e2cb957"
+    }
+  ]
+}

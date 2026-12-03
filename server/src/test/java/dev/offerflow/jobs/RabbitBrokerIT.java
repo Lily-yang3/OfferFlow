@@ -454,27 +454,27 @@ class RabbitBrokerIT {
 			"parent_pid", ProcessHandle.current().pid(), "mode", child.mode(), "exit_code", child.process().exitValue())));
 	}
 	private String ownedBroker() throws Exception {
-		var container = System.getenv("OFFERFLOW_TEST_RABBIT_CONTAINER");
-		var workspace = System.getenv("OFFERFLOW_TEST_WORKSPACE_ID");
-		if (workspace == null || !workspace.matches("[a-f0-9]{12}") || container == null
-				|| !container.equals("offerflow-" + workspace + "-jobs-rabbitmq-1")) throw new IllegalStateException("Explicit owned broker identity is required");
-		var info = json.readTree(docker("inspect", container, "--format", "{{json .Config.Labels}}"));
-		assertThat(info.path("dev.offerflow.workspace").asString()).isEqualTo(workspace);
-		assertThat(info.path("com.docker.compose.project").asString()).isEqualTo("offerflow-" + workspace + "-jobs");
-		return container;
+		dev.offerflow.evals.EvaluationScope.rabbitPort(settings.port());
+		return dev.offerflow.evals.EvaluationScope.container("RABBIT", System.getenv("OFFERFLOW_EVAL_DOCKER_CONTEXT"));
 	}
 	private void startBroker(String container) throws Exception {
 		docker("start", container);
 		var deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+		Exception lastFailure = null;
 		while (System.nanoTime() < deadline) {
 			var health = docker("inspect", container, "--format", "{{.State.Health.Status}}").strip();
-			if (health.equals("healthy")) return;
+			if (health.equals("healthy")) {
+				try (var connection = settings.connectionFactory().newConnection("offerflow-owned-broker-readiness")) {
+					assertThat(connection.isOpen()).isTrue();
+					return;
+				} catch (IOException | TimeoutException unavailable) { lastFailure = unavailable; }
+			}
 			Thread.sleep(500);
 		}
-		throw new AssertionError("Owned broker did not recover");
+		throw new AssertionError("Owned broker did not recover its actual AMQP endpoint", lastFailure);
 	}
 	private String docker(String... arguments) throws Exception {
-		var command = new ArrayList<>(List.of("docker", "--context", "desktop-linux"));
+		var command = new ArrayList<>(List.of("docker", "--context", System.getenv("OFFERFLOW_EVAL_DOCKER_CONTEXT")));
 		command.addAll(List.of(arguments));
 		var process = new ProcessBuilder(command).redirectErrorStream(true).start();
 		try {
@@ -482,6 +482,11 @@ class RabbitBrokerIT {
 			var output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
 			assertThat(process.exitValue()).as("Owned-broker control failed").isZero();
 			return output;
-		} finally { if (process.isAlive()) process.destroyForcibly(); }
+		} finally {
+			if (process.isAlive()) {
+				process.destroyForcibly();
+				assertThat(process.waitFor(5, TimeUnit.SECONDS)).as("Owned-broker client termination").isTrue();
+			}
+		}
 	}
 }
