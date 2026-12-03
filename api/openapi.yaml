@@ -1269,7 +1269,7 @@ paths:
       - {$ref: '#/components/parameters/ExpectedUser'}
     post:
       operationId: retryAnalysis
-      description: Requires can_retry and current run version. Reuses valid persisted checkpoints and all cumulative counters; unknown charges remain held. Only recoverable execution/timeout/concurrency failures, cancellation or exhausted dispatch permit retry. Permanent invalid citations/tools and exhausted limits do not.
+      description: Requires can_retry and current run version. Reuses valid persisted checkpoints and all cumulative counters; unknown charges remain held. Only recoverable execution/timeout/concurrency failures, cancellation or exhausted dispatch permit retry. An already complete terminal checkpoint may be finalized with zero new calls even when its request allowance is exhausted. Permanent invalid citations/tools and limits without a reusable terminal checkpoint do not permit retry.
       parameters:
         - {$ref: '#/components/parameters/CsrfHeader'}
         - {$ref: '#/components/parameters/IdempotencyKey'}

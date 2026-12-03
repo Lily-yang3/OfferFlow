@@ -350,7 +350,7 @@ class AgentCoreIT extends AgentIntegrationSupport {
 	}
 
 	@Test void oldLeaseCannotPublishOrReleaseReplacementAndTheCheckpointIsReused() throws Exception {
-		var queued = submit(sample(alice), Scenario.SUCCESS);
+		var queued = submit(sample(alice), Scenario.REPAIR_ONCE);
 		var old = claim(queued);
 		var proposal = handler.execute(old);
 		var checkpointCount = mapper.actions(alice.id, queued.id()).size();
@@ -367,8 +367,63 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		assertThat(jobs.complete(next, json.writeValueAsString(reused))).isEqualTo(JobModels.FinishStatus.COMMITTED);
 		usage.release(next);
 		assertThat(mapper.actions(alice.id, queued.id())).hasSize(checkpointCount);
-		assertThat(agents.get(alice.id, queued.id()).usage().calls()).isEqualTo(7);
+		assertThat(agents.get(alice.id, queued.id()).usage().calls()).isEqualTo(8);
 		record("old-lease-checkpoint-reuse", agents.get(alice.id, queued.id()));
+	}
+
+	@Test void explicitRetryCanFinalizeTheEighthModelCheckpointWithoutAnyFreshAllowance() throws Exception {
+		var queued = submit(sample(alice), Scenario.REPAIR_ONCE);
+		var lease = claim(queued);
+		handler.execute(lease);
+		assertThat(jobs.fail(lease, JobModels.Failure.PERMANENT_FAILURE)).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var stopped = agents.get(alice.id, queued.id());
+		assertThat(stopped.state()).isEqualTo(State.FAILED);
+		assertThat(stopped.usage().calls()).isEqualTo(8);
+		assertThat(stopped.usage().remainingMicros()).isZero();
+		assertThat(stopped.canRetry()).isTrue();
+		var resumed = parsed(alice.write("/api/analyses/" + queued.id() + "/retry",
+			new VersionInput(stopped.version()), UUID.randomUUID()), 202);
+		var done = execute(resumed);
+		assertThat(done.state()).isEqualTo(State.COMPLETED);
+		assertThat(done.actions()).isEqualTo(stopped.actions());
+		assertThat(done.usage()).isEqualTo(stopped.usage());
+		noFormalWrites();
+		record("zero-call-checkpoint-finalization", Map.of("fault_fixture", "Explicit failure after final action but before job completion",
+			"stopped", stopped, "done", done));
+	}
+
+	@Test void reportEnvelopeLargerThanTheJobCheckpointLimitFailsExplicitly() throws Exception {
+		var queued = submit(sample(alice), Scenario.SUCCESS);
+		worker(withModel(context -> {
+			var response = model.request(context);
+			var decision = json.readValue(response.content(), Decision.class);
+			if (decision.kind() != DecisionKind.REPORT) return response;
+			var report = decision.report();
+			var longStatement = new Statement("S".repeat(1000), report.sources());
+			var expanded = new Report(1, AgentRules.VERSION, true, Collections.nCopies(5, longStatement),
+				Collections.nCopies(5, longStatement), Collections.nCopies(5, longStatement), report.missingInformation(), report.sources());
+			var candidate = new Decision(DecisionKind.REPORT, null, expanded, null, "Synthetic oversized-envelope fixture.");
+			var encoded = json.writeValueAsString(candidate);
+			var padding = 19_999 - encoded.length() - 2;
+			var missing = new ArrayList<String>();
+			while (padding > 0) {
+				int length = Math.min(500, padding - (missing.isEmpty() ? 0 : 3));
+				if (length < 1) break;
+				missing.add("X".repeat(length));
+				padding -= length + (missing.size() == 1 ? 0 : 3);
+			}
+			var large = new Report(1, AgentRules.VERSION, true, expanded.observations(), expanded.inferences(),
+				expanded.recommendations(), missing, expanded.sources());
+			var content = json.writeValueAsString(new Decision(DecisionKind.REPORT, null, large, null, candidate.summary()));
+			assertThat(content.length()).isBetween(19_950, 20_000);
+			return new ModelResponse(1L, content);
+		})).process(event(queued));
+		var stopped = agents.get(alice.id, queued.id());
+		assertThat(stopped.state()).isEqualTo(State.FAILED);
+		assertThat(stopped.problem()).isEqualTo(Problem.INVALID_STRUCTURE);
+		assertThat(stopped.report()).isNull();
+		assertThat(stopped.canRetry()).isFalse();
+		record("oversized-checkpoint-envelope", stopped);
 	}
 
 	@Test void unknownUsageAndRetryContinueTheSameRootAllowanceWithoutZeroSettlement() throws Exception {

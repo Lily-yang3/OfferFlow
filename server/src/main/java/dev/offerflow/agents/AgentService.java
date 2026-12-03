@@ -103,7 +103,7 @@ public class AgentService {
 		var job = jobs.lockForProjection(owner, execution.jobId());
 		run = mapper.lock(owner, id);
 		if (run.version() != request.version()) throw AppException.conflict();
-		canSpend(run);
+		if (!hasTerminalCheckpoint(mapper.actions(owner, id), input.id())) canSpend(run);
 		if (!job.inputAvailable()) throw conflict("AGENT_INPUT_UNAVAILABLE");
 		if (job.failedDispatch() != null) {
 			jobs.retryDispatch(owner, job.id(), job.failedDispatch().id(), job.version());
@@ -152,9 +152,9 @@ public class AgentService {
 		var summary = usage.agentSummary(owner, id);
 		var capacity = summary.calls() < AgentRules.MODEL_LIMIT && summary.remainingMicros() >= 1_000_000
 			&& run.activeMillis() + run.heldMillis() < AgentRules.ACTIVE_LIMIT;
-		var retryable = capacity && job.inputAvailable() && status.outdated().isEmpty()
-			&& (job.failedDispatch() != null || state == State.CANCELLED || (state == State.FAILED && retryableProblem(problem)));
 		var actions = mapper.actions(owner, id);
+		var retryable = (capacity || hasTerminalCheckpoint(actions, input.id())) && job.inputAvailable() && status.outdated().isEmpty()
+			&& (job.failedDispatch() != null || state == State.CANCELLED || (state == State.FAILED && retryableProblem(problem)));
 		var actionViews = actions.stream().map(this::actionView).toList();
 		var lostTime = actions.stream().filter(action -> action.state() == ActionState.STARTED && effectiveState(action) == ActionState.UNKNOWN)
 			.mapToLong(Action::allowanceMillis).sum();
@@ -241,9 +241,11 @@ public class AgentService {
 		else if (work.sources().missing().isEmpty() || !decision.missingInformation().equals(work.sources().missing())) {
 			throw new AgentFailure(Problem.INVALID_STRUCTURE);
 		}
-		return new Next(null, null, new Outcome(work.run().id(), work.execution().id(), work.input().id(), last.id(),
+		var outcome = new Outcome(work.run().id(), work.execution().id(), work.input().id(), last.id(),
 			AgentRules.VERSION, true, decision.kind(), decision.report(),
-			decision.kind() == DecisionKind.WAIT ? work.sources().missing() : decision.report().missingInformation()));
+			decision.kind() == DecisionKind.WAIT ? work.sources().missing() : decision.report().missingInformation());
+		if (json.writeValueAsString(outcome).length() > 20_000) throw new AgentFailure(Problem.INVALID_STRUCTURE);
+		return new Next(null, null, outcome);
 	}
 
 	public Prepared prepare(@NotNull JobModels.Lease lease, UUID parent, Integer index) {
@@ -388,6 +390,13 @@ public class AgentService {
 	}
 	private List<Action> inputActions(Working work) {
 		return mapper.actions(work.run().ownerId(), work.run().id()).stream().filter(action -> action.inputId().equals(work.input().id())).toList();
+	}
+	private boolean hasTerminalCheckpoint(List<Action> actions, UUID input) {
+		var last = actions.stream().filter(action -> action.inputId().equals(input) && action.kind() == Kind.MODEL)
+			.reduce((a, b) -> b).orElse(null);
+		if (last == null || last.state() != ActionState.COMPLETED) return false;
+		var decision = json.readValue(last.responseJson(), Decision.class);
+		return decision.kind() == DecisionKind.REPORT || decision.kind() == DecisionKind.WAIT;
 	}
 	private void settledModel(Action action) {
 		var reservation = usageMapper.row(action.ownerId(), action.reservationId());
