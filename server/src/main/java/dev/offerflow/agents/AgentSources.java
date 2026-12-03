@@ -65,6 +65,11 @@ public class AgentSources {
 		for (var id : mapper.assets(run.ownerId(), run.id())) liveAsset(run.ownerId(), id);
 	}
 
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockAssetsForPlan(Row run) {
+		lockAssets(run.ownerId(), mapper.assets(run.ownerId(), run.id()));
+	}
+
 	@Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {AppException.class, AgentFailure.class})
 	public Status lockCurrent(Row run, InputRow input) {
 		lockAssets(run.ownerId(), mapper.assets(run.ownerId(), run.id()));

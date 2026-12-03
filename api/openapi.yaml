@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: OfferFlow local business API
-  version: 0.6.0
-  description: Cookie sessions, owned applications, immutable materials and question answers, manual learning, transactional calendar, persisted-data overview and durable jobs. Private interview originals require explicit assets configuration and an independent RabbitMQ worker. Upload, binary verification and AI processing are different facts; no transcription, OCR, AI or reminders are enabled. Private local JMX metrics are not HTTP API endpoints.
+  version: 0.7.0
+  description: Cookie sessions, owned applications, immutable materials and question answers, learning, transactional calendar, durable jobs, in-app reminders and source-bound plan confirmation. Private interview originals require explicit assets configuration and an independent RabbitMQ worker. Parsing and review use explicitly enabled deterministic Java demos with DEMO_CREDIT, not real transcription, OCR, model providers or email. Drafts and model output never authorize formal writes. Private local JMX metrics are not HTTP API endpoints.
 servers:
   - url: /api
 security:
@@ -1302,6 +1302,236 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Analysis'}
         default: {$ref: '#/components/responses/Error'}
+  /plans:
+    parameters:
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: createPlan
+      description: |
+        Persist an owned editable draft from a completed, current analysis and a completed propose_slots action
+        belonging to its exact current input. Historical-input actions are rejected.
+        Deterministically reassess the selected duration/deadline against the explicitly supplied current calendar revision;
+        absent availability is never inferred from an empty calendar. The response exposes unschedulable reasons.
+        This creates no learning task, event, reminder, model call or Worker execution.
+        Unknown fields, including approved and owner_id, are rejected. Same-key different content returns IDEMPOTENCY_CONFLICT.
+        Same-key same content returns the existing draft's current readable state, not a second draft.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreatePlan'}
+      responses:
+        '201':
+          description: Persistent draft created or replayed; no formal resources created
+          headers:
+            Location: {schema: {type: string}, description: 'Canonical /api/plans/{id} path'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Plan'}
+        default: {$ref: '#/components/responses/Error'}
+  /plans/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: plan
+      description: |
+        Current assessment of the immutable source-bound draft. Changed source/calendar versions are reported, never silently adopted.
+        Foreign or tombstoned-source plans return 404 even before their private bodies are physically purged.
+      responses:
+        '200': {$ref: '#/components/responses/Plan'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: editPlan
+      description: |
+        Requires the current draft revision and explicitly selected current calendar revision.
+        An edit advances the draft revision, binds the new action digest and invalidates outstanding confirmations.
+        Changed analysis/source input requires a new analysis/draft, not a silent rebase.
+        Semantically unschedulable edits may be saved with assessment issues; they cannot be confirmed.
+        No formal resources or model calls are created.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EditPlan'}
+      responses:
+        '200': {$ref: '#/components/responses/Plan'}
+        default: {$ref: '#/components/responses/Error'}
+  /analyses/{id}/plans:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: analysisPlans
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 20, default: 10}}
+      responses:
+        '200':
+          description: Owned readable plans ordered by created_at/id descending. Tombstones exclude private bodies before pagination.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanPage'}
+        default: {$ref: '#/components/responses/Error'}
+  /plans/{id}/reject:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: rejectPlan
+      description: Explicitly reject a current draft, advancing its revision and invalidating confirmations. Creates no formal resources and changes no Agent allowance.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanRevisionInput'}
+      responses:
+        '200': {$ref: '#/components/responses/Plan'}
+        default: {$ref: '#/components/responses/Error'}
+  /plans/{id}/confirmations:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: confirmPlan
+      description: |
+        Explicit authenticated confirmation of the exact binding displayed to the user, not a client/model approved flag.
+        Rechecks source ownership/versions, input, plan revision, action digest, explicit windows, fixed events, duration,
+        deadlines, timezone/DST and current calendar revision under the existing write locks.
+        The server creates a single-use confirmation expiring in ten minutes; it does not create formal resources.
+        Same-key same-content replay returns the original confirmation's current state and never extends its expiry.
+        Human review waiting retains no Worker, transaction, pooled connection or physical invocation slot;
+        it does not count as Agent active time, reset any allowance or invoke a model.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConfirmPlan'}
+      responses:
+        '201':
+          description: Persistent server-bound confirmation, not a committed plan
+          headers:
+            Location: {schema: {type: string}, description: 'Canonical /api/plans/{plan}/confirmations/{id} path'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanConfirmation'}
+        default: {$ref: '#/components/responses/Error'}
+  /plans/{plan}/confirmations/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+      - {name: plan, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: planConfirmation
+      description: |
+        Owned confirmation metadata only. ACTIVE is a read-time assessment, not a write authorization;
+        plan/source/calendar changes make an otherwise unconsumed confirmation INVALIDATED.
+        Expiry and consumption are server facts. Every submission independently rechecks all constraints.
+      responses:
+        '200':
+          description: Confirmation lifecycle and effective validity
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanConfirmation'}
+        default: {$ref: '#/components/responses/Error'}
+  /plans/{id}/submissions:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    post:
+      operationId: submitPlan
+      description: |
+        First distinguish a completed same-key/same-body replay, conflicting content, a processing attempt and a new submission.
+        A completed replay returns its original IDs/revision even after calendar advancement, source deletion or later user edits.
+        Same-key different content returns IDEMPOTENCY_CONFLICT before fresh scheduling checks.
+        Admission commits a small PROCESSING record, then releases its connection before the execution transaction starts.
+        A live attempt returns 202; an explicitly retried FAILED or abandoned 30-second lease can acquire a new attempt fence.
+        An executor still holding its row returns 202 to the retry even after lease expiry; it is never duplicated.
+        Execution locks sorted source assets, calendar_state, context/job/analysis, plan and confirmation, then rechecks
+        exact owner, input/source versions, plan revision, digest, calendar revision, expiry, consumption and scheduling rules.
+        One transaction creates PENDING learning tasks, PREPARATION events and selected pending in-app reminders using
+        existing business services, consumes confirmation and advances calendar revision once per created event.
+        It creates no completion/mastery fact or model call and waits for no external service.
+        Any mid-transaction failure rolls back every formal write, confirmation consumption and calendar revision together;
+        only the admission/failure record remains. A second key cannot consume the same confirmation again.
+        Conflict codes distinguish PLAN_REVISION_CONFLICT, PLAN_INPUT_CHANGED, PLAN_SOURCE_CHANGED, PLAN_ACTIONS_CHANGED,
+        CALENDAR_REVISION_CONFLICT, CONFIRMATION_EXPIRED, CONFIRMATION_INVALIDATED, CONFIRMATION_CONSUMED,
+        PLAN_SOURCE_UNAVAILABLE, PLAN_NOT_DRAFT and PLAN_NOT_SCHEDULABLE. Missing/foreign/deleted sources may return 404.
+        Conflicts require explicit user refresh/edit/confirmation; there is no automatic rebase or retry.
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubmitPlan'}
+      responses:
+        '200':
+          description: Completed submission or original completed replay
+          headers:
+            Location: {schema: {type: string}, description: 'Stable /api/plan-submissions/{id} result path'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanSubmission'}
+        '202':
+          description: Existing processing attempt; read the stable result URL rather than fabricate success
+          headers:
+            Location: {schema: {type: string}, description: 'Stable /api/plan-submissions/{id} result path'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanSubmission'}
+        default: {$ref: '#/components/responses/Error'}
+  /plan-submissions/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: planSubmission
+      responses:
+        '200':
+          description: Durable owned submission status. Results contain resource IDs and the committed calendar revision, never private source/plan text.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanSubmission'}
+        default: {$ref: '#/components/responses/Error'}
+  /assets/{id}/plan-impact:
+    parameters:
+      - {$ref: '#/components/parameters/ApplicationId'}
+      - {$ref: '#/components/parameters/ExpectedUser'}
+    get:
+      operationId: assetPlanImpact
+      description: |
+        Owned T14 deletion impact for plans and exact generated resources, without private bodies.
+        Tombstone invalidates plans/confirmations and immediately blocks their body reads.
+        Generated task/event title and notes are independently matched against their creation hashes:
+        unchanged generated fields are removed; subsequent user-edited fields are retained and explicitly counted.
+        Generated notification titles are similarly removed; edited titles and read receipts remain.
+        Task/event versions and calendar revision advance, preventing an old ordinary edit from restoring removed text.
+        Preparation reminders are disabled/superseded; late Worker proofs cannot create new notices for invalidated events.
+        After the original-erasure barrier, private plan/report bodies and source snapshots are purged.
+        Minimal IDs/hashes/consumption audit and successful replay survive; user completion facts, independent manual data,
+        other source assets, budgets, UNKNOWN charges and physical execution slots are not deleted or reset.
+        Counts are a point-in-time preview before deletion and recorded retention decisions after tombstone;
+        post-deletion autonomous edits are not part of later purge retries. Retained edits can still mention the source.
+        Invalidate plans, learning_tasks, calendar, reminders and notifications in addition to existing evidence/analysis caches.
+      responses:
+        '200':
+          description: Affected domains and explicit limits of text removal; not a claim that retained user-authored text was erased
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanDeletionImpact'}
+        default: {$ref: '#/components/responses/Error'}
   /usage/slots:
     parameters:
       - {$ref: '#/components/parameters/ExpectedUser'}
@@ -1380,6 +1610,11 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/VersionInput'}
   responses:
+    Plan:
+      description: Owned simulated plan draft, current assessments and exact confirmation binding; never an implicit formal write.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Plan'}
     Analysis:
       description: Explicitly simulated, source-bound persistent analysis. No report is returned until structure, exact references, current input and settled final invocation are checked in the fenced completion path.
       content:
@@ -1408,11 +1643,196 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Asset'}
     Error:
-      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 503 temporary dependency failure
+      description: 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 500 sanitized internal failure, 503 temporary dependency failure
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ApiError'}
   schemas:
+    CreatePlan:
+      type: object
+      additionalProperties: false
+      required: [analysis_id, analysis_version, input_id, proposal_action_id, calendar_revision, demo_acknowledged]
+      properties:
+        analysis_id: {type: string, format: uuid}
+        analysis_version: {type: integer, format: int64, minimum: 0}
+        input_id: {type: string, format: uuid}
+        proposal_action_id: {type: string, format: uuid}
+        calendar_revision: {type: integer, format: int64, minimum: 0}
+        demo_acknowledged: {type: boolean, const: true}
+    PlanSlot:
+      type: object
+      additionalProperties: false
+      required: [starts_at, ends_at, time_zone]
+      description: Explicit offset timestamps and IANA timezone; invalid DST offsets/gaps or duration constraints are reported in draft assessment.
+      properties:
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        time_zone: {type: string, minLength: 1, maxLength: 64}
+    PlanItem:
+      type: object
+      additionalProperties: false
+      required: [id, title, reason, duration_minutes, reminder_minutes]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 160}
+        notes: {type: [string, 'null'], maxLength: 2000}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+        recommendation_index:
+          type: [integer, 'null']
+          minimum: 0
+          description: Zero-based recommendation in the bound report; null marks a manual rationale, not a claimed report citation.
+        duration_minutes:
+          type: integer
+          description: Editable invalid values remain visible as issues; execution requires 1 through 240 minutes and an exactly matching slot.
+        deadline_at: {type: [string, 'null'], format: date-time}
+        slot:
+          oneOf:
+            - {$ref: '#/components/schemas/PlanSlot'}
+            - {type: 'null'}
+        reminder_minutes:
+          type: array
+          maxItems: 2
+          items: {type: integer}
+          description: Execution requires distinct values from 60 and 1440. Empty means no reminders; invalid choices remain assessment issues until edited.
+    PlanRevisionInput:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+    EditPlan:
+      type: object
+      additionalProperties: false
+      required: [revision, calendar_revision, items]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        calendar_revision: {type: integer, format: int64, minimum: 0}
+        items: {type: array, minItems: 1, maxItems: 10, items: {$ref: '#/components/schemas/PlanItem'}}
+    PlanBinding:
+      type: object
+      additionalProperties: false
+      required: [plan_revision, input_id, input_sha256, sources_sha256, calendar_revision, actions_sha256]
+      description: Server-issued exact binding. Echo it unchanged; supplying matching hashes alone is never authorization without an owned, current, unexpired server confirmation.
+      properties:
+        plan_revision: {type: integer, format: int64, minimum: 0}
+        input_id: {type: string, format: uuid}
+        input_sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+        sources_sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+        calendar_revision: {type: integer, format: int64, minimum: 0}
+        actions_sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+    PlanAssessment:
+      type: object
+      additionalProperties: false
+      required: [item_id, sources, issues]
+      properties:
+        item_id: {type: string, format: uuid}
+        sources: {type: array, items: {$ref: '#/components/schemas/ReviewCitation'}}
+        issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [item_id, code, message]
+            properties:
+              item_id: {type: string, format: uuid}
+              code: {type: string}
+              message: {type: string}
+    Plan:
+      type: object
+      additionalProperties: false
+      required: [id, analysis_id, proposal_action_id, revision, state, binding, items, assessments, assumptions, simulated, outdated_reasons, can_confirm, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        analysis_id: {type: string, format: uuid}
+        proposal_action_id: {type: string, format: uuid}
+        revision: {type: integer, format: int64, minimum: 0}
+        state: {type: string, enum: [DRAFT, REJECTED, SUBMITTED, SOURCE_UNAVAILABLE], description: Tombstoned SOURCE_UNAVAILABLE plans return 404 rather than exposing this private body.}
+        binding: {$ref: '#/components/schemas/PlanBinding'}
+        items: {type: array, minItems: 1, maxItems: 10, items: {$ref: '#/components/schemas/PlanItem'}}
+        assessments: {type: array, items: {$ref: '#/components/schemas/PlanAssessment'}}
+        assumptions: {type: array, items: {type: string}}
+        simulated: {type: boolean, const: true}
+        outdated_reasons: {type: array, items: {type: string}}
+        can_confirm: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    PlanPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Plan'}}
+        next_cursor: {type: [string, 'null']}
+    ConfirmPlan:
+      type: object
+      additionalProperties: false
+      required: [binding]
+      properties:
+        binding: {$ref: '#/components/schemas/PlanBinding'}
+    PlanConfirmation:
+      type: object
+      additionalProperties: false
+      required: [id, plan_id, binding, state, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        plan_id: {type: string, format: uuid}
+        binding: {$ref: '#/components/schemas/PlanBinding'}
+        state: {type: string, enum: [ACTIVE, EXPIRED, CONSUMED, INVALIDATED]}
+        expires_at: {type: string, format: date-time}
+    SubmitPlan:
+      type: object
+      additionalProperties: false
+      required: [confirmation_id, binding]
+      properties:
+        confirmation_id: {type: string, format: uuid}
+        binding: {$ref: '#/components/schemas/PlanBinding'}
+    PlanResource:
+      type: object
+      additionalProperties: false
+      required: [item_id, task_id, event_id, reminder_ids]
+      properties:
+        item_id: {type: string, format: uuid}
+        task_id: {type: string, format: uuid}
+        event_id: {type: string, format: uuid}
+        reminder_ids: {type: array, maxItems: 2, items: {type: string, format: uuid}}
+    PlanResult:
+      type: object
+      additionalProperties: false
+      required: [resources, calendar_revision]
+      properties:
+        resources: {type: array, minItems: 1, maxItems: 10, items: {$ref: '#/components/schemas/PlanResource'}}
+        calendar_revision: {type: integer, format: int64, minimum: 0, description: Revision committed by the original transaction; successful replay never substitutes a newer revision.}
+    PlanSubmission:
+      type: object
+      additionalProperties: false
+      required: [id, plan_id, confirmation_id, state, result, problem, result_url]
+      properties:
+        id: {type: string, format: uuid}
+        plan_id: {type: string, format: uuid}
+        confirmation_id: {type: string, format: uuid}
+        state: {type: string, enum: [PROCESSING, COMPLETED, FAILED]}
+        result:
+          oneOf:
+            - {$ref: '#/components/schemas/PlanResult'}
+            - {type: 'null'}
+        problem: {type: [string, 'null'], description: Sanitized rejection code or SUBMISSION_FAILED, never a private exception/body.}
+        result_url: {type: string, description: 'Stable relative /api/plan-submissions/{id} path for status polling'}
+    PlanDeletionImpact:
+      type: object
+      additionalProperties: false
+      required: [plans, tasks, events, edited_tasks_retained, edited_events_retained, edited_notifications_retained, completion_facts_retained, tombstoned, plan_bodies_purged, affected_data_domains, retention_policy]
+      properties:
+        plans: {type: integer, minimum: 0}
+        tasks: {type: integer, minimum: 0}
+        events: {type: integer, minimum: 0}
+        edited_tasks_retained: {type: integer, minimum: 0, description: Tasks with at least one independently edited text field retained.}
+        edited_events_retained: {type: integer, minimum: 0, description: Events with at least one independently edited text field retained.}
+        edited_notifications_retained: {type: integer, minimum: 0}
+        completion_facts_retained: {type: integer, format: int64, minimum: 0}
+        tombstoned: {type: boolean}
+        plan_bodies_purged: {type: boolean, description: Applies only to private plan/report/source-snapshot bodies, not retained user edits or completion facts.}
+        affected_data_domains: {type: array, items: {type: string, enum: [plans, learning_tasks, calendar, reminders, notifications]}}
+        retention_policy: {type: string}
     AgentLimits:
       type: object
       additionalProperties: false
@@ -2064,7 +2484,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         application_id: {type: string, format: uuid}
-        interview_id: {type: string, format: uuid}
+        interview_id: {type: [string, 'null'], format: uuid, description: Null for a task-linked preparation notice.}
         event_id: {type: string, format: uuid}
         company_name: {type: string}
         round_name: {type: string}

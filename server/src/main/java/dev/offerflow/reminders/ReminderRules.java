@@ -8,12 +8,12 @@ import org.springframework.http.HttpStatus;
 import dev.offerflow.common.AppException;
 import dev.offerflow.reminders.ReminderModels.*;
 
-final class ReminderRules {
+public final class ReminderRules {
 	static final String STEP = "reminder.prepare";
 	static final String PROCESSOR = "in-app-v1";
 	private ReminderRules() {}
 
-	static void settings(List<Integer> minutes) {
+	public static void settings(List<Integer> minutes) {
 		if (minutes == null || minutes.size() > 2 || new HashSet<>(minutes).size() != minutes.size()
 				|| minutes.stream().anyMatch(value -> value == null || (value != 60 && value != 1440))) {
 			throw new AppException(HttpStatus.BAD_REQUEST, "INVALID_REMINDER_OFFSETS", "提前量只能选择 24 小时、1 小时，且不能重复。");

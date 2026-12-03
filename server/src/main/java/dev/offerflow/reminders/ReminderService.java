@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -27,6 +28,7 @@ import dev.offerflow.common.AppException;
 import dev.offerflow.common.IdempotencyMapper;
 import dev.offerflow.common.RequestHash;
 import dev.offerflow.jobs.*;
+import dev.offerflow.learning.LearningModels.TaskStatus;
 import dev.offerflow.reminders.ReminderModels.*;
 
 @Service
@@ -80,6 +82,23 @@ public class ReminderService {
 		return settings(owner, application, interview);
 	}
 
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<UUID> selectForPreparation(@NotNull UUID owner, @NotNull UUID eventId, @NotNull List<Integer> minutes) {
+		ReminderRules.settings(minutes);
+		calendar.lockForRelatedWrite(owner);
+		var event = calendar.event(owner, eventId);
+		if (event.kind() != CalendarModels.Kind.PREPARATION || event.learningTaskId() == null
+				|| event.interviewId() != null || event.status() != CalendarModels.Status.SCHEDULED) {
+			throw conflict("INVALID_REMINDER_EVENT", "准备提醒必须关联正式的学习任务日程。");
+		}
+		var settings = mapper.preparationSettings(owner, eventId);
+		if (settings.oneHour() != minutes.contains(60) || settings.oneDay() != minutes.contains(1440)) {
+			changed(mapper.updatePreparationSettings(owner, eventId, minutes.contains(60), minutes.contains(1440)));
+			schedule.changed(owner, event);
+		}
+		return mapper.schedule(owner, eventId, event.version()).stream().map(Row::id).toList();
+	}
+
 	@Transactional(readOnly = true)
 	public List<Candidate> candidates(@Min(1) @Max(50) int limit) { return mapper.candidates(limit); }
 
@@ -88,7 +107,7 @@ public class ReminderService {
 		var row = locked(owner, id);
 		if (row.state() != State.PENDING && row.state() != State.QUEUED && row.state() != State.FAILED) return false;
 		var now = jobMapper.now();
-		var settings = mapper.settings(owner, row.interviewId());
+		var settings = settingsFor(row);
 		var ineligible = ineligible(row, settings, now);
 		if (ineligible != null) return transition(row, ineligible, null, now);
 		if (row.dueAt().isAfter(now)) return false;
@@ -135,11 +154,11 @@ public class ReminderService {
 		if (!hash.equals(previous.requestHash())) throw conflict("IDEMPOTENCY_CONFLICT", "同一提交编号不能用于不同内容。");
 		if (!candidate.equals(previous.resultId())) return currentView(row);
 		if (row.version() != input.version()) throw AppException.conflict();
-		if (row.state() != State.FAILED || ineligible(row, mapper.settings(owner, row.interviewId()), jobMapper.now()) != null) {
+		if (row.state() != State.FAILED || ineligible(row, settingsFor(row), jobMapper.now()) != null) {
 			throw conflict("REMINDER_NOT_RETRYABLE", "只有仍有效且未过开始时间的失败提醒可以恢复。");
 		}
 		var job = jobs.lockForProjection(owner, row.jobId());
-		if (ineligible(row, mapper.settings(owner, row.interviewId()), jobMapper.now()) != null) {
+		if (ineligible(row, settingsFor(row), jobMapper.now()) != null) {
 			throw conflict("REMINDER_NOT_RETRYABLE", "提醒资格已过期，请读取最新状态。");
 		}
 		if (job.state() == JobModels.JobState.COMPLETED && job.inputAvailable() && row.problem() == Problem.DISPATCH_FAILED) {
@@ -187,7 +206,7 @@ public class ReminderService {
 			return transition(row, State.FAILED, Problem.INVALID_RESULT, now);
 		}
 		now = jobMapper.now();
-		var ineligible = ineligible(row, mapper.settings(row.ownerId(), row.interviewId()), now);
+		var ineligible = ineligible(row, settingsFor(row), now);
 		if (ineligible != null) return transition(row, ineligible, null, now);
 		if (mapper.insertNotice(row, UUID.randomUUID(), now) != 1) {
 			now = jobMapper.now();
@@ -213,9 +232,15 @@ public class ReminderService {
 	private State ineligible(Row row, Settings settings, Instant now) {
 		var event = events.event(row.ownerId(), row.eventId());
 		if (event == null || event.version() != row.eventVersion() || event.status() != CalendarModels.Status.SCHEDULED
-				|| !row.interviewId().equals(event.interviewId()) || !row.applicationId().equals(event.applicationId())
+				|| !Objects.equals(row.interviewId(), event.interviewId()) || !row.applicationId().equals(event.applicationId())
 				|| !row.startsAt().equals(event.startsAt())) return State.SUPERSEDED;
-		if (interview(row.ownerId(), row.applicationId(), row.interviewId()).status() != InterviewStatus.PLANNED) return State.INACTIVE;
+		if (row.interviewId() != null) {
+			if (interview(row.ownerId(), row.applicationId(), row.interviewId()).status() != InterviewStatus.PLANNED) return State.INACTIVE;
+		} else {
+			if (event.kind() != CalendarModels.Kind.PREPARATION || event.learningTaskId() == null) return State.SUPERSEDED;
+			var task = events.taskLink(row.ownerId(), event.learningTaskId());
+			if (task == null || (task.status() != TaskStatus.PENDING && task.status() != TaskStatus.IN_PROGRESS)) return State.INACTIVE;
+		}
 		if (settings == null || settings.version() != row.settingsVersion() || !settings.includes(row.offsetMinutes())) return State.DISABLED;
 		if (!row.startsAt().isAfter(now)) return State.EXPIRED;
 		if (ReminderRules.coalesced(row, settings, mapper.schedule(row.ownerId(), row.eventId(), row.eventVersion()), now)) return State.COALESCED;
@@ -223,8 +248,12 @@ public class ReminderService {
 	}
 
 	private View currentView(Row row) {
-		return view(row, mapper.settings(row.ownerId(), row.interviewId()),
+		return view(row, settingsFor(row),
 			mapper.schedule(row.ownerId(), row.eventId(), row.eventVersion()), jobMapper.now());
+	}
+	private Settings settingsFor(Row row) {
+		return row.interviewId() == null ? mapper.preparationSettings(row.ownerId(), row.eventId())
+			: mapper.settings(row.ownerId(), row.interviewId());
 	}
 	private View view(Row row, Settings settings, List<Row> siblings, Instant now) {
 		boolean retry = row.state() == State.FAILED && settings != null && settings.version() == row.settingsVersion()

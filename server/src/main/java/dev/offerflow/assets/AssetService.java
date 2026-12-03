@@ -145,6 +145,7 @@ public class AssetService {
 		var prior = reserve(owner, "DELETE_ASSET", key, new Command(id, input), nonce);
 		if (!prior.equals(nonce)) return get(owner, prior);
 		var row = locked(owner, id);
+		agentCleanup.lockPlansForAsset(owner);
 		version(row, input.version());
 		if (row.deleteRequestedAt() == null) deleteLocked(row);
 		bind(owner, "DELETE_ASSET", key, nonce, id);
@@ -156,6 +157,7 @@ public class AssetService {
 		var prior = reserve(owner, "RETRY_ASSET", key, new Command(id, input), nonce);
 		if (!prior.equals(nonce)) return get(owner, prior);
 		var row = locked(owner, id);
+		if (row.deleteRequestedAt() != null) agentCleanup.lockPlansForAsset(owner);
 		version(row, input.version());
 		var current = view(row);
 		if (!current.canRetry()) throw conflict("ASSET_NOT_RETRYABLE", "当前状态不能重试；内容核验不通过时需上传修正后的新文件。");
@@ -182,6 +184,7 @@ public class AssetService {
 
 	public boolean resumeLegacyDeletion(@NotNull UUID owner, @NotNull UUID id) {
 		var row = locked(owner, id);
+		agentCleanup.lockPlansForAsset(owner);
 		if (row.deleteRequestedAt() == null || row.derivedPurgedAt() != null) return false;
 		var job = jobs.lockForProjection(owner, row.cleanupJobId());
 		if (!job.inputAvailable() || !job.processorVersion().equals("original-v1")
@@ -194,6 +197,7 @@ public class AssetService {
 
 	public boolean expire(@NotNull UUID owner, @NotNull UUID id) {
 		var row = locked(owner, id);
+		agentCleanup.lockPlansForAsset(owner);
 		if (row.deleteRequestedAt() != null || row.verificationJobId() != null || row.uploadExpiresAt().isAfter(jobMapper.now())) return false;
 		deleteLocked(row);
 		return true;
@@ -247,6 +251,7 @@ public class AssetService {
 			throw new IllegalStateException("Invalid derived cleanup association");
 		}
 		var row = locked(job.ownerId(), run.assetId());
+		agentCleanup.lockPlansForAsset(row.ownerId());
 		sourceForLease(lease, Purpose.CLEANUP);
 		if (row.deleteRequestedAt() == null || !originalErased(row, jobs.get(row.ownerId(), job.id()))) {
 			throw new IllegalStateException("Derived cleanup requires a committed original barrier");

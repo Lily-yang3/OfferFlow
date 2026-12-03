@@ -719,7 +719,7 @@ class AgentCoreIT extends AgentIntegrationSupport {
 			"original_barrier", "Explicit synthetic checkpoint fixture"));
 	}
 
-	@Test void concurrentSourceDeletionsRecheckTheirSharedInputUnderItsLock() throws Exception {
+	@Test void concurrentSourceDeletionsSerializeBeforeRecheckingTheirSharedInput() throws Exception {
 		var first = sample(alice);
 		var second = sample(alice);
 		var queued = agents.create(alice.id, UUID.randomUUID(), new Create(alice.application, alice.interview, input(alice,
@@ -742,19 +742,22 @@ class AgentCoreIT extends AgentIntegrationSupport {
 				assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
 				var firstDelete = pool.submit(() -> deleteOnConnection(first.asset(), firstConnection));
 				var secondDelete = pool.submit(() -> deleteOnConnection(second.asset(), secondConnection));
-				var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+				var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
 				var observations = new LinkedHashSet<Map<String, Object>>();
-				int waiters = 0;
-				while (waiters < 2 && System.nanoTime() < deadline) {
-					waiters = db.queryForObject("""
-						SELECT COUNT(*) FROM information_schema.processlist WHERE DB=DATABASE() AND COMMAND='Query'
-							AND ID IN (?,?) AND INFO LIKE '%FROM job_input_snapshots%FOR UPDATE%' AND INFO LIKE ?
-						""", Integer.class, firstConnection.get(), secondConnection.get(), "%" + queued.job().inputSnapshotId() + "%");
-					observations.addAll(db.queryForList("""
-						SELECT ID,STATE,LEFT(INFO,2000) AS statement_text FROM information_schema.processlist
-						WHERE DB=DATABASE() AND ID IN (?,?) AND INFO IS NOT NULL
-						""", firstConnection.get(), secondConnection.get()));
-					if (waiters < 2) Thread.sleep(25);
+				long inputWaiters = 0, calendarWaiters = 0;
+				while ((inputWaiters != 1 || calendarWaiters != 1) && System.nanoTime() < deadline) {
+					var waiting = db.queryForList("""
+						SELECT ID,STATE,LEFT(INFO,2000) AS statement_text,
+							CASE WHEN INFO LIKE '%FROM job_input_snapshots%FOR UPDATE%' AND INFO LIKE ? THEN 'SHARED_INPUT'
+							     WHEN INFO LIKE '%calendar_state%' AND INFO LIKE ? THEN 'CALENDAR'
+							     ELSE 'OTHER' END AS waiting_on
+						FROM information_schema.processlist
+						WHERE DB=DATABASE() AND COMMAND='Query' AND ID IN (?,?) AND INFO IS NOT NULL
+						""", "%" + queued.job().inputSnapshotId() + "%", "%" + alice.id + "%", firstConnection.get(), secondConnection.get());
+					observations.addAll(waiting);
+					inputWaiters = waiting.stream().filter(row -> row.get("waiting_on").equals("SHARED_INPUT")).count();
+					calendarWaiters = waiting.stream().filter(row -> row.get("waiting_on").equals("CALENDAR")).count();
+					if (inputWaiters != 1 || calendarWaiters != 1) Thread.sleep(25);
 				}
 				release.countDown();
 				blocker.get(10, TimeUnit.SECONDS);
@@ -770,10 +773,13 @@ class AgentCoreIT extends AgentIntegrationSupport {
 						}
 					}
 				}
-				record("shared-input-concurrent-deletions", Map.of("actual_sql_waiters", waiters, "outcomes", outcomes,
+				record("shared-input-concurrent-deletions", Map.of("actual_input_waiters", inputWaiters,
+					"actual_calendar_waiters", calendarWaiters, "outcomes", outcomes,
 					"input", queued.job().inputSnapshotId(), "isolation", "READ_COMMITTED",
+					"lock_order", "T18 serializes same-owner cleanup at calendar_state before shared input invalidation",
 					"observed_statements", observations, "failures", failures));
-				assertThat(waiters).isEqualTo(2);
+				assertThat(inputWaiters).isEqualTo(1);
+				assertThat(calendarWaiters).isEqualTo(1);
 				assertThat(failures).isEmpty();
 				assertThat(outcomes).containsExactly("DELETING", "DELETING");
 				assertThat(jobs.get(alice.id, queued.job().id()).inputAvailable()).isFalse();

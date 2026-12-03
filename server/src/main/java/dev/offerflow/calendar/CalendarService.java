@@ -205,6 +205,12 @@ public class CalendarService {
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
+	public void advanceForRelatedWrite(@NotNull UUID owner) {
+		lock(owner);
+		advance(owner);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void cancelTaskBooking(@NotNull UUID owner, @NotNull UUID task) {
 		lock(owner);
 		var booking = mapper.forTask(owner, task);

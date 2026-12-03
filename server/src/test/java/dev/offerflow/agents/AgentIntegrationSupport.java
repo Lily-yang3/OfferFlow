@@ -56,6 +56,8 @@ abstract class AgentIntegrationSupport {
 	}
 	@AfterEach void cleanOwnedRows() {
 		for (var client : clients) {
+			for (var table : List.of("plan_resources", "plan_submissions", "plan_confirmations", "plan_drafts",
+					"notifications", "reminder_runs", "interview_reminders", "interview_reminder_settings")) remove(table, client.id);
 			for (var action : db.queryForList("SELECT id FROM agent_actions WHERE owner_id=? ORDER BY sequence DESC", String.class, client.id.toString())) {
 				db.update("DELETE FROM agent_actions WHERE owner_id=? AND id=?", client.id.toString(), action);
 			}
@@ -69,7 +71,7 @@ abstract class AgentIntegrationSupport {
 			}
 			for (var table : List.of("usage_slot_recoveries", "usage_execution_slots", "usage_budgets", "asset_runs", "assets",
 					"outbox_recoveries", "outbox_events", "job_steps", "processing_jobs", "job_input_snapshots", "idempotency_records",
-					"calendar_events", "availability_windows", "calendar_state", "application_material_versions", "jd_snapshots",
+					"calendar_events", "learning_task_completions", "learning_tasks", "availability_windows", "calendar_state", "application_material_versions", "jd_snapshots",
 					"resume_versions", "application_stage_history", "interviews", "applications")) remove(table, client.id);
 			db.update("DELETE FROM usage_concurrency_scopes WHERE scope_key=?", "owner:" + client.id);
 			db.update("DELETE FROM users WHERE id=?", client.id.toString());

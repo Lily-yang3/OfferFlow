@@ -13,17 +13,35 @@ public interface ReminderMapper {
 	String NOTICE = """
 		SELECT n.id, n.application_id, n.interview_id, n.event_id, n.company_name, n.round_name, n.event_title,
 		n.starts_at, n.due_at, n.offset_minutes, n.created_at, n.read_at,
-		CASE WHEN e.status = 'CANCELLED' OR i.status = 'CANCELLED' THEN 'CANCELLED'
-		     WHEN i.status = 'COMPLETED' THEN 'COMPLETED'
-		     WHEN e.version != n.event_version OR e.interview_id IS NULL OR e.interview_id != n.interview_id THEN 'UPDATED'
+		CASE WHEN e.status = 'CANCELLED' OR i.status = 'CANCELLED' OR t.status = 'CANCELLED' THEN 'CANCELLED'
+		     WHEN i.status = 'COMPLETED' OR t.status = 'COMPLETED' THEN 'COMPLETED'
+		     WHEN e.version != n.event_version OR e.interview_id != n.interview_id
+		          OR (e.interview_id IS NULL AND n.interview_id IS NOT NULL)
+		          OR (n.interview_id IS NULL AND (e.interview_id IS NOT NULL OR e.kind != 'PREPARATION' OR e.learning_task_id IS NULL)) THEN 'UPDATED'
 		     WHEN UTC_TIMESTAMP(6) >= n.starts_at THEN 'STARTED' ELSE 'CURRENT' END AS context
 		FROM notifications n JOIN calendar_events e ON e.owner_id = n.owner_id AND e.id = n.event_id
-		JOIN interviews i ON i.owner_id = n.owner_id AND i.id = n.interview_id
+		LEFT JOIN interviews i ON i.owner_id = n.owner_id AND i.id = n.interview_id
+		LEFT JOIN learning_tasks t ON t.owner_id = e.owner_id AND t.id = e.learning_task_id
 		WHERE n.owner_id = #{owner}
 		""";
 
 	@Select("SELECT owner_id, application_id, interview_id, one_hour, one_day, version FROM interview_reminder_settings WHERE owner_id = #{owner} AND interview_id = #{interview}")
 	Settings settings(@Param("owner") UUID owner, @Param("interview") UUID interview);
+
+	@Select("""
+		SELECT owner_id,application_id,interview_id,reminder_one_hour AS one_hour,reminder_one_day AS one_day,
+			reminder_settings_version AS version FROM calendar_events
+		WHERE owner_id=#{owner} AND id=#{event} AND kind='PREPARATION' AND learning_task_id IS NOT NULL AND interview_id IS NULL
+		""")
+	Settings preparationSettings(@Param("owner") UUID owner, @Param("event") UUID event);
+
+	@Update("""
+		UPDATE calendar_events SET reminder_one_hour=#{hour},reminder_one_day=#{day},
+			reminder_settings_version=reminder_settings_version+1
+		WHERE owner_id=#{owner} AND id=#{event} AND kind='PREPARATION' AND learning_task_id IS NOT NULL
+			AND interview_id IS NULL AND status='SCHEDULED'
+		""")
+	int updatePreparationSettings(@Param("owner") UUID owner, @Param("event") UUID event, @Param("hour") boolean hour, @Param("day") boolean day);
 
 	@Insert("""
 		INSERT INTO interview_reminder_settings (owner_id, application_id, interview_id, updated_at)
@@ -114,9 +132,9 @@ public interface ReminderMapper {
 		INSERT INTO notifications (id, owner_id, reminder_id, application_id, interview_id, event_id, event_version,
 		company_name, round_name, event_title, starts_at, due_at, offset_minutes, created_at)
 		SELECT #{id}, r.owner_id, r.id, r.application_id, r.interview_id, r.event_id, r.event_version,
-		a.company_name, i.round_name, e.title, r.starts_at, r.due_at, r.offset_minutes, #{now}
+		a.company_name, COALESCE(i.round_name, 'Preparation'), e.title, r.starts_at, r.due_at, r.offset_minutes, #{now}
 		FROM interview_reminders r JOIN calendar_events e ON e.owner_id = r.owner_id AND e.id = r.event_id
-		JOIN interviews i ON i.owner_id = r.owner_id AND i.id = r.interview_id
+		LEFT JOIN interviews i ON i.owner_id = r.owner_id AND i.id = r.interview_id
 		JOIN applications a ON a.owner_id = r.owner_id AND a.id = r.application_id
 		WHERE r.owner_id = #{row.ownerId} AND r.id = #{row.id} AND r.version = #{row.version}
 		AND r.due_at <= UTC_TIMESTAMP(6) AND r.starts_at > UTC_TIMESTAMP(6)

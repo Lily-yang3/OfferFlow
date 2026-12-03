@@ -1310,6 +1310,263 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plans": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Persist an owned editable draft from a completed, current analysis and a completed propose_slots action
+         *     belonging to its exact current input. Historical-input actions are rejected.
+         *     Deterministically reassess the selected duration/deadline against the explicitly supplied current calendar revision;
+         *     absent availability is never inferred from an empty calendar. The response exposes unschedulable reasons.
+         *     This creates no learning task, event, reminder, model call or Worker execution.
+         *     Unknown fields, including approved and owner_id, are rejected. Same-key different content returns IDEMPOTENCY_CONFLICT.
+         *     Same-key same content returns the existing draft's current readable state, not a second draft.
+         */
+        post: operations["createPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description Current assessment of the immutable source-bound draft. Changed source/calendar versions are reported, never silently adopted.
+         *     Foreign or tombstoned-source plans return 404 even before their private bodies are physically purged.
+         */
+        get: operations["plan"];
+        /**
+         * @description Requires the current draft revision and explicitly selected current calendar revision.
+         *     An edit advances the draft revision, binds the new action digest and invalidates outstanding confirmations.
+         *     Changed analysis/source input requires a new analysis/draft, not a silent rebase.
+         *     Semantically unschedulable edits may be saved with assessment issues; they cannot be confirmed.
+         *     No formal resources or model calls are created.
+         */
+        put: operations["editPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{id}/plans": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get: operations["analysisPlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicitly reject a current draft, advancing its revision and invalidating confirmations. Creates no formal resources and changes no Agent allowance. */
+        post: operations["rejectPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/{id}/confirmations": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Explicit authenticated confirmation of the exact binding displayed to the user, not a client/model approved flag.
+         *     Rechecks source ownership/versions, input, plan revision, action digest, explicit windows, fixed events, duration,
+         *     deadlines, timezone/DST and current calendar revision under the existing write locks.
+         *     The server creates a single-use confirmation expiring in ten minutes; it does not create formal resources.
+         *     Same-key same-content replay returns the original confirmation's current state and never extends its expiry.
+         *     Human review waiting retains no Worker, transaction, pooled connection or physical invocation slot;
+         *     it does not count as Agent active time, reset any allowance or invoke a model.
+         */
+        post: operations["confirmPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/{plan}/confirmations/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                plan: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * @description Owned confirmation metadata only. ACTIVE is a read-time assessment, not a write authorization;
+         *     plan/source/calendar changes make an otherwise unconsumed confirmation INVALIDATED.
+         *     Expiry and consumption are server facts. Every submission independently rechecks all constraints.
+         */
+        get: operations["planConfirmation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/{id}/submissions": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description First distinguish a completed same-key/same-body replay, conflicting content, a processing attempt and a new submission.
+         *     A completed replay returns its original IDs/revision even after calendar advancement, source deletion or later user edits.
+         *     Same-key different content returns IDEMPOTENCY_CONFLICT before fresh scheduling checks.
+         *     Admission commits a small PROCESSING record, then releases its connection before the execution transaction starts.
+         *     A live attempt returns 202; an explicitly retried FAILED or abandoned 30-second lease can acquire a new attempt fence.
+         *     An executor still holding its row returns 202 to the retry even after lease expiry; it is never duplicated.
+         *     Execution locks sorted source assets, calendar_state, context/job/analysis, plan and confirmation, then rechecks
+         *     exact owner, input/source versions, plan revision, digest, calendar revision, expiry, consumption and scheduling rules.
+         *     One transaction creates PENDING learning tasks, PREPARATION events and selected pending in-app reminders using
+         *     existing business services, consumes confirmation and advances calendar revision once per created event.
+         *     It creates no completion/mastery fact or model call and waits for no external service.
+         *     Any mid-transaction failure rolls back every formal write, confirmation consumption and calendar revision together;
+         *     only the admission/failure record remains. A second key cannot consume the same confirmation again.
+         *     Conflict codes distinguish PLAN_REVISION_CONFLICT, PLAN_INPUT_CHANGED, PLAN_SOURCE_CHANGED, PLAN_ACTIONS_CHANGED,
+         *     CALENDAR_REVISION_CONFLICT, CONFIRMATION_EXPIRED, CONFIRMATION_INVALIDATED, CONFIRMATION_CONSUMED,
+         *     PLAN_SOURCE_UNAVAILABLE, PLAN_NOT_DRAFT and PLAN_NOT_SCHEDULABLE. Missing/foreign/deleted sources may return 404.
+         *     Conflicts require explicit user refresh/edit/confirmation; there is no automatic rebase or retry.
+         */
+        post: operations["submitPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plan-submissions/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get: operations["planSubmission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{id}/plan-impact": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description Owned T14 deletion impact for plans and exact generated resources, without private bodies.
+         *     Tombstone invalidates plans/confirmations and immediately blocks their body reads.
+         *     Generated task/event title and notes are independently matched against their creation hashes:
+         *     unchanged generated fields are removed; subsequent user-edited fields are retained and explicitly counted.
+         *     Generated notification titles are similarly removed; edited titles and read receipts remain.
+         *     Task/event versions and calendar revision advance, preventing an old ordinary edit from restoring removed text.
+         *     Preparation reminders are disabled/superseded; late Worker proofs cannot create new notices for invalidated events.
+         *     After the original-erasure barrier, private plan/report bodies and source snapshots are purged.
+         *     Minimal IDs/hashes/consumption audit and successful replay survive; user completion facts, independent manual data,
+         *     other source assets, budgets, UNKNOWN charges and physical execution slots are not deleted or reset.
+         *     Counts are a point-in-time preview before deletion and recorded retention decisions after tombstone;
+         *     post-deletion autonomous edits are not part of later purge retries. Retained edits can still mention the source.
+         *     Invalidate plans, learning_tasks, calendar, reminders and notifications in addition to existing evidence/analysis caches.
+         */
+        get: operations["assetPlanImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/usage/slots": {
         parameters: {
             query?: never;
@@ -1363,6 +1620,177 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CreatePlan: {
+            /** Format: uuid */
+            analysis_id: string;
+            /** Format: int64 */
+            analysis_version: number;
+            /** Format: uuid */
+            input_id: string;
+            /** Format: uuid */
+            proposal_action_id: string;
+            /** Format: int64 */
+            calendar_revision: number;
+            /** @constant */
+            demo_acknowledged: true;
+        };
+        /** @description Explicit offset timestamps and IANA timezone; invalid DST offsets/gaps or duration constraints are reported in draft assessment. */
+        PlanSlot: {
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            time_zone: string;
+        };
+        PlanItem: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            notes?: string | null;
+            reason: string;
+            /** @description Zero-based recommendation in the bound report; null marks a manual rationale, not a claimed report citation. */
+            recommendation_index?: number | null;
+            /** @description Editable invalid values remain visible as issues; execution requires 1 through 240 minutes and an exactly matching slot. */
+            duration_minutes: number;
+            /** Format: date-time */
+            deadline_at?: string | null;
+            slot?: components["schemas"]["PlanSlot"] | null;
+            /** @description Execution requires distinct values from 60 and 1440. Empty means no reminders; invalid choices remain assessment issues until edited. */
+            reminder_minutes: number[];
+        };
+        PlanRevisionInput: {
+            /** Format: int64 */
+            revision: number;
+        };
+        EditPlan: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: int64 */
+            calendar_revision: number;
+            items: components["schemas"]["PlanItem"][];
+        };
+        /** @description Server-issued exact binding. Echo it unchanged; supplying matching hashes alone is never authorization without an owned, current, unexpired server confirmation. */
+        PlanBinding: {
+            /** Format: int64 */
+            plan_revision: number;
+            /** Format: uuid */
+            input_id: string;
+            input_sha256: string;
+            sources_sha256: string;
+            /** Format: int64 */
+            calendar_revision: number;
+            actions_sha256: string;
+        };
+        PlanAssessment: {
+            /** Format: uuid */
+            item_id: string;
+            sources: components["schemas"]["ReviewCitation"][];
+            issues: {
+                /** Format: uuid */
+                item_id: string;
+                code: string;
+                message: string;
+            }[];
+        };
+        Plan: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            analysis_id: string;
+            /** Format: uuid */
+            proposal_action_id: string;
+            /** Format: int64 */
+            revision: number;
+            /**
+             * @description Tombstoned SOURCE_UNAVAILABLE plans return 404 rather than exposing this private body.
+             * @enum {string}
+             */
+            state: "DRAFT" | "REJECTED" | "SUBMITTED" | "SOURCE_UNAVAILABLE";
+            binding: components["schemas"]["PlanBinding"];
+            items: components["schemas"]["PlanItem"][];
+            assessments: components["schemas"]["PlanAssessment"][];
+            assumptions: string[];
+            /** @constant */
+            simulated: true;
+            outdated_reasons: string[];
+            can_confirm: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PlanPage: {
+            items: components["schemas"]["Plan"][];
+            next_cursor: string | null;
+        };
+        ConfirmPlan: {
+            binding: components["schemas"]["PlanBinding"];
+        };
+        PlanConfirmation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            plan_id: string;
+            binding: components["schemas"]["PlanBinding"];
+            /** @enum {string} */
+            state: "ACTIVE" | "EXPIRED" | "CONSUMED" | "INVALIDATED";
+            /** Format: date-time */
+            expires_at: string;
+        };
+        SubmitPlan: {
+            /** Format: uuid */
+            confirmation_id: string;
+            binding: components["schemas"]["PlanBinding"];
+        };
+        PlanResource: {
+            /** Format: uuid */
+            item_id: string;
+            /** Format: uuid */
+            task_id: string;
+            /** Format: uuid */
+            event_id: string;
+            reminder_ids: string[];
+        };
+        PlanResult: {
+            resources: components["schemas"]["PlanResource"][];
+            /**
+             * Format: int64
+             * @description Revision committed by the original transaction; successful replay never substitutes a newer revision.
+             */
+            calendar_revision: number;
+        };
+        PlanSubmission: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            plan_id: string;
+            /** Format: uuid */
+            confirmation_id: string;
+            /** @enum {string} */
+            state: "PROCESSING" | "COMPLETED" | "FAILED";
+            result: components["schemas"]["PlanResult"] | null;
+            /** @description Sanitized rejection code or SUBMISSION_FAILED */
+            problem: string | null;
+            /** @description Stable relative /api/plan-submissions/{id} path for status polling */
+            result_url: string;
+        };
+        PlanDeletionImpact: {
+            plans: number;
+            tasks: number;
+            events: number;
+            /** @description Tasks with at least one independently edited text field retained. */
+            edited_tasks_retained: number;
+            /** @description Events with at least one independently edited text field retained. */
+            edited_events_retained: number;
+            edited_notifications_retained: number;
+            /** Format: int64 */
+            completion_facts_retained: number;
+            tombstoned: boolean;
+            /** @description Applies only to private plan/report/source-snapshot bodies */
+            plan_bodies_purged: boolean;
+            affected_data_domains: ("plans" | "learning_tasks" | "calendar" | "reminders" | "notifications")[];
+            retention_policy: string;
+        };
         AgentLimits: {
             /** @constant */
             model_requests: 8;
@@ -2010,8 +2438,11 @@ export interface components {
             id: string;
             /** Format: uuid */
             application_id: string;
-            /** Format: uuid */
-            interview_id: string;
+            /**
+             * Format: uuid
+             * @description Null for a task-linked preparation notice.
+             */
+            interview_id: string | null;
             /** Format: uuid */
             event_id: string;
             company_name: string;
@@ -2378,6 +2809,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Owned simulated plan draft, current assessments and exact confirmation binding; never an implicit formal write. */
+        Plan: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Plan"];
+            };
+        };
         /** @description Explicitly simulated, source-bound persistent analysis. No report is returned until structure, exact references, current input and settled final invocation are checked in the fenced completion path. */
         Analysis: {
             headers: {
@@ -2425,7 +2865,7 @@ export interface components {
                 "application/json": components["schemas"]["Asset"];
             };
         };
-        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 503 temporary dependency failure */
+        /** @description 400 invalid input, 401 unauthenticated, 403 CSRF/permission, 404 missing or foreign-owned, 408 elapsed upload limit, 409 conflict, 413 size limit, 422 invalid evidence content, 429 bounded transfer capacity, 500 sanitized internal failure, 503 temporary dependency failure */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -4660,6 +5100,289 @@ export interface operations {
         requestBody: components["requestBodies"]["AssetVersion"];
         responses: {
             200: components["responses"]["Analysis"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlan"];
+            };
+        };
+        responses: {
+            /** @description Persistent draft created or replayed; no formal resources created */
+            201: {
+                headers: {
+                    /** @description Canonical /api/plans/{id} path */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    plan: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Plan"];
+            default: components["responses"]["Error"];
+        };
+    };
+    editPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditPlan"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Plan"];
+            default: components["responses"]["Error"];
+        };
+    };
+    analysisPlans: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: number;
+            };
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned readable plans ordered by created_at/id descending. Tombstones exclude private bodies before pagination. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    rejectPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRevisionInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Plan"];
+            default: components["responses"]["Error"];
+        };
+    };
+    confirmPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPlan"];
+            };
+        };
+        responses: {
+            /** @description Persistent server-bound confirmation, not a committed plan */
+            201: {
+                headers: {
+                    /** @description Canonical /api/plans/{plan}/confirmations/{id} path */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanConfirmation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    planConfirmation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+                plan: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Confirmation lifecycle and effective validity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanConfirmation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    submitPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitPlan"];
+            };
+        };
+        responses: {
+            /** @description Completed submission or original completed replay */
+            200: {
+                headers: {
+                    /** @description Stable /api/plan-submissions/{id} result path */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanSubmission"];
+                };
+            };
+            /** @description Existing processing attempt; read the stable result URL rather than fabricate success */
+            202: {
+                headers: {
+                    /** @description Stable /api/plan-submissions/{id} result path */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanSubmission"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    planSubmission: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Durable owned submission status. Results contain resource IDs and the committed calendar revision, never private source/plan text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanSubmission"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    assetPlanImpact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional additional precondition, always sent by the browser client. Absent or expired sessions return 401 UNAUTHENTICATED; a different signed-in user returns 401 SESSION_CHANGED. Never supplies authority or replaces the cookie identity. */
+                "X-Expected-User"?: components["parameters"]["ExpectedUser"];
+            };
+            path: {
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Affected domains and explicit limits of text removal; not a claim that retained user-authored text was erased */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDeletionImpact"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };

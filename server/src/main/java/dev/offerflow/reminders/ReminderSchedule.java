@@ -10,6 +10,7 @@ import dev.offerflow.applications.ApplicationModels.InterviewStatus;
 import dev.offerflow.calendar.CalendarMapper;
 import dev.offerflow.calendar.CalendarModels;
 import dev.offerflow.jobs.JobMapper;
+import dev.offerflow.learning.LearningModels.TaskStatus;
 import dev.offerflow.reminders.ReminderModels.*;
 
 @Service
@@ -27,18 +28,26 @@ public class ReminderSchedule {
 	public void changed(UUID owner, CalendarModels.Event event) {
 		var now = jobs.now();
 		reminders.supersede(owner, event.id(), event.version(), now);
-		if (event.status() != CalendarModels.Status.SCHEDULED || event.interviewId() == null) return;
-		var settings = reminders.settings(owner, event.interviewId());
+		if (event.status() != CalendarModels.Status.SCHEDULED) return;
+		var settings = event.interviewId() == null ? reminders.preparationSettings(owner, event.id()) : reminders.settings(owner, event.interviewId());
 		if (settings == null) return;
-		var interview = applications.findInterview(owner, event.applicationId(), event.interviewId());
-		if (interview == null) throw new IllegalStateException("Scheduled interview association is missing");
+		boolean active;
+		if (event.interviewId() != null) {
+			var interview = applications.findInterview(owner, event.applicationId(), event.interviewId());
+			if (interview == null) throw new IllegalStateException("Scheduled interview association is missing");
+			active = interview.status() == InterviewStatus.PLANNED;
+		} else {
+			var task = calendar.taskLink(owner, event.learningTaskId());
+			if (task == null) throw new IllegalStateException("Scheduled preparation task is missing");
+			active = task.status() == TaskStatus.PENDING || task.status() == TaskStatus.IN_PROGRESS;
+		}
 		var existing = reminders.schedule(owner, event.id(), event.version());
 		for (var minutes : List.of(1440, 60)) {
 			var row = existing.stream().filter(value -> value.offsetMinutes() == minutes).findFirst().orElse(null);
 			if (row != null && row.state() == State.GENERATED) continue;
-			var enabled = settings.includes(minutes) && interview.status() == InterviewStatus.PLANNED;
+			var enabled = settings.includes(minutes) && active;
 			if (!enabled) {
-				var inactive = interview.status() == InterviewStatus.PLANNED ? State.DISABLED : State.INACTIVE;
+				var inactive = active ? State.DISABLED : State.INACTIVE;
 				if (row != null && row.state() != inactive) {
 					changed(reminders.state(row, inactive, null, now));
 				}

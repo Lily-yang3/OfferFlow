@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 import dev.offerflow.assets.AssetMapper;
 import dev.offerflow.jobs.*;
+import dev.offerflow.plans.PlanCleanup;
 import dev.offerflow.agents.AgentModels.DerivedReference;
 
 @Service
@@ -14,9 +15,13 @@ public class AgentCleanup {
 	private final AssetMapper assets;
 	private final JobMapper jobMapper;
 	private final JobService jobs;
-	public AgentCleanup(AgentMapper mapper, AssetMapper assets, JobMapper jobMapper, JobService jobs) {
-		this.mapper = mapper; this.assets = assets; this.jobMapper = jobMapper; this.jobs = jobs;
+	private final PlanCleanup plans;
+	public AgentCleanup(AgentMapper mapper, AssetMapper assets, JobMapper jobMapper, JobService jobs, PlanCleanup plans) {
+		this.mapper = mapper; this.assets = assets; this.jobMapper = jobMapper; this.jobs = jobs; this.plans = plans;
 	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockPlansForAsset(UUID owner) { plans.lockForAsset(owner); }
 
 	@Transactional(readOnly = true)
 	public List<DerivedReference> references(UUID owner, UUID asset) { return mapper.derived(owner, asset); }
@@ -28,6 +33,8 @@ public class AgentCleanup {
 			var input = jobMapper.inputForUpdate(owner, ref.jobInputId());
 			if (input.available()) jobs.invalidateInput(owner, input.id(), input.revision());
 		}
+		for (var run : mapper.derived(owner, asset).stream().map(DerivedReference::runId).distinct().sorted().toList()) mapper.lock(owner, run);
+		plans.invalidateForAsset(owner, asset);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -41,6 +48,7 @@ public class AgentCleanup {
 			mapper.redactReports(owner, run);
 			mapper.unlinkRevisions(owner, run);
 		}
+		plans.purgeForAsset(owner, asset);
 	}
 	private void tombstone(UUID owner, UUID asset) {
 		var original = assets.lock(owner, asset);
