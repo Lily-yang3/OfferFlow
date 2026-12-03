@@ -47,6 +47,22 @@ function base(path: string) {
 }
 
 describe('owned reminders and inbox interaction, not browser layout', () => {
+  it('distinguishes a completed preparation task from a completed interview round', async () => {
+    const completedInterview: NotificationItem = { ...first, context: 'COMPLETED' }
+    const completedPreparation: NotificationItem = { ...second, interview_id: null, round_name: 'Preparation', context: 'COMPLETED' }
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === '/api/notifications') return Response.json({ items: [completedInterview, completedPreparation], next_cursor: null })
+      return base(path)
+    }))
+    mount()
+    const round = await screen.findByRole('article', { name: `${completedInterview.company_name} · ${completedInterview.round_name}` })
+    const task = await screen.findByRole('article', { name: `${completedPreparation.company_name} · 准备安排` })
+    expect(within(round).getByText('轮次已完成')).toBeVisible()
+    expect(within(round).queryByText('任务已完成')).not.toBeInTheDocument()
+    expect(within(task).getByText('任务已完成')).toBeVisible()
+    expect(within(task).queryByText('轮次已完成')).not.toBeInTheDocument()
+  })
+
   it('reads mixed interview and preparation notices and accepts a nullable preparation mark-read receipt', async () => {
     let preparation: NotificationItem = { ...second, interview_id: null, round_name: 'Preparation', event_title: '合成准备练习' }
     const calls: { path: string; init?: RequestInit }[] = []
