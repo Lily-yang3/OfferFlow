@@ -1947,7 +1947,9 @@ components:
         real_provider_enabled: {type: boolean, description: OpenAI protocol sending is configured and not blocked by recovery accounting. This legacy field does not describe DMX. LOOPBACK is a fixture, not an external provider validation.}
         usage_reconciliation_required: {type: boolean, description: Managed recovery may have lost post-backup usage. All new USD/CNY protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503), including loopback. UTC-day changes, restarts, providers, currencies, policies and consent do not clear this gate; no trusted reconciliation or unlock is implemented. Historical amounts are incomplete snapshot facts, not available paid allowance. Existing readable idempotent results and source-valid non-provider plan review remain available.}
         dmxapi: {$ref: '#/components/schemas/DmxApiCapability'}
-        spring_ai_integrated: {type: boolean, description: DMX text review uses Spring AI ChatClient with the existing controlled transport. This is framework integration only; it does not enable external sending, autonomous tools, audio or real model availability.}
+        spring_ai_integrated:
+          type: boolean
+          description: DMX text review uses Spring AI ChatClient with the existing controlled transport. This is framework integration only; it does not enable external sending, autonomous tools, audio or real model availability.
         adapter: {type: string, const: DETERMINISTIC_JAVA_STUB}
         model_version: {type: string, const: demo-agent-v1}
         image_inspection_supported: {type: boolean, description: Selected verified images can be supplied directly to the configured Responses protocol, not via a new tool.}

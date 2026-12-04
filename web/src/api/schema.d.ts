@@ -1909,7 +1909,7 @@ export interface components {
             /** @description Managed recovery may have lost post-backup usage. All new USD/CNY protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503) */
             usage_reconciliation_required: boolean;
             dmxapi: components["schemas"]["DmxApiCapability"];
-            /** @description DMX text review uses Spring AI ChatClient with the existing controlled transport. This is framework integration only; it does not enable external sending */
+            /** @description DMX text review uses Spring AI ChatClient with the existing controlled transport. This is framework integration only; it does not enable external sending, autonomous tools, audio or real model availability. */
             spring_ai_integrated: boolean;
             /** @constant */
             adapter: "DETERMINISTIC_JAVA_STUB";

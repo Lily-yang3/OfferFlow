@@ -68,7 +68,8 @@ class DmxApiReviewTest {
 					.options(ChatOptions.builder().model("unapproved-model").maxTokens(Integer.MAX_VALUE)).call().chatResponse())
 				.satisfies(failure -> assertThat(failure.chargedMicros()).isZero());
 			assertThat(stub.requests()).isEmpty();
-			stub.respond(request -> chat("{}", 0L));
+			stub.respond(request -> chat(JSON.writeValueAsString(
+				new Decision(DecisionKind.CONTINUE, null, null, null, "Synthetic fresh invocation")), 0L));
 			var fresh = review.request(context(stub.dmxSettings()), new ProviderCall(() -> {}));
 			assertThat(fresh.units()).isEqualTo(75L);
 			assertThat(stub.requests()).hasSize(1);
