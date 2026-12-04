@@ -256,9 +256,9 @@ node scripts/assets.mjs status
 
 已结算、处理中预留、用量未知分开显示；未知仍占额度，不假装免费。取消不发布迟到正文，也不抹去已发生的模拟用量。删除原件立即阻止新的解析读取，包括已完成正文；历史派生内容按下述双阶段流程清理，不抹去已发生的用量。上述已发布演示没有调用识别供应商；新增协议代码及其未开放边界见下节，模拟证据引用与人工纠错不是对真实转写的验证。
 
-## DMXAPI 默认关闭的候选实现（尚未验收）
+## DMXAPI 默认关闭适配（本机合成验证，未开放外联）
 
-当前开发切片增加独立的 DMXAPI 文字复盘与音频处理选择，默认均关闭；尚未完成本轮冻结后验证，不能沿用下节 OpenAI 或 §40 的通过结果。文字仅使用非流式 Chat 和本地严格校验的业务决定，不依赖原生工具/JSON Schema，不附带图片、PDF 或音频原件。音频仅接收有界 text，不编造定位或费用。
+当前切片增加独立的 DMXAPI 文字复盘与音频处理选择，默认均关闭。已完成冻结、自审、定向单元、独占真实底座、独立 API/Worker、受管恢复和浏览器验证，待协调者复核；各批来源和原失败分别记录在 task.md §41 与 `evals/records/dmxapi-validation-v1.json`，不挪用 §39/§40 或合称一次全系统通过。文字仅使用非流式 Chat 和本地严格校验的业务决定，不依赖原生工具/JSON Schema，不附带图片、PDF 或音频原件。音频仅接收有界 text，不编造定位或费用。
 
 候选模型为 `gpt-4.1-mini` / `gpt-4o-transcribe`，不是已批准配置或已验证的账号能力。**本版本 EXTERNAL 始终不具备发送准入**：缺少精确模型的真实费率、收费上界及音频用量契约，设置模式、模型、预算、读取许可或勾选页面同意均不能解锁。不会调用 DMX 的免费计数接口，不假设它存在或免费。
 
@@ -266,14 +266,16 @@ node scripts/assets.mjs status
 |---|---|
 | `OFFERFLOW_DMXAPI_MODE`、`OFFERFLOW_DMXAPI_ENDPOINT` | 默认 `DISABLED` / `https://www.dmxapi.cn/v1`；仅明确的 `http://127.0.0.1:非特权端口/v1` 可用于 LOOPBACK 合成验证，拒绝任意端点和重定向 |
 | `OFFERFLOW_DMXAPI_REVIEW_ENABLED`、`OFFERFLOW_DMXAPI_AUDIO_ENABLED` | 两个独立开关，默认 false；不能启用未核实的外部契约 |
-| `OFFERFLOW_DMXAPI_REVIEW_MODEL`、`OFFERFLOW_DMXAPI_AUDIO_MODEL` | 默认空；本机夹具使用明确的合成模型标识，不证明候选模型支持 |
+| `OFFERFLOW_DMXAPI_REVIEW_MODEL`、`OFFERFLOW_DMXAPI_AUDIO_MODEL` | 默认空；本机夹具显式配置候选名称并由协议桩回显，不证明账号可用性或真实模型能力 |
 | `OFFERFLOW_DMXAPI_FIXTURE_*` | 明确命名的本机合成价格/上界；不是人民币真实报价、可证明的外部 token 上界或音频分钟费率 |
 | `OFFERFLOW_DMXAPI_REQUEST_BUDGET_MICROS`、`OFFERFLOW_DMXAPI_OWNER_DAILY_BUDGET_MICROS`、`OFFERFLOW_DMXAPI_GLOBAL_DAILY_BUDGET_MICROS` | 默认零，CNY 整数微元；不与 USD 换算、相加或覆盖旧账本 |
 | `OFFERFLOW_DMXAPI_KEYCHAIN_READ_APPROVED` | 默认 false；只是后端入口的附加读取门禁，不是实际授权，也不能解除 EXTERNAL 未就绪状态 |
 
 没有前端 Key 输入框或 DMX Key 环境变量。预留的 macOS 惰性读取入口仅查询钥匙串 service `OfferFlow-DMXAPI`、账户 `offerflow`，不会在启动、能力读取、DISABLED 或 LOOPBACK 时查询它。本轮只允许假进程/合成凭据测试，不读取、创建或修改真实钥匙串。用户以后可通过系统界面保存 Key，但不要贴到聊天、前端、Git 或明文命令中，不开放所有应用访问权限；保存不等于已连通或允许收费。
 
-V18 只扩展明确的 DMX/CNY/版本组合，不改 V17。恢复费用停发同时覆盖 USD/CNY 及回环通道，不能靠换供应商、币种、Key、日期或重新同意解除；历史数额不冒充可用余额。原意图回读与合法已有计划的人工审核仍需保留，当前候选的实际验证记录将另列于 task.md §41。
+V18 只扩展明确的 DMX/CNY/版本组合，不改 V17。真实受管恢复先重放删除记录、确认净化，再 READY 和启动正常 API/Worker。备份之后的两币种费用仍会随业务库回滚；本修订没有补齐它们，而是持续阻断新的发送，历史数额不冒充可用余额。原意图回读实测零新任务/费用/协议流量，合法已有计划仍可明确审核、提交和刷新，已删除来源继续404。不能靠换供应商、币种、Key、日期或重新同意解除恢复门禁；实际模式重启是 DISABLED/LOOPBACK，跨日/EXTERNAL 仅为服务注入边界，没有外联。
+
+本片私有原件位于 `.cache/verification/dmxapi-2026-12-04/`，交接包见本会话 `files/offerflow-dmxapi-2026-12-04/`。保留15批结果，包括原编译、oracle、助手失败及视觉复查后的修正；最终 `dmx-runtime-v5` 使用明确 UTF-8 的数据库诊断和列字节摘要核验。所有临时服务已停止，原共享展示未切换。复验需要新的标签、独占资源和匹配源码/助手的自审记录，不覆盖原输出，也不隐式下载安装。
 
 ## 默认关闭的协议适配器（未发布）
 

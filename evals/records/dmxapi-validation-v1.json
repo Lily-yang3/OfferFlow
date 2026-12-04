@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "kind": "disabled_dmxapi_local_synthetic_validation",
+  "status": "locally_verified_awaiting_coordinator_review",
+  "baseline": "28e5084104711c767d828b93da9e2054fd0ad56c",
+  "validated_source": "0a91a87f0b43b59ffe71ec2439c5ed4f53270f6f",
+  "production_trees": {
+    "server": "fefaa1e96098ac05361da0b3b4abf2d53ab5e851",
+    "web": "e3db8a3a1bba2924e363107649cee491bb01b9b0",
+    "scripts": "8ff1cbbeb34dedf2df0e2d14009fb3bc633879b7"
+  },
+  "review": {
+    "kind": "direct_self_review",
+    "audit": "verification/audit-v1.json",
+    "audit_sha256": "3031388b3316dc5ff0449a6cf9c3fdf20cfbd9a359c5872c3ff89cc5bd7150f7",
+    "auditor_sha256": "d4307ed67931b65f6bf9cc71fb3a90db51d7d6fd3e36275c534a27c0a92416fd",
+    "runs": 15,
+    "source_files_per_run": 476,
+    "unique_git_blobs": 485,
+    "not_an_independent_review_or_new_application_execution": true
+  },
+  "source_ids": {
+    "reviewed_initial": "34f1100fd7be43faa0407458ac14ae4ad6bd57aa",
+    "test_compile_and_request_oracle_fix": "6ce8f68c190bb6625d6368d0c98683cd80d46c22",
+    "fence_exception_oracle_fix": "4b3b6b6e6db7c7db8ea68f73ee2f021edd92d56c",
+    "plan_currency_fix": "0a91a87f0b43b59ffe71ec2439c5ed4f53270f6f"
+  },
+  "selected": {
+    "java_unit": {
+      "run": "dmx-unit-v2",
+      "source_id": "test_compile_and_request_oracle_fix",
+      "classes": 14,
+      "passed_instances": 71,
+      "result_sha256": "b5450928fc31882d8480be81c136056b772b50bbe0124716d48841daccccabe1"
+    },
+    "components": [
+      {
+        "run": "dmx-web-v1",
+        "source_id": "reviewed_initial",
+        "file": "src/features/parsing/MaterialParsing.test.tsx",
+        "passed_instances": 17,
+        "whole_run_passed": false,
+        "result_sha256": "e05c36d086bdf07ff3323e95ca2aa6c1ab64373da2eb58e63f729b7c22e87d5f"
+      },
+      {
+        "run": "dmx-web-v2",
+        "source_id": "test_compile_and_request_oracle_fix",
+        "file": "src/features/analyses/AnalysisFlows.test.tsx",
+        "passed_instances": 60,
+        "result_sha256": "3bf79dc8f3b3547ea680f98d8e3be20e4a62c278deba59555f731089f3fb371d"
+      },
+      {
+        "run": "dmx-web-v3",
+        "source_id": "plan_currency_fix",
+        "file": "src/features/plans/PlanFlows.test.tsx",
+        "passed_instances": 48,
+        "result_sha256": "3a229cb97545f50a23e79cf6417b1f1e09ba9d70f2e23b028dd23a34eaf45010"
+      }
+    ],
+    "migration": {
+      "run": "dmx-migration-v1",
+      "source_id": "test_compile_and_request_oracle_fix",
+      "passed_methods": 1,
+      "illegal_constraint_probes": 6,
+      "result_sha256": "f6ddb21717a3b4986c9260e041ba8f3f46c5287d1e37859b37a257475994cc3c"
+    },
+    "protocol_integration": [
+      {
+        "run": "dmx-pipeline-v1",
+        "source_id": "test_compile_and_request_oracle_fix",
+        "passed_instances": 24,
+        "failed_instances": 1,
+        "whole_run_passed": false,
+        "excluded_failed_method": "dmxWorkerStartAndSendFenceHonorRestoredAccountingBeforeAnyNewTransport",
+        "result_sha256": "d099073d969526106aeb4a16fd361f8797a9eb9e7235db1b34fe800692f5e40e"
+      },
+      {
+        "run": "dmx-pipeline-v2",
+        "source_id": "fence_exception_oracle_fix",
+        "passed_instances": 1,
+        "only_method": "dmxWorkerStartAndSendFenceHonorRestoredAccountingBeforeAnyNewTransport",
+        "result_sha256": "48aabe22423cde1cdc79204fc987fb4a431eebe6480bb2cbed120d6b0e9b8d6a"
+      }
+    ],
+    "build": {
+      "run": "dmx-build-v2",
+      "source_id": "plan_currency_fix",
+      "backend_reused_from": "dmx-build-v1",
+      "backend_source_id": "test_compile_and_request_oracle_fix",
+      "backend_recompiled_or_retested": false,
+      "jar_sha256": "23604f31159fb9eb8ba804b2b8133d09eb78bbfe0063866d02693ed487d72a17",
+      "production_resources": 481,
+      "own_major_69_classes": 460,
+      "libraries": 119,
+      "dist_files": 34,
+      "result_sha256": "b7056eb20d91572a85e825c0410a4b4a2960bb69b897a5fcf619f18cdaa5d8b9"
+    },
+    "packaged_runtime": {
+      "run": "dmx-runtime-v5",
+      "source_id": "plan_currency_fix",
+      "independent_api_and_worker": true,
+      "outer_assertions": 6,
+      "result_sha256": "c3d24fb9d1aa821fef6dee3863749b9872b9702381b3539db60a9aaa448dbe93",
+      "browser": [
+        {
+          "phase": "before",
+          "assertions": 6,
+          "layouts": 9,
+          "code_responses": 38,
+          "result_sha256": "439be93e7e8da1226a2befab591ecdc370a64d1c50f8bab137794c024fc7a574"
+        },
+        {
+          "phase": "after",
+          "assertions": 10,
+          "layouts": 15,
+          "code_responses": 50,
+          "result_sha256": "db7f3ba079cd3648a05096656dd2c89327363f7f0bc8279cebb58ba61919817b"
+        }
+      ],
+      "unique_code_paths": 18,
+      "viewport_widths": [1280, 390, 320],
+      "browser_listener_scope": "Runtime exceptions, off-origin blocks, loading failures and code-response bytes; not all console or background traffic.",
+      "controlled_jvm_exits_143": 12,
+      "owned_containers_volumes_networks_removed": [3, 3, 3]
+    }
+  },
+  "recovery": {
+    "order": ["isolated_import", "deletion_journal_replay_and_sanitization", "READY", "normal_api_and_worker_start"],
+    "snapshot_meaning": {"A": "before_backup", "B": "after_new_calls_before_restore", "C": "after_restore"},
+    "reservation_rows": [14, 22, 14],
+    "currencies": [
+      {"currency": "CNY", "rows": [12, 18, 12], "settled_micros": [750, 1125, 750], "unknown_micros": [24690, 37035, 24690]},
+      {"currency": "USD", "rows": [2, 4, 2], "settled_micros": [51, 102, 51], "unknown_micros": [49152, 98304, 49152]}
+    ],
+    "post_backup_fees_reconstructed": false,
+    "fresh_calls": "503 RECOVERY_USAGE_RECONCILIATION_REQUIRED, across CNY and USD",
+    "completed_original_intents": "No new jobs, ledger rows or protocol traffic",
+    "valid_kept_plan": "Native keyboard edit, explicit confirmation, submit and refresh add exactly one task, calendar event, reminder and submission; no new model job or fee",
+    "deleted_report_plan_evidence": "404; removed private content columns are NULL",
+    "mode_restart": ["DISABLED", "LOOPBACK"],
+    "utc_date_and_external_boundary": "Service-injected only; no external request",
+    "kept_private_A_C": {"rows_each": 12, "column_hashes_each": 40, "sha256": "ff54467b743e25428f0e77e5b7a6a91be0c25b715854bada25711243fd473d79"},
+    "removed_private_A": {"rows": 12, "column_hashes": 40, "sha256": "4929059cd5604514283f63ebb071013b319b1e3c8275da42bf78b53b41ea48d5"},
+    "removed_private_C": {"rows": 11, "column_hashes": 39, "sha256": "8e8e8e719471e0fcc1c510f83f1879fcf9af7e2d08aa49078386cb3fc77adeda"},
+    "checkpoint_response_pairs": 10,
+    "diagnostics": "Explicit utf8mb4; every content column matched to server binary SHA and Chinese reason also matched to the original API document",
+    "cny_loopback_requests": {"chat": 15, "audio": 3},
+    "usd_loopback_requests": {"free_count": 4, "responses": 4},
+    "billing_scope": "Synthetic CNY prices only; currencies are not added or converted; USD free count is not billed generation"
+  },
+  "preserved_failures_and_followups": [
+    {"run": "dmx-unit-v1", "passed": false, "finding": "Four invalid Quote.budgetScope accessors stopped test compilation; no JUnit ran", "followup": "dmx-unit-v2"},
+    {"run": "dmx-web-v1", "passed": false, "finding": "One request oracle incorrectly used a UTC snapshot string instead of the actual +08:00 form body", "followup": "dmx-web-v2"},
+    {"run": "dmx-pipeline-v1", "passed": false, "finding": "Worker fence oracle expected AppException instead of ProviderFailure(DISABLED)", "followup": "dmx-pipeline-v2"},
+    {"run": "dmx-runtime-v1", "passed": false, "finding": "Private Docker configuration did not expose the already installed Compose plugin; no resources were created", "followup": "dmx-runtime-v2"},
+    {"run": "dmx-runtime-v2", "passed": false, "finding": "Browser helper searched for a material option before asynchronous loading completed", "followup": "dmx-runtime-v3"},
+    {"run": "dmx-runtime-v3", "passed": true, "finding": "Later direct screenshot review found CNY plan text incorrectly saying dollars; original assertions had not covered it", "followup": "0a91a87 and dmx-web-v3/build-v2/runtime-v4"},
+    {"run": "dmx-runtime-v4", "passed": true, "finding": "Later private-data audit found inadequate diagnostic CLI character-set handling, not proven production data corruption", "followup": "dmx-runtime-v5 with UTF-8 and binary hashes"},
+    {"run": "audit-attempt-v1", "passed": false, "finding": "Read-only auditor searched Surefire instead of the recorded Failsafe report directory", "followup": "Corrected audit-v1; no product tests rerun"}
+  ],
+  "prior_evidence": {
+    "evals_tree_before_this_new_record": "4794ac0beb2458f03b8ad63989a872bd333dea32",
+    "same_as_28e5084": true,
+    "old_records_registry_and_archives_changed": false,
+    "does_not_supersede_the_v17_matrix": true,
+    "shared_jar_sha256": "b20c28bfcf5ea790138571b106be0fc4a681d0a8d90cdf23b004e752d12d7298",
+    "shared_dist_files": 50,
+    "shared_preview_switched": false
+  },
+  "scope_limits": [
+    "Default DISABLED; EXTERNAL is unavailable in this version regardless of configuration, consent or saved credentials",
+    "No real Keychain access, DMX service request, payment, real personal material or new download",
+    "Candidate model names and synthetic responses do not verify account access, model capability, prices or billing bounds",
+    "No currency conversion, fee reconstruction or reconciliation-unlock implementation",
+    "No single combined 125-component or 25-integration all-new-source pass",
+    "No full 80-case or 40-scenario acceptance, AUTH reopening, Spring AI, quality measurement, shared preview switch, push or release"
+  ]
+}
