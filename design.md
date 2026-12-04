@@ -350,7 +350,7 @@ locator / extracted_content_ref / extractor_version
 
 ### 6.4 T-12 明确模拟的解析与用量（本机专项完成）
 
-`ProviderAdapter` 隔离报价与单次调用，当前只有 `DemoProvider/demo-v1`，无真实 endpoint、SDK 重试或供应商回退。它仅使用已核验的格式/时长/页数生成固定模拟结果，不读取原件正文。普通配置默认关闭；`local` profile 默认开启，可用 `OFFERFLOW_PARSING_DEMO_ENABLED=false` 关闭。`GET /api/parsing/capabilities` 明确能力，客户端仍需逐次意图确认，所有结果携带 `simulated=true`；API 与 Worker 必须使用一致配置。
+`ProviderAdapter` 隔离报价与单次调用，T-12 当时只有 `DemoProvider/demo-v1`，无真实 endpoint、SDK 重试或供应商回退。它仅使用已核验的格式/时长/页数生成固定模拟结果，不读取原件正文。普通配置默认关闭；`local` profile 默认开启，可用 `OFFERFLOW_PARSING_DEMO_ENABLED=false` 关闭。`GET /api/parsing/capabilities` 明确能力，客户端仍需逐次意图确认，所有模拟结果携带 `simulated=true`；API 与 Worker 必须使用一致配置。后续默认禁用的原件协议实现另见 6.7，不改变本节历史执行身份。
 
 新增 V10，不修改九个已应用迁移。`material_parses` 保存不可变 source version/hash、媒体事实、处理版本、报价、场景、job、root 与 previous；组合外键保持 owner/原件/job 一致，同前驱只有一个 successor。根行的数据库 `root_id` 为 NULL，读取映射为自身 ID，后继仍用非空组合外键指向根，避免 MySQL RESTRICT 自引用让根行永远无法清除；不采用关闭外键或级联删除。创建/重试采用 owner+操作幂等键并锁资产，拒绝墓碑、未核验来源、旧版本及同原件活动任务。解析列表按创建时间/ID 游标分页。素材删除沿现有资产锁，使所有活动解析输入失效，再创建原件清理任务。
 
@@ -374,7 +374,7 @@ V11 使用文档、版本、片段身份和版本正文四表；组合外键绑�
 
 写入按幂等记录 → 资产 → 对应核验、解析 input/job/step → 文档顺序加锁；资产锁与删除/解析入口共用，事务中重新检查墓碑、原件版本、有效完成检查点/结算和文档 CAS，不在事务中调用媒体或外部服务。同键重放指向原版本，不覆盖后来的修订。资产删除后全部新读取拒绝，物理派生清理在 T-14 接续。
 
-当前仅接纳 `demo-v1`，数据库、API 和页面保留模拟标志；人工编辑不是原文校验。没有可靠时间/区域时定位不可用，不把模拟坐标作为播放器跳转或证据命中位置。当前面试检索为有界字面包含匹配，复用转义 `%`/`_`/`!` 的 `ListQuery.search`；SQL 在排序和分页前过滤可信 owner、面试范围、原件墓碑、当前文档版本与有效解析输入。历史正文仅经明确的版本查询返回，当前检索不混入旧版或无法确认的空白片段；不声称语义检索或引用支撑质量已验证。
+T-13 当时仅接纳 `demo-v1`，数据库、API 和页面保留模拟标志；人工编辑不是原文校验。后续 V17 另允许 `openai-file-v1`，回环来源仍保留模拟标志，修订不会变成真实识别。没有可靠时间/区域时定位不可用，不把模拟坐标作为播放器跳转或证据命中位置。当前面试检索为有界字面包含匹配，复用转义 `%`/`_`/`!` 的 `ListQuery.search`；SQL 在排序和分页前过滤可信 owner、面试范围、原件墓碑、当前文档版本与有效解析输入。历史正文仅经明确的版本查询返回，当前检索不混入旧版或无法确认的空白片段；不声称语义检索或引用支撑质量已验证。
 
 页面取同一素材已知的最高版本且保持单调，不能让不同请求的合法旧快照覆盖已知新版状态；写入仍由服务端 CAS 决定。带片段的深链接必须在所选版本的片段集合中命中，否则拒绝展示正文。草稿不因查询串变化或失败刷新而丢失，也不自动重基；换 owner 或页面路径则卸载。业务页面采用登录守卫内的模块级 `lazyPage`，加载失败仅由用户显式重新加载恢复。实际字节图谱、跨快照红绿回归、真实锁竞争/升级和发布边界见 task.md §28；最终复核及前端单元/核心分页/浏览器各自范围见 §28.8。这些不是全站无障碍或模型质量认证。
 
@@ -385,6 +385,22 @@ V11 使用文档、版本、片段身份和版本正文四表；组合外键绑�
 原件请求和本页媒体回收接入既有账号/上下文与私有数据代次屏障；迟到结果不得在离页、身份变化或相关删除后重新物化。关闭时释放 Blob URL，音频停止并清除 source。桌面并列、窄屏分区，显式载入/关闭均可用键盘。该屏障只负责当前页面，不撤回已打开的其他 PDF 标签页或已保存文件。
 
 `9058957` 的受影响组件与真实组合、`235e498` 的通知文案红绿及最终 51 项真实组合断言分别绑定各自来源，见 task.md §34。浏览器未替换 WebCrypto 或媒体解码；等长一 bit 损坏在实际 SHA 校验处拒绝。原生 PDF 的文档就绪不等于页面已绘制，最终助手另以真实目标截图的两个色块区域确认两页已渲染；旧过早截图原样保留。这些证据不是其他浏览器、全站无障碍或真实识别质量认证。
+
+### 6.7 T-15 默认禁用的原件协议与费用估算
+
+使用既有 Java HTTP/Jackson 实现 `OpenAiFileProvider`、`OpenAiClient`、`OriginalInputs`，无新增依赖或 Spring AI。`DISABLED` 为默认；`LOOPBACK` 只接受显式非特权端口的 `http://127.0.0.1:端口/v1`，`EXTERNAL` 只接受官方 HTTPS `/v1` 且要求批准引用/地域声明。禁止凭据 URL、query/fragment、代理与重定向；适配器不另做自动重试或供应商回退，地域字符串不是供应商保证。独立 Worker/恢复 CLI 显式导入协议配置与相关组件，禁用时仍可正常启动既有业务。
+
+非秘密 `Policy` 冻结模式、端点、模型、费率、token/预算上限及批准/地域声明；摘要形成 `openai-...` 策略身份，不包含密钥。新建和需要再次确认的续接携带 `ProviderConsent(mode, policy_id)`，服务端在创建任务/用量之前比较；重试/Worker 同时核对原运行 quote。页面每次策略变化清除旧确认，A→B→A 也不能复活旧勾选。旧幂等意图先按原请求查重，不能把重放升级为新的配置；旧 DEMO 请求形状与历史账本保留。
+
+原件只能经服务端授权的 `OriginalInputs` 读取，核对已保存的版本、格式、完整长度和 SHA，并在有界暂存/调用后清理。音频 multipart `/audio/transcriptions` 限 25,000,000 字节/60 分钟，当前采用 duration 计价契约；图片用内联 `input_image`，PDF 用 `input_file`、`filename` 与 `data:application/pdf;base64,...`，分别限 10,000,000 字节，PDF 另限 20 页。不调用 Files API，不发文件 URL。每请求最多 30,000,000 字节，响应最多 262,144 字节，单次逻辑调用最多 25 秒；生成 token 有配置硬上限。
+
+协议正文没有可信时间、页码、图片区域或说话人定位。`TranscriptAssembler.unlocated` 保留整体 8000 UTF-16 上限，按不拆代理对的最多 1000 长度片段无损切分；最坏允许九段，覆盖边界处避开代理对造成的额外片段。不能套用模拟 PDF 页码或窗口时间。来源处理版本及模拟标志贯穿解析、证据、报告和草稿，不因人工编辑洗成真实。
+
+费用使用 USD 整数微美元及冻结价格；预留按最大输入/输出和普通输入价取保守上界，结算估算按真实回执的普通/缓存输入与输出分别计算。缓存 token 必须有效；缓存细节缺失、非零缓存但对应费率缺失、用量回执未知都保留 UNKNOWN，不把上界称作精确账单。免费 `/responses/input_tokens` 不构成收费生成：失败且生成未发送时已知零、释放费用预留，但保留尝试计数。生成发送之后的超时/丢失回执不能全局归零。
+
+既有资产、input/job/step 与三层预算锁序不变；外部 I/O 不在持锁事务内。原件版本/墓碑、租约代次及取消在发送和发布边界重查；已发生的费用独立于能否发布正文。不同价格策略共享相应账号/全局日预算，DEMO/协议共用同一活动执行约束，不能靠换模式重新获得无限次数。V17 追加协议报价、问题类型、证据来源及私有动作状态约束，不改写 V1–V16；V16→V17 的旧数据/checksum/重复迁移实验证据单列。
+
+本片只用合成原件及回环桩验证协议与控制链，具体原始失败、有效 JSON 的响应体上限 mutation、真实 DB/S3/Worker/HTTP/浏览器与来源映射见 task.md §39。它不是供应商兼容性、真实识别/模型质量或账单对账通过，外部启用仍受原门禁约束。
 
 ## DES-07：Agent 与受控工具
 
@@ -441,6 +457,14 @@ V13 持久化复盘运行、不可变输入、来源版本、执行与有界动�
 V14 计划复用来源版本、日历修订、确认绑定、持久提交回执和统一正式资源服务。来源集合在取得来源锁之后实际重读，避免等待期间扩展集合后反向持锁；清理保持 `asset → calendar_state → job/input → run/plan → resources` 顺序。V15 的 `AnalysisEvents` 只先捕获阶段元数据，在整个外层事务最后的 `beforeCommit` 按 owner/run 顺序锁游标、追加/裁剪或 purge，与业务回滚原子，不在 `afterCommit` 异步补写，不在持有游标后继续取得业务锁。Worker 引入只读访问与事件持久层，不引入 HTTP 流。
 
 `/api/analyses/{id}` 快照与游标同一 RR 读取；命令回执游标只是保守下界。历史和受保护 fetch SSE 使用十进制字符串游标、白名单元数据、128 条/24 小时保留及每批 16 条；空闲流不占 JDBC 连接。默认 API 24 / owner 4 个流、2 个 reader、10 秒心跳。前端先快照后订阅，以运行版本和事件游标共同防倒退；五次有界恢复保持原运行/任务/输入，不自动业务 POST。一次恢复 GET 错误不得因 `isSuccess` 翻转销毁后续退避；错误页隐藏旧正文，手动重载才重启耗尽的循环。
+
+### 7.6 T-15 原生协议复盘与私有检查点
+
+`OpenAiReview` 已接入现有 `AgentModel`/Handler、只读工具、版本化引用与草稿链，不是未接线接口。输入只包含明确选定的授权文字和至多四张已核验图片（每张 10 MB、合计 20 MB）；PDF/音频使用各自解析证据，不声称已查看未发送的原件。Responses 的原生 `function_call`/`function_call_output` 保留原调用身份；严格结构仍必须通过工具白名单、参数与来源/版本、引用及报告业务验证。`refusal`、`incomplete`、`error` 或结构不合法不能落成成功报告，也不静默换回演示模型。
+
+V17 的 `provider_state_json` 仅用于已完成模型动作的有界私有数组（最多 262144 字节），保存必要的原生工具/加密续接状态，不进入公开动作或报告 DTO。有效完成检查点恢复时不重发已完成模型请求/工具；新增执行仍沿原输入和冻结 quote，失效/取消/旧代次不能发布迟到报告。派生清理删除私有状态与依赖正文，保留费用事实，不承诺删除供应商已有副本。
+
+报告仍区分观察、推断、建议和证据不足。协议候选只可形成 `DRAFT`；正式资源仍由独立版本绑定确认与统一服务提交。回环模式明确 `simulated=true` 并保留协议来源说明，不把五次本机模型回执、四次只读工具或合成美元估算称为真实模型质量。独立生产 Worker、真实页面/HTTP/数据库配对及零正式资源证据见 task.md §39；该来源不同于 §7.5 的已发布模拟包。
 
 ## DES-08：前端状态与页面实现
 
@@ -786,5 +810,7 @@ offerflow/
 - [OWASP Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)
 - [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
 - [OpenSLR AISHELL-1](https://www.openslr.org/33/)
+
+T-15 协议切片另参考 OpenAI 官方[语音转写](https://developers.openai.com/api/docs/guides/speech-to-text)、[文件输入](https://developers.openai.com/api/docs/guides/file-inputs)、[工具调用](https://developers.openai.com/api/docs/guides/function-calling)、[结构化输出](https://developers.openai.com/api/docs/guides/structured-outputs)与[token/缓存计数说明](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens)。这些参考不授权外联，不替代实际模型能力、供应商价格/地域核对；本机桩的合成费率不是官方价格。
 
 工程创建时针对锁定版本重新核对接口和兼容性。项目的质量、安全和性能结论只能来自后续真实实施与记录，不能由这些参考链接代替。

@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "scope": "T15 default-disabled OpenAI protocol implementation, offline synthetic validation only",
+  "status": "offline_candidate_validated_external_execution_not_admitted",
+  "implementation_source": "d7fb12ae283cc33dcfe6d64d473e42fd9bb7a6ed",
+  "source_sha256": "252da8a9682316a32259a1a98f5d391a2583f5946b85b2fca03b12ea427e454e",
+  "source_files": 455,
+  "server_tree": "053b51f1d6c72d59a46bb0cd15f113c9079c151f",
+  "web_tree": "a37312d98c50063ee79968821ef5765faaa80a39",
+  "review": "direct self-review; coordinator acceptance not yet claimed",
+  "evidence_directory": ".cache/verification/openai-2026-12-04",
+  "audit": {
+    "archive_path": "protocol/post-run-audit.json",
+    "bytes": 55915,
+    "sha256": "2a6573fea3954075df94ac8bb5865880af7a1db867bc4c47644a0b6dfe9d33d8"
+  },
+  "selected_independent_runs": [
+    {
+      "label": "protocol-unit-v7",
+      "source": "7fcef903c83345160afbcd092a3b1fa550359cda",
+      "result_sha256": "1df7a0fb3cf88d6cc70d2d6bed3ee30e424f97049935ff8ead67d96180acb242",
+      "passed": true,
+      "mutation_detected": false,
+      "java": {
+        "tests": 81,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "web": null,
+      "browser": null
+    },
+    {
+      "label": "protocol-pipeline-v4",
+      "source": "7fcef903c83345160afbcd092a3b1fa550359cda",
+      "result_sha256": "c14afca0ab41dbf806bd6c549878fdcc7906785b4e302a82355cd16702fc4392",
+      "passed": true,
+      "mutation_detected": false,
+      "java": {
+        "tests": 14,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "web": null,
+      "browser": null
+    },
+    {
+      "label": "protocol-migration-v2",
+      "source": "3ff5a69f2388d01de6f1c9343a71b3a17ebc6e97",
+      "result_sha256": "b4ab0e3216ad53a98abab561fca9bb3e49228aa682d32173fa303500945f2994",
+      "passed": true,
+      "mutation_detected": false,
+      "java": {
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "web": null,
+      "browser": null
+    },
+    {
+      "label": "protocol-limit-mutant-v1",
+      "source": "f0a03e832395a66caa441edd6bde4318306a71df",
+      "result_sha256": "008a65bfedbfced016a53d3a5d78dda8f30029bb46c78dfc2f9ee1425e0f9220",
+      "passed": false,
+      "mutation_detected": true,
+      "java": {
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      },
+      "web": null,
+      "browser": null
+    },
+    {
+      "label": "protocol-web-v2",
+      "source": "63cbffc74b59cc677e9514ace7e391fd4d9be9f9",
+      "result_sha256": "7e44defb1f85daff684fb82a19bec2f3829a91a42576df8d3d8e765f765a54c5",
+      "passed": true,
+      "mutation_detected": false,
+      "java": null,
+      "web": {
+        "tests": 159,
+        "passed": 159,
+        "failures": 0,
+        "skipped": 0
+      },
+      "browser": null
+    },
+    {
+      "label": "protocol-web-v3",
+      "source": "197af0401ad1f5ea377eec94c439fb76703aeda5",
+      "result_sha256": "699a85f564e183d4bc11b379ffd162ece528c676dd11deee8d9915c36a2d9c1a",
+      "passed": true,
+      "mutation_detected": false,
+      "java": null,
+      "web": {
+        "tests": 59,
+        "passed": 59,
+        "failures": 0,
+        "skipped": 0
+      },
+      "browser": null
+    },
+    {
+      "label": "protocol-web-v4",
+      "source": "d7fb12ae283cc33dcfe6d64d473e42fd9bb7a6ed",
+      "result_sha256": "c521d24853ca0116c169ad389646917c059350ffd7b7a7b77ff34b688befc78d",
+      "passed": true,
+      "mutation_detected": false,
+      "java": null,
+      "web": {
+        "tests": 11,
+        "passed": 11,
+        "failures": 0,
+        "skipped": 0
+      },
+      "browser": null
+    },
+    {
+      "label": "protocol-build-v7",
+      "source": "d7fb12ae283cc33dcfe6d64d473e42fd9bb7a6ed",
+      "result_sha256": "bf58646fc5e55890c13256c671c88d6b416c80d378463d819094fac9ed711e9f",
+      "passed": true,
+      "mutation_detected": false,
+      "java": null,
+      "web": null,
+      "browser": null
+    },
+    {
+      "label": "protocol-browser-v9",
+      "source": "d7fb12ae283cc33dcfe6d64d473e42fd9bb7a6ed",
+      "result_sha256": "5a897b2cd45797f8b5a7d56da1d71691606f5d9b6f1d7c083cca125dca8649fd",
+      "passed": true,
+      "mutation_detected": false,
+      "java": null,
+      "web": null,
+      "browser": {
+        "assertions": 22,
+        "passed_assertions": 22,
+        "screenshots": 18
+      }
+    }
+  ],
+  "preserved": {
+    "execution_attempts": 34,
+    "completed_result_records": 33,
+    "normal_successes": 20,
+    "normal_failures": 12,
+    "intentional_mutation_failure": 1,
+    "pre_maven_admission_failure": 1,
+    "native_control_diagnostics": 3,
+    "execution_raw_git_snapshots": 33,
+    "additional_static_review_snapshots": 2,
+    "distinct_execution_sources": 9,
+    "frozen_builds": 7
+  },
+  "candidate": {
+    "jar_archive_path": "protocol/protocol-build-v7/project/server/target/offerflow-server-0.1.0-SNAPSHOT.jar",
+    "bytes": 49426434,
+    "sha256": "a08f98b32d6b0ea86f12c6e1d66ee73ae4bffd3fed4f89ea70de0e8a4cdd601a",
+    "application_resources": 462,
+    "libraries": 119,
+    "frontend_files": 34,
+    "shared_display_replaced": false
+  },
+  "final_browser": {
+    "assertions": 22,
+    "screenshots": 18,
+    "served_code_responses": 67,
+    "served_code_paths": 21,
+    "exactly_matched_cancellation": 1,
+    "unclassified_errors": 0,
+    "local_protocol_requests": 17,
+    "counts": {
+      "jobs": 8,
+      "plans": 1,
+      "tasks": 0,
+      "events": 0,
+      "parses": 4,
+      "analyses": 1,
+      "reminders": 0,
+      "submissions": 0,
+      "reservations": 9,
+      "private_model_checkpoints": 5
+    }
+  },
+  "source_binding": [
+    "Entire final server tree equals the unit-v7/pipeline-v4 source; their execution identities remain 7fcef90.",
+    "Migration-v2 remains 3ff5a69: subsequent server changes are two DTO validation getter names and their pipeline/JSON tests, not migration bytes.",
+    "The response body-limit mutation remains f0a03e8; its production client and test are byte-identical to the final candidate.",
+    "The web-v2 tree differs only in the material capability copy, plan source wrapping and small-screen usage grid. Later targeted suites and final browser/build cover those changes; overlapping tests are not added into a new total."
+  ],
+  "canonical_registry_sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48",
+  "limitations": [
+    "Desktop Chrome at selected viewport widths, not physical mobile devices or a comprehensive accessibility audit.",
+    "Real keyboard Space, Tab and Enter are covered by the final flow; provider selection uses the native select setter plus input/change events. Native popup-menu keyboard navigation was not established by the retained diagnostic probes.",
+    "Only synthetic originals and a local protocol stub were used; no external model or provider quality/billing validation.",
+    "Private verification servers have stopped; these screenshot URLs are not a running user preview.",
+    "Different historical runs remain separate; no sum is a full-system or current-source all-tests result.",
+    "The final entire server tree equals the backend unit-v7/pipeline-v4 source. Migration-v2 and the limit mutation retain their distinct earlier sources and exact diffs.",
+    "The old 80-design matrix is not rewritten or inherited as T15 validation. Authentication supplements, external activation and shared publication remain gated."
+  ],
+  "artifact": {
+    "session_path": "files/offerflow-openai-offline-2026-12-04",
+    "archive": {
+      "file": "evidence.tar.gz",
+      "bytes": 213840835,
+      "sha256": "9419a2e640b261b5c0415fda4faa091f30923e5979be262f414aad90ba5fcce2"
+    },
+    "manifest": {
+      "file": "manifest.json",
+      "bytes": 11646564,
+      "sha256": "34a4cf942f06f84363680ac4e69983059323906fa520e04e8b1c14c35448f674"
+    },
+    "payload_files": 47958,
+    "archive_members": 47959,
+    "all_payload_verified": true,
+    "omitted_local_jars": 839,
+    "sealed_base_index_sha256": "d868e930166711adc1304234f80f2a12080221d43efbd9b311d826fe4d827bf3"
+  }
+}
