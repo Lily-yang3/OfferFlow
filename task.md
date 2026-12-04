@@ -2449,3 +2449,5 @@ v5使用自有合成材料和仅本机协议桩，加入一份保留有效报告
 复查后的 `34f1100` 执行 `dmx-unit-v1` / `dmx-web-v1`，原件保留于 `.cache/verification/dmxapi-2026-12-04/`。Java 已编译156份生产源码，但测试编译因两个新测试误用不存在的 `Quote.budgetScope()`（四处引用）失败，未执行 JUnit；已改用实际 `scope()`，不为测试新加生产访问器。前端 typecheck 通过，125个组件实例中124通过/1失败：新 DMX 请求 oracle 错把历史 UTC 快照的时间字符串当成表单实际携带的 `+08:00` 字符串。依据既有 `chooseTime` 与原创建用例，修正为完整请求的精确等值断言，保留原 key/body 重发要求，不改生产时间行为。
 
 首轮源码、依赖及共享产物前后相同；两个失败记录保持 false。上述测试修正须再次冻结/复查，然后重跑尚未执行的 Java 选择器与受影响的 AnalysisFlows 文件；其余已执行组件保留 `34f1100` 的原身份，不合成为一次新源全通过。
+
+`6ce8f68` 的 `dmx-unit-v2` 实际通过71个 Java 单元实例；`dmx-web-v2` 通过60个 AnalysisFlows 实例和 typecheck，未重跑其余65个组件实例。独立构建 `dmx-build-v1` 通过且未替换共享 JAR/dist。随后全新自有 MySQL 上的 `dmx-migration-v1` 通过 V17→V18、旧行/校验和保留、六项非法约束及重复迁移零变更；另一个全新 MySQL/S3 上 `dmx-pipeline-v1` 为24通过/1失败/0错误/0跳过。失败是新 Worker fence 用例误将既有传输层 `ProviderFailure(DISABLED)` 当作服务层 `AppException`，不是已发生新发送：按既有明确接口修正异常类型与原因断言，保留 start 的503判据、准备后的零发送和零结算要求。生产代码未改；该方法复查后单独重跑，原失败和其余24个通过实例保留原执行身份。两批底座均已按完整ID清理，原共享底座/依赖/产物前后不变。

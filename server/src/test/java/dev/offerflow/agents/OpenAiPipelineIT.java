@@ -200,7 +200,9 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 			assertThat(recovery.slots(alice.id).slots()).isEmpty();
 			agents.start(lease);
 			var prepared = agents.prepare(lease, null, null);
-			code(() -> transaction(() -> { guarded.fence(lease); return true; }), UsageBudgetService.RECONCILIATION_REQUIRED);
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() ->
+				transaction(() -> { guarded.fence(lease); return true; }))
+				.satisfies(failure -> assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.DISABLED));
 			transaction(() -> { limited.settle(prepared.reservation(), 0, null); return true; });
 			assertThat(stub.requests()).isEmpty();
 			assertThat(usage.agentSummary(alice.id, queued.id(), dmx.reviewQuote(json)).settledMicros()).isZero();
