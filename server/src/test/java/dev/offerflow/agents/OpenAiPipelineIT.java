@@ -25,8 +25,11 @@ import dev.offerflow.jobs.*;
 import dev.offerflow.parsing.*;
 import dev.offerflow.plans.*;
 import dev.offerflow.providers.*;
+import dev.offerflow.recovery.RecoveryJournal;
 import static dev.offerflow.providers.OpenAiFixture.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 
 /** Real HTTP, MySQL and original storage with in-process production handlers and an owned protocol server. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -69,6 +72,93 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		super.cleanOwnedRows();
 		db.update("DELETE FROM usage_budgets WHERE owner_id IS NULL AND budget_key LIKE 'openai-loopback:global:%'");
 		stub.assertHealthy();
+	}
+
+	@ParameterizedTest @EnumSource(OpenAiSettings.Mode.class)
+	void restoredFeeGateSurvivesModesAndUtcDatesWhileCompletedIntentsRemainReadOnly(OpenAiSettings.Mode mode) throws Exception {
+		var asset = upload(AssetModels.Format.PDF);
+		var parseKey = UUID.randomUUID();
+		var parsed = parse(asset, parseKey);
+		var document = adopt(asset, parsed);
+		stub.reset(); reviewReplies(document);
+		var reviewKey = UUID.randomUUID();
+		var reviewed = execute(createReview(asset, document.revision().id(), reviewKey));
+		assertThat(reviewed.state()).isEqualTo(State.COMPLETED);
+		var pendingParse = decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput(asset), UUID.randomUUID()), 201, ParsingModels.View.class);
+		jobs.cancel(alice.id, pendingParse.job().id(), pendingParse.job().version());
+		var cancelledParse = parsing.get(alice.id, pendingParse.id());
+		assertThat(cancelledParse.canRetry()).isTrue();
+		var pendingReview = createReview(asset, document.revision().id(), UUID.randomUUID());
+		var cancelledReview = agents.cancel(alice.id, pendingReview.id(), new VersionInput(pendingReview.version()));
+		assertThat(cancelledReview.canRetry()).isTrue();
+		var journal = mock(RecoveryJournal.class);
+		when(journal.usageReconciliationRequired()).thenReturn(true);
+		var limited = new UsageBudgetService(usageMapper, jobMapper, mock(LocalUsageProcess.class), journal);
+		var settings = mode == OpenAiSettings.Mode.EXTERNAL ? external() : openai;
+		if (mode == OpenAiSettings.Mode.DISABLED) {
+			var disabled = (ObjectNode) json.valueToTree(settings);
+			disabled.put("mode", "DISABLED");
+			settings = json.treeToValue(disabled, OpenAiSettings.class);
+		}
+		var currentConsent = mode == OpenAiSettings.Mode.DISABLED ? openai.consent(json) : settings.consent(json);
+		var newParse = new ParsingModels.Create(asset.version(), ParsingModels.Scenario.SUCCESS, null,
+			ProviderChoice.OPENAI, true, currentConsent);
+		var newReview = new Create(alice.application, alice.interview, reviewInput(asset, document.revision().id()).input(),
+			Scenario.SUCCESS, null, ProviderChoice.OPENAI, true, currentConsent);
+		var before = counts(); var budgets = budgetRows(); var requests = stub.requests().size();
+		for (var date : List.of("2026-12-04T23:59:59Z", "2026-12-05T00:00:01Z")) {
+			var clock = mock(JobMapper.class, delegatesTo(jobMapper));
+			doReturn(java.time.Instant.parse(date)).when(clock).now();
+			var parseService = alternateParsing(settings, limited, clock);
+			var agentService = alternateAgent(settings, limited, clock);
+			assertThat(parseService.capabilities().usageReconciliationRequired()).isTrue();
+			assertThat(agentService.capabilities().usageReconciliationRequired()).isTrue();
+			assertThat(parseService.capabilities().realProviderEnabled()).isFalse();
+			assertThat(agentService.capabilities().realProviderEnabled()).isFalse();
+			code(() -> transaction(() -> parseService.create(alice.id, asset.id(), UUID.randomUUID(), newParse)), UsageBudgetService.RECONCILIATION_REQUIRED);
+			code(() -> transaction(() -> agentService.create(alice.id, UUID.randomUUID(), newReview)), UsageBudgetService.RECONCILIATION_REQUIRED);
+			code(() -> transaction(() -> parseService.retry(alice.id, cancelledParse.id(), UUID.randomUUID(),
+				new JobModels.VersionInput(cancelledParse.job().version()))), UsageBudgetService.RECONCILIATION_REQUIRED);
+			code(() -> transaction(() -> agentService.retry(alice.id, cancelledReview.id(), UUID.randomUUID(),
+				new VersionInput(cancelledReview.version()))), UsageBudgetService.RECONCILIATION_REQUIRED);
+			assertThat(transaction(() -> parseService.create(alice.id, asset.id(), parseKey, parseInput(asset)))).isEqualTo(parsed);
+			assertThat(transaction(() -> agentService.create(alice.id, reviewKey, reviewInput(asset, document.revision().id()))))
+				.isEqualTo(agents.get(alice.id, reviewed.id()));
+			assertThat(counts()).isEqualTo(before);
+			assertThat(budgetRows()).isEqualTo(budgets);
+			assertThat(stub.requests()).hasSize(requests);
+		}
+		record("restored-admission-" + mode, Map.of("mode", mode, "tested_utc_instants",
+			List.of("2026-12-04T23:59:59Z", "2026-12-05T00:00:01Z"), "before_after_counts", before,
+			"before_after_budgets", budgets, "native_requests_before_after", requests,
+			"completed_parse", parsed, "completed_review", reviewed,
+			"boundary", "Trusted-ledger status injected for this application-service regression; actual managed restore and generation persistence are separate evidence. No external transport constructed."));
+	}
+
+	@Test void restoredFeeGateRejectsAValidWaitingContinuationBeforeAllocatingInputOrExecution() throws Exception {
+		var asset = upload(AssetModels.Format.PDF);
+		stub.respond(request -> request.path().endsWith("/input_tokens") ? OpenAiFixture.count(10) :
+			text(json.writeValueAsString(new Decision(DecisionKind.WAIT, null, null,
+				List.of("REQUIRED_EVIDENCE:" + asset.id()), "Synthetic missing evidence.")), 6L));
+		var waiting = execute(createReview(asset, null, UUID.randomUUID()));
+		assertThat(waiting.state()).isEqualTo(State.WAITING_INPUT);
+		assertThat(waiting.canResume()).isTrue();
+		parseReplies("synthetic supplied evidence", 6L);
+		var document = adopt(asset, parse(asset, UUID.randomUUID()));
+		var request = new Resume(waiting.version(), input(alice, List.of(new Selection(asset.id(), document.revision().id(), true))),
+			null, true, openai.consent(json));
+		var journal = mock(RecoveryJournal.class);
+		when(journal.usageReconciliationRequired()).thenReturn(true);
+		var limited = new UsageBudgetService(usageMapper, jobMapper, mock(LocalUsageProcess.class), journal);
+		var restricted = alternateAgent(openai, limited, jobMapper);
+		var before = counts(); var budgets = budgetRows(); int sent = stub.requests().size();
+		code(() -> transaction(() -> restricted.resume(alice.id, waiting.id(), UUID.randomUUID(), request)),
+			UsageBudgetService.RECONCILIATION_REQUIRED);
+		assertThat(counts()).isEqualTo(before);
+		assertThat(budgetRows()).isEqualTo(budgets);
+		assertThat(stub.requests()).hasSize(sent);
+		record("restored-continuation", Map.of("waiting", waiting, "before_after_counts", before, "before_after_budgets", budgets,
+			"requests_before_after", sent, "boundary", "Injected ledger gate, unchanged current policy and newly supplied real synthetic evidence."));
 	}
 
 	@ParameterizedTest @EnumSource(value = AssetModels.Format.class, names = {"WAV", "PNG", "PDF"})
@@ -516,11 +606,17 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		return json.treeToValue(settings, OpenAiSettings.class);
 	}
 	private ParsingService alternateParsing(OpenAiSettings settings) {
-		return new ParsingService(parsingMapper, assetMapper, assets, jobMapper, jobs, usageMapper, usage, idempotency,
+		return alternateParsing(settings, usage, jobMapper);
+	}
+	private ParsingService alternateParsing(OpenAiSettings settings, UsageBudgetService allowance, JobMapper clock) {
+		return new ParsingService(parsingMapper, assetMapper, assets, clock, jobs, usageMapper, allowance, idempotency,
 			new ParsingSettings(true), providers, json, settings);
 	}
 	private AgentService alternateAgent(OpenAiSettings settings) {
-		return new AgentService(mapper, sources, jobMapper, jobs, usage, usageMapper, idempotency,
+		return alternateAgent(settings, usage, jobMapper);
+	}
+	private AgentService alternateAgent(OpenAiSettings settings, UsageBudgetService allowance, JobMapper clock) {
+		return new AgentService(mapper, sources, clock, jobs, allowance, usageMapper, idempotency,
 			new AgentSettings(true), json, events, settings, protocol);
 	}
 	private <T> T transaction(java.util.function.Supplier<T> action) {

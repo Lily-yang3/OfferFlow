@@ -1889,8 +1889,10 @@ export interface components {
         };
         AgentCapabilities: {
             demo_enabled: boolean;
-            /** @description Protocol adapter is configured; LOOPBACK is a fixture */
+            /** @description Protocol sending is configured and not blocked by recovery accounting. LOOPBACK is a fixture */
             real_provider_enabled: boolean;
+            /** @description Managed recovery may have lost post-backup usage. All new USD protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503). UTC-day changes */
+            usage_reconciliation_required: boolean;
             /** @constant */
             spring_ai_integrated: false;
             /** @constant */
@@ -2039,7 +2041,7 @@ export interface components {
             /** Format: date-time */
             started_at: string;
         };
-        /** @description DEMO_CREDIT is simulated credit. USD is observed usage valued at frozen configured rates, including an optional explicit cached-input rate; it is not a provider invoice. Missing or unsupported usage/rates retain UNKNOWN rather than zero. Loopback and external USD budgets have separate stable namespaces, while all providers share execution slots. Model repair/retry/resume share one run allowance and UTC-day owner/global limits; changes of price/configuration cannot reset these limits. */
+        /** @description DEMO_CREDIT is simulated credit. USD is observed usage valued at frozen configured rates, including an optional explicit cached-input rate; it is not a provider invoice. Missing or unsupported usage/rates retain UNKNOWN rather than zero. Loopback and external USD budgets have separate stable namespaces, while all providers share execution slots. Model repair/retry/resume share one run allowance and UTC-day owner/global limits; changes of price/configuration cannot reset these limits. When capabilities require usage reconciliation, these are only backup-contained facts; remaining_micros is not available paid allowance and cannot authorize a new call. */
         AgentUsage: {
             /** @enum {string} */
             currency: "DEMO_CREDIT" | "USD";
@@ -2723,6 +2725,8 @@ export interface components {
         ParsingCapabilities: {
             demo_enabled: boolean;
             real_provider_enabled: boolean;
+            /** @description Managed recovery may have lost post-backup usage. All new USD protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503) */
+            usage_reconciliation_required: boolean;
             /** @constant */
             processor_version: "demo-v1";
             /** @enum {string} */
@@ -2790,7 +2794,7 @@ export interface components {
             reservation_id: string;
             segments: components["schemas"]["ParsingSegment"][];
         };
-        /** @description Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen configured rates and observed usage, not provider invoices. Missing usage or a missing cached-input rate retains the full UNKNOWN reservation. Free input-count failures before any generation request settle zero fees but retain the attempt count. UTC-day owner/global admission limits also apply; remaining does not promise admission. */
+        /** @description Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen configured rates and observed usage, not provider invoices. Missing usage or a missing cached-input rate retains the full UNKNOWN reservation. Free input-count failures before any generation request settle zero fees but retain the attempt count. UTC-day owner/global admission limits also apply; remaining does not promise admission. When capabilities require usage reconciliation, these are only backup-contained facts; remaining_micros is not available paid allowance and cannot authorize a new call. */
         ParsingUsage: {
             /** @enum {string} */
             currency: "DEMO_CREDIT" | "USD";

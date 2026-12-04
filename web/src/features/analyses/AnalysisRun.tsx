@@ -147,7 +147,8 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
     </section>
     {supplying && <AnalysisForm context={context} run={run} refreshRun={refresh} close={() => setSupplying(false)}
       saved={() => { setSupplying(false); void refresh() }} />}
-    <UsageSummary run={run} />
+    <UsageSummary run={run} usageBlocked={run.usage.currency !== 'USD' ? false
+      : context.capabilityCurrent ? context.capability?.usage_reconciliation_required : undefined} />
     <section className="panel analysis-section">
       {run.report ? <ReviewReport context={context} input={run.input} report={run.report} />
         : run.state === 'COMPLETED' ? <AnalysisError error={new Error('服务标记执行完成，但没有结构化报告；不能视为完整复盘成功。')} />

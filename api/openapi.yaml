@@ -1927,10 +1927,11 @@ components:
     AgentCapabilities:
       type: object
       additionalProperties: false
-      required: [demo_enabled, real_provider_enabled, spring_ai_integrated, adapter, model_version, image_inspection_supported, tools, defaults, provider_mode, real_model_version, real_image_limit, provider_policy]
+      required: [demo_enabled, real_provider_enabled, spring_ai_integrated, adapter, model_version, image_inspection_supported, tools, defaults, provider_mode, real_model_version, real_image_limit, provider_policy, usage_reconciliation_required]
       properties:
         demo_enabled: {type: boolean}
-        real_provider_enabled: {type: boolean, description: Protocol adapter is configured; LOOPBACK is a fixture, not an external provider validation.}
+        real_provider_enabled: {type: boolean, description: Protocol sending is configured and not blocked by recovery accounting. LOOPBACK is a fixture, not an external provider validation.}
+        usage_reconciliation_required: {type: boolean, description: Managed recovery may have lost post-backup usage. All new USD protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503). UTC-day changes, restarts, policy changes and consent do not clear this gate; no trusted reconciliation or unlock is implemented. Historical amounts are incomplete snapshot facts, not available paid allowance. Existing readable idempotent results and source-valid non-provider plan review remain available.}
         spring_ai_integrated: {type: boolean, const: false}
         adapter: {type: string, const: DETERMINISTIC_JAVA_STUB}
         model_version: {type: string, const: demo-agent-v1}
@@ -2089,7 +2090,7 @@ components:
         calls: {type: integer, minimum: 0, maximum: 8}
         call_limit: {type: integer, const: 8}
         remaining_micros: {type: integer, format: int64, minimum: 0}
-      description: DEMO_CREDIT is simulated credit. USD is observed usage valued at frozen configured rates, including an optional explicit cached-input rate; it is not a provider invoice. Missing or unsupported usage/rates retain UNKNOWN rather than zero. Loopback and external USD budgets have separate stable namespaces, while all providers share execution slots. Model repair/retry/resume share one run allowance and UTC-day owner/global limits; changes of price/configuration cannot reset these limits.
+      description: DEMO_CREDIT is simulated credit. USD is observed usage valued at frozen configured rates, including an optional explicit cached-input rate; it is not a provider invoice. Missing or unsupported usage/rates retain UNKNOWN rather than zero. Loopback and external USD budgets have separate stable namespaces, while all providers share execution slots. Model repair/retry/resume share one run allowance and UTC-day owner/global limits; changes of price/configuration cannot reset these limits. When capabilities require usage reconciliation, these are only backup-contained facts; remaining_micros is not available paid allowance and cannot authorize a new call.
     Analysis:
       type: object
       additionalProperties: false
@@ -2754,10 +2755,11 @@ components:
         next_cursor: {type: [string, 'null']}
     ParsingCapabilities:
       type: object
-      required: [demo_enabled, real_provider_enabled, processor_version, provider_mode, real_processor_version, real_media, audio_timestamps_supported, provider_policy]
+      required: [demo_enabled, real_provider_enabled, processor_version, provider_mode, real_processor_version, real_media, audio_timestamps_supported, provider_policy, usage_reconciliation_required]
       properties:
         demo_enabled: {type: boolean}
         real_provider_enabled: {type: boolean}
+        usage_reconciliation_required: {type: boolean, description: Managed recovery may have lost post-backup usage. All new USD protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503), independent of UTC dates, restarts, modes, policies or renewed consent. No trusted reconciliation or unlock is implemented. Historical amounts remain incomplete snapshot facts, never available paid allowance.}
         processor_version: {type: string, const: demo-v1}
         provider_mode: {type: string, enum: [DISABLED, LOOPBACK, EXTERNAL]}
         real_processor_version: {type: string, const: openai-file-v1}
@@ -2812,7 +2814,7 @@ components:
     ParsingUsage:
       type: object
       required: [currency, limit_micros, settled_micros, reserved_micros, unknown_micros, calls, call_limit, remaining_micros]
-      description: Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen configured rates and observed usage, not provider invoices. Missing usage or a missing cached-input rate retains the full UNKNOWN reservation. Free input-count failures before any generation request settle zero fees but retain the attempt count. UTC-day owner/global admission limits also apply; remaining does not promise admission.
+      description: Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen configured rates and observed usage, not provider invoices. Missing usage or a missing cached-input rate retains the full UNKNOWN reservation. Free input-count failures before any generation request settle zero fees but retain the attempt count. UTC-day owner/global admission limits also apply; remaining does not promise admission. When capabilities require usage reconciliation, these are only backup-contained facts; remaining_micros is not available paid allowance and cannot authorize a new call.
       properties:
         currency: {type: string, enum: [DEMO_CREDIT, USD]}
         limit_micros: {type: integer, minimum: 0}

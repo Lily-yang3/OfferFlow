@@ -38,10 +38,11 @@ const completed: MaterialParse = { ...queued, job: { ...queued.job, state: 'COMP
   usage: { ...queued.usage, calls: 1, settled_micros: 1_000_000, remaining_micros: 599_000_000 } }
 let records: MaterialParse[]
 let protocolEnabled = false
+let reconciliationRequired = false
 let protocolPolicy: ProviderConsent
 
 beforeEach(() => {
-  queryClient.clear(); setSession(user); records = []; protocolEnabled = false
+  queryClient.clear(); setSession(user); records = []; protocolEnabled = false; reconciliationRequired = false
   protocolPolicy = { mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` }
 })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
@@ -49,15 +50,72 @@ function mount() {
   return render(<QueryClientProvider client={queryClient}><MaterialParsing asset={asset} owner={user.id} timeZone={user.time_zone} /></QueryClientProvider>)
 }
 function base(path: string) {
-  if (path === '/api/parsing/capabilities') return Response.json({ demo_enabled: true, real_provider_enabled: protocolEnabled, processor_version: 'demo-v1',
+  if (path === '/api/parsing/capabilities') return Response.json({ demo_enabled: true, real_provider_enabled: protocolEnabled && !reconciliationRequired, processor_version: 'demo-v1',
     provider_mode: protocolEnabled ? protocolPolicy.mode : 'DISABLED', real_processor_version: 'openai-file-v1',
-    real_media: ['AUDIO', 'IMAGE', 'PDF'], audio_timestamps_supported: false, provider_policy: protocolEnabled ? protocolPolicy : null })
+    real_media: ['AUDIO', 'IMAGE', 'PDF'], audio_timestamps_supported: false, provider_policy: protocolEnabled ? protocolPolicy : null,
+    usage_reconciliation_required: reconciliationRequired })
   if (path.startsWith(`/api/assets/${id}/parses?`)) return Response.json({ items: records, next_cursor: null })
   if (path === '/api/auth/csrf') return Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
   return null
 }
 
 describe('explicit synthetic parsing', () => {
+  it('clears consent when restored accounting blocks the unchanged policy and keeps only historical USD amounts', async () => {
+    protocolEnabled = true
+    records = [{ ...queued, processor_version: 'openai-file-v1', job: { ...queued.job, processor_version: 'openai-file-v1', state: 'CANCELLED' },
+      can_retry: true, usage: { currency: 'USD', limit_micros: 1_000_000, settled_micros: 51, unknown_micros: 49152,
+        reserved_micros: 0, calls: 2, call_limit: 6, remaining_micros: 950797 } }]
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected recovery request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount()
+    await screen.findByRole('heading', { name: '解析已取消' })
+    await events.selectOptions(screen.getByLabelText('处理方式'), 'OPENAI')
+    await events.click(screen.getByRole('checkbox'))
+    expect(screen.getByRole('checkbox')).toBeChecked()
+    reconciliationRequired = true
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    await screen.findByText('恢复后的费用账本完整性未确认')
+    await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked())
+    expect(screen.getByRole('button', { name: '开始协议解析' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '重试协议解析' })).toBeDisabled()
+    expect(screen.queryByText(/本组剩余额度/)).not.toBeInTheDocument()
+    expect(screen.getByText('已结算').parentElement).toHaveTextContent('0.000051')
+    expect(screen.getByText('用量未知 · 仍占额度').parentElement).toHaveTextContent('0.049152')
+    expect(screen.getByText(/跨日、重启、切换配置或重新同意都不会解除/)).toBeVisible()
+    await events.selectOptions(screen.getByLabelText('处理方式'), 'DEMO')
+    await events.click(screen.getByRole('checkbox'))
+    expect(screen.getByRole('button', { name: '开始模拟解析' })).toBeEnabled()
+    expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
+  })
+
+  it('does not present a cached USD difference as spendable when capability refresh fails', async () => {
+    protocolEnabled = true
+    records = [{ ...queued, processor_version: 'openai-file-v1', job: { ...queued.job, processor_version: 'openai-file-v1', state: 'CANCELLED' },
+      can_retry: true, usage: { currency: 'USD', limit_micros: 1_000_000, settled_micros: 51, unknown_micros: 49152,
+        reserved_micros: 0, calls: 2, call_limit: 6, remaining_micros: 950797 } }]
+    let fail = false
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (fail && path === '/api/parsing/capabilities') return apiError(503, 'DEPENDENCY_UNAVAILABLE', '合成费用准入读取失败。')
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected recovery request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount()
+    await screen.findByText(/本组剩余额度/)
+    fail = true
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    await screen.findByText('合成费用准入读取失败。')
+    expect(screen.queryByText(/本组剩余额度/)).not.toBeInTheDocument()
+    expect(screen.getByText(/尚未取得当前费用准入状态/)).toBeVisible()
+    expect(screen.getByRole('button', { name: '重试协议解析' })).toBeDisabled()
+    expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
+  })
+
   it('requires acknowledgment and sends trusted-session headers, source version and an idempotency key', async () => {
     let request: RequestInit | undefined
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {

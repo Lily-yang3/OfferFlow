@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import dev.offerflow.agents.*;
 import dev.offerflow.agents.AgentModels.*;
 import dev.offerflow.assets.AssetService;
+import dev.offerflow.common.AppException;
 import dev.offerflow.jobs.*;
 import dev.offerflow.parsing.*;
 import static dev.offerflow.providers.OpenAiFixture.*;
@@ -12,6 +13,23 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class AgentProtocolHandlerTest {
+	@Test void aRestoredLedgerStopsTheWorkerWithoutCallingTheModelOrReservingAnotherAction() {
+		var agents = mock(AgentService.class);
+		var model = mock(AgentModel.class);
+		var tools = mock(AgentTools.class);
+		var usage = mock(UsageBudgetService.class);
+		var lease = mock(JobModels.Lease.class);
+		doThrow(new AppException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+			UsageBudgetService.RECONCILIATION_REQUIRED, "Synthetic restored ledger gate")).when(agents).start(lease);
+		assertThatExceptionOfType(JobWorker.WorkFailure.class).isThrownBy(() ->
+			new AgentHandler(agents, tools, model, usage, JSON).execute(lease));
+		verify(agents).failure(lease, Problem.PROVIDER_DISABLED);
+		verify(agents, never()).prepare(any(), any(), any());
+		verifyNoInteractions(model, tools);
+		verify(usage).release(lease);
+		verifyNoMoreInteractions(usage);
+	}
+
 	@Test void sourceFenceFailureDuringTheFreeCountSettlesZeroAndNeverSendsGeneration() throws Exception {
 		try (var stub = new OpenAiFixture(); var client = new OpenAiClient(stub.settings(), JSON)) {
 			var context = OpenAiReviewTest.context(stub.settings());

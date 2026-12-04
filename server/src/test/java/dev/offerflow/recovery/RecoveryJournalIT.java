@@ -10,6 +10,8 @@ import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.support.GenericApplicationContext;
@@ -59,6 +61,25 @@ class RecoveryJournalIT {
 		result.put("binding", journal.binding());
 		result.put("journal", journal.state());
 		return Map.copyOf(result);
+	}
+
+	@ParameterizedTest @ValueSource(longs = {1, 7})
+	void restoredGenerationsRequireReconciliationAndUntrustedBindingsNeverReturnAvailable(long generation) {
+		assertThat(journal.usageReconciliationRequired()).isFalse();
+		new TransactionTemplate(transactions).executeWithoutResult(status -> {
+			db.update("UPDATE " + journal.qualified() + ".recovery_instances SET generation=? WHERE database_name=?", generation, journal.database());
+			assertThatThrownBy(journal::usageReconciliationRequired).isInstanceOf(RecoveryJournal.Blocked.class);
+			db.update("UPDATE recovery_binding SET generation=? WHERE singleton_id=1", generation);
+			journal.assertReady();
+			assertThat(journal.usageReconciliationRequired()).isTrue();
+			try (var context = new GenericApplicationContext()) {
+				var reloaded = new RecoveryJournal(dataSource, journal.journalSchema(), false, context);
+				assertThat(reloaded.usageReconciliationRequired()).isTrue();
+				assertThatThrownBy(() -> new RecoveryJournal(dataSource, "", false, context)).isInstanceOf(RecoveryJournal.Blocked.class);
+			}
+			status.setRollbackOnly();
+		});
+		assertThat(journal.usageReconciliationRequired()).isFalse();
 	}
 
 	@Test

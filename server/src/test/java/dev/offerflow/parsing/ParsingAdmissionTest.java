@@ -10,12 +10,25 @@ import dev.offerflow.common.IdempotencyMapper;
 import dev.offerflow.jobs.*;
 import dev.offerflow.parsing.ParsingModels.*;
 import dev.offerflow.parsing.UsageModels.*;
+import dev.offerflow.providers.*;
+import dev.offerflow.recovery.RecoveryJournal;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ParsingAdmissionTest {
 	private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
 	private static final Quote QUOTE = new Quote("DEMO_CREDIT", "demo-units-v1", 1_000_000L, 1);
+
+	@Test void recoveryAccountingStopsTheProtocolWorkerBeforeReservationOrOriginalProcessing() throws Exception {
+		try (var stub = new OpenAiFixture()) {
+			var fixture = new Fixture(stub.settings().reviewQuote(OpenAiFixture.JSON), true);
+			when(fixture.recovery.usageReconciliationRequired()).thenReturn(true);
+			fixture.assertRejected(Problem.PROVIDER_DISABLED);
+			verify(fixture.provider, never()).parse(any(Source.class), anyInt(), any(ProviderCall.class));
+			verify(fixture.ledger, never()).insertSlot(any(), any(), any());
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
 
 	@Test void overBudgetPreparationRejectsBeforeProviderAndCreatesNoUsage() {
 		for (int scope = 0; scope < 3; scope++) {
@@ -77,6 +90,7 @@ class ParsingAdmissionTest {
 		final JobMapper jobMapper = mock(JobMapper.class);
 		final JobService jobs = mock(JobService.class);
 		final ProviderAdapter provider = mock(ProviderAdapter.class);
+		final RecoveryJournal recovery = mock(RecoveryJournal.class);
 		final AssetModels.Media media = new AssetModels.Media(AssetModels.Format.PDF, "a".repeat(64), 100, null, null, null, 1);
 		final JobModels.Envelope event = new JobModels.Envelope(UUID.randomUUID(), job, UUID.randomUUID(), UUID.randomUUID(), 1, 1, UUID.randomUUID());
 		final JobModels.Lease lease = new JobModels.Lease(event, UUID.randomUUID(), 1, ParsingService.STEP, "not-used", List.of());
@@ -86,7 +100,10 @@ class ParsingAdmissionTest {
 			new Budget("demo:request:" + parse, owner, UsageBudgetRules.REQUEST_LIMIT, 0, 0, 6, 0));
 		final ParsingHandler handler;
 
-		Fixture(Quote quote) {
+		Fixture(Quote quote) { this(quote, false); }
+
+		Fixture(Quote quote, boolean protocol) {
+			var version = protocol ? OpenAiSettings.PARSE_VERSION : DemoProvider.VERSION;
 			var assets = mock(AssetService.class);
 			var assetMapper = mock(AssetMapper.class);
 			var original = mock(AssetModels.Row.class);
@@ -98,10 +115,10 @@ class ParsingAdmissionTest {
 			when(view.media()).thenReturn(media);
 			when(assets.get(owner, asset)).thenReturn(view);
 			var row = new Row(parse, owner, asset, parse, null, job, 4, media.sha256(), json.writeValueAsString(media),
-				Scenario.SUCCESS, DemoProvider.VERSION, json.writeValueAsString(quote), null, NOW);
+				Scenario.SUCCESS, version, json.writeValueAsString(quote), null, NOW);
 			when(parses.byJob(owner, job)).thenReturn(row);
 			when(parses.problem(eq(owner), eq(parse), nullable(Problem.class))).thenReturn(1);
-			var jobRow = new JobModels.JobRow(job, owner, ParsingService.STEP, DemoProvider.VERSION, event.inputSnapshotId(),
+			var jobRow = new JobModels.JobRow(job, owner, ParsingService.STEP, version, event.inputSnapshotId(),
 				1, "reviewed-unit-input", JobModels.JobState.RUNNING, 1, event.requestId(), NOW, NOW);
 			var input = new JobModels.InputSnapshot(event.inputSnapshotId(), owner, 1,
 				json.writeValueAsString(new Input(parse, asset, parse, media.sha256(), Scenario.SUCCESS)), true);
@@ -118,7 +135,7 @@ class ParsingAdmissionTest {
 			when(ledger.slot(owner, lease)).thenReturn(1);
 			for (var budget : budgets) when(ledger.lockBudget(budget.budgetKey())).thenReturn(budget);
 			when(provider.quote(media)).thenReturn(QUOTE);
-			var usage = new UsageBudgetService(ledger, jobMapper, mock(LocalUsageProcess.class));
+			var usage = new UsageBudgetService(ledger, jobMapper, mock(LocalUsageProcess.class), recovery);
 			var service = new ParsingService(parses, assetMapper, assets, jobMapper, jobs, ledger, usage,
 				mock(IdempotencyMapper.class), new ParsingSettings(true), provider, json, mock(dev.offerflow.providers.OpenAiSettings.class));
 			handler = new ParsingHandler(service, usage, provider, json);

@@ -52,7 +52,7 @@ const capabilities = z.object({
   adapter: z.literal('DETERMINISTIC_JAVA_STUB'), model_version: z.literal('demo-agent-v1'), image_inspection_supported: z.boolean(),
   tools: z.array(z.enum(['get_case_context', 'search_evidence', 'get_evidence_detail', 'get_calendar', 'propose_slots', 'get_learning_history'])),
   defaults: limits, provider_mode: z.enum(['DISABLED', 'LOOPBACK', 'EXTERNAL']), real_model_version: z.literal('openai-review-v1'),
-  real_image_limit: z.literal(4), provider_policy: providerConsentSchema.nullable(),
+  real_image_limit: z.literal(4), provider_policy: providerConsentSchema.nullable(), usage_reconciliation_required: z.boolean(),
 }).refine(capabilityPolicyMatches, { message: '协议能力与所显示的配置身份不一致。' }) satisfies z.ZodType<AgentCapabilities>
 
 export const analysisInputSchema = z.object({

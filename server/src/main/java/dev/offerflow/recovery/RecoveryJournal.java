@@ -80,6 +80,12 @@ public class RecoveryJournal {
 		if (ready == null || ready != 1) throw new Blocked();
 	}
 
+	public boolean usageReconciliationRequired() {
+		assertReady();
+		// Business backups cannot recover later charges. Dates/configuration cannot repair that gap.
+		return !schema.isEmpty() && state().generation() > 0;
+	}
+
 	public State state() { return state(false); }
 
 	State state(boolean lock) {

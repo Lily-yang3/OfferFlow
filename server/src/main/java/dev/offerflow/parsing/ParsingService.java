@@ -44,8 +44,9 @@ public class ParsingService {
 	}
 
 	public Capabilities capabilities() {
-		return new Capabilities(settings.demoEnabled(), openai.enabled(), DemoProvider.VERSION, openai.mode().name(),
-			OpenAiSettings.PARSE_VERSION, List.of("AUDIO", "IMAGE", "PDF"), false, openai.consent(json));
+		var reconciliation = usage.usageReconciliationRequired();
+		return new Capabilities(settings.demoEnabled(), openai.enabled() && !reconciliation, DemoProvider.VERSION, openai.mode().name(),
+			OpenAiSettings.PARSE_VERSION, List.of("AUDIO", "IMAGE", "PDF"), false, openai.consent(json), reconciliation);
 	}
 	private record CreateCommand(UUID assetId, Create input) {}
 	private record RetryCommand(UUID parseId, JobModels.VersionInput input) {}
@@ -136,6 +137,7 @@ public class ParsingService {
 	}
 
 	public void fence(@NotNull JobModels.Lease lease, @NotNull Source source) {
+		if (OpenAiSettings.PARSE_VERSION.equals(source.row().processorVersion())) usage.fenceProtocolUsage();
 		var row = forLease(lease);
 		var original = assetMapper.lock(row.ownerId(), row.assetId());
 		if (!row.id().equals(source.row().id()) || original == null || original.deleteRequestedAt() != null
@@ -234,6 +236,7 @@ public class ParsingService {
 	}
 	private void enabled(String version) {
 		if (OpenAiSettings.PARSE_VERSION.equals(version)) {
+			usage.requireProtocolUsage();
 			if (!openai.enabled()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "REAL_PROVIDER_DISABLED", "协议适配器尚未启用；不会退回模拟结果。");
 		} else if (!DemoProvider.VERSION.equals(version) || !settings.demoEnabled()) {
 			throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_PARSING_DISABLED", "当前服务未启用模拟解析；不会改用外部服务。");

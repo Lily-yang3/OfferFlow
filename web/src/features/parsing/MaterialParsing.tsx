@@ -65,7 +65,7 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
   const [uncertain, setUncertain] = useState(false)
   const policyIdentity = provider === 'DEMO' ? 'DEMO' : consentIdentity(capability.data?.provider_policy)
   const acknowledged = policyIdentity !== null && acknowledgedPolicy === policyIdentity
-  useEffect(() => { setAcknowledgedPolicy(null) }, [policyIdentity])
+  useEffect(() => { setAcknowledgedPolicy(null) }, [policyIdentity, capability.data?.usage_reconciliation_required])
   const attempt = useRef<{ input: CreateMaterialParse; key: string } | null>(null)
   const refresh = async () => { if (isCurrentUser(owner)) await cache.invalidateQueries({ queryKey: listKey }) }
   const create = useMutation({
@@ -109,9 +109,14 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
         : '将读取并核验这份原件，再发送到明确配置的端点。音频最多 25 MB，图片和 PDF 最多 10 MB，PDF 最多 20 页。返回文字没有可靠时间或页码定位，不会伪造定位。'}</p>
     </div>
     <ErrorNotice error={capability.error} onRetry={() => { void capability.refetch() }} />
+    {capability.data?.usage_reconciliation_required && <p className="asset-problem" role="status">
+      <strong>恢复后的费用账本完整性未确认</strong>，美元协议调用已暂停。已知用量仅来自当前备份，差额不是可用付费额度。
+      跨日、重启、切换配置或重新同意都不会解除；当前没有对账解锁功能。普通业务和明确选择的模拟处理不受此门禁影响。</p>}
     {capability.isPending && <Loading />}
     {!capability.isPending && !capability.isError && !enabled && <p className="asset-problem">{provider === 'DEMO'
-      ? '当前服务没有启用模拟解析；不会自动切换到真实服务。' : '协议适配器尚未启用，或该原件格式不受支持；不会切换成模拟结果。'}</p>}
+      ? '当前服务没有启用模拟解析；不会自动切换到真实服务。' : capability.data?.usage_reconciliation_required
+        ? '恢复费用待核对，协议调用已暂停；已有结果仍可核对，不会切换成模拟结果。'
+        : '协议适配器尚未启用，或该原件格式不受支持；不会切换成模拟结果。'}</p>}
     <form className="form-stack parsing-form" onSubmit={event => { event.preventDefault(); create.mutate(false) }}>
       <label>处理方式<select value={provider} disabled={uncertain || create.isPending || busy || !capability.isSuccess || capability.isFetching}
         onChange={event => {
@@ -146,14 +151,16 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
     {!records.isError && <div className="parsing-records">{items.map(record =>
       <ParseRecord key={record.id} record={record} owner={owner} timeZone={timeZone}
         enabled={!capability.isError && (record.processor_version === 'demo-v1' ? capability.data?.demo_enabled === true : capability.data?.real_provider_enabled === true)}
+        usageBlocked={record.usage.currency !== 'USD' ? false : capability.isSuccess && !capability.isFetching
+          ? capability.data.usage_reconciliation_required : undefined}
         refresh={refresh} />)}</div>}
     {!records.isError && records.hasNextPage && <button className="button button--small button--plain" disabled={records.isFetchingNextPage}
       onClick={() => { void records.fetchNextPage() }}>更早的解析记录</button>}
   </section>
 }
 
-function ParseRecord({ record, owner, timeZone, enabled, refresh }: {
-  record: MaterialParse; owner: string; timeZone: string; enabled: boolean; refresh: () => Promise<void>
+function ParseRecord({ record, owner, timeZone, enabled, usageBlocked, refresh }: {
+  record: MaterialParse; owner: string; timeZone: string; enabled: boolean; usageBlocked: boolean | undefined; refresh: () => Promise<void>
 }) {
   const demo = record.processor_version === 'demo-v1'
   const retryKey = useRef<{ version: number; key: string } | null>(null)
@@ -182,7 +189,10 @@ function ParseRecord({ record, owner, timeZone, enabled, refresh }: {
     </dl>
     <p className="field-hint">{demo ? '单位为模拟额度，不是人民币或真实账单。'
       : record.simulated ? '单位 USD，本机协议桩的测试估算，不是实际费用。' : '单位 USD，按冻结费率和回执用量估算，不是供应商账单。'}
-      {record.previous_id ? '这是显式重试，' : ''}本组剩余额度 {credits(record.usage.remaining_micros)}；另受 UTC 日额度限制。未知用量继续占用全部预留。</p>
+      {usageBlocked === true ? '恢复后的账本可能缺失已发生用量，不能把记录内差额当作可用付费额度。'
+        : !demo && usageBlocked === undefined ? '尚未取得当前费用准入状态，不能把记录内差额显示为可用付费额度。'
+        : <>{record.previous_id ? '这是显式重试，' : ''}本组剩余额度 {credits(record.usage.remaining_micros)}；另受 UTC 日额度限制。</>}
+      未知用量继续占用全部预留。</p>
     {record.result && <div className="parsing-result"><h4>{demo ? '模拟文本（非原件内容）' : record.simulated ? '协议桩文本（非真实识别）' : '解析文本（待核对）'}</h4>
       <ol>{record.result.segments.map(segment => <li key={segment.id}>
         <span className="parsing-locator">{segment.start_millis !== null && segment.end_millis !== null

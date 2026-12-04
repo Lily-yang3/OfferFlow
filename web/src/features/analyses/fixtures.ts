@@ -56,6 +56,7 @@ export const fixtureCapabilities: AgentCapabilities = {
   demo_enabled: true, real_provider_enabled: false, spring_ai_integrated: false, adapter: 'DETERMINISTIC_JAVA_STUB',
   model_version: 'demo-agent-v1', image_inspection_supported: false,
   provider_mode: 'DISABLED', real_model_version: 'openai-review-v1', real_image_limit: 4, provider_policy: null,
+  usage_reconciliation_required: false,
   tools: ['get_case_context', 'search_evidence', 'get_evidence_detail', 'get_calendar', 'propose_slots', 'get_learning_history'],
   defaults: { model_requests: 8, tool_calls: 20, active_millis: 180000, owner_concurrency: 2, global_concurrency: 4 },
 }

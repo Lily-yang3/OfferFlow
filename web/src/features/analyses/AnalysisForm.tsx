@@ -88,7 +88,8 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
       scenario: run?.scenario ?? 'SUCCESS', acknowledged: false,
     },
   })
-  useEffect(() => { form.setValue('acknowledged', false); setConfirmedPolicy(null) }, [policyIdentity, form])
+  useEffect(() => { form.setValue('acknowledged', false); setConfirmedPolicy(null) },
+    [policyIdentity, context.capability?.usage_reconciliation_required, form])
   const enabled = () => guard.active() && context.commandsAllowed
   const assets = useInfiniteQuery({
     queryKey: assetsKey, enabled, staleTime: 0, initialPageParam: '',

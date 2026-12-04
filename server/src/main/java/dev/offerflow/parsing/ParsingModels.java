@@ -51,5 +51,6 @@ public final class ParsingModels {
 		String sourceSha256, String processorVersion, boolean simulated, Scenario scenario, Instant createdAt,
 		JobModels.JobView job, Problem problem, Result result, UsageModels.Summary usage, boolean canRetry) {}
 	public record Capabilities(boolean demoEnabled, boolean realProviderEnabled, String processorVersion,
-		String providerMode, String realProcessorVersion, List<String> realMedia, boolean audioTimestampsSupported, ProviderConsent providerPolicy) {}
+		String providerMode, String realProcessorVersion, List<String> realMedia, boolean audioTimestampsSupported,
+		ProviderConsent providerPolicy, boolean usageReconciliationRequired) {}
 }

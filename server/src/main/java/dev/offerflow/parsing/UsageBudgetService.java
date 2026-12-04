@@ -6,17 +6,25 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import dev.offerflow.common.AppException;
 import dev.offerflow.jobs.JobMapper;
 import dev.offerflow.jobs.JobChangeListener;
 import dev.offerflow.jobs.JobModels.Lease;
 import dev.offerflow.parsing.ParsingModels.Problem;
 import dev.offerflow.parsing.UsageModels.*;
+import dev.offerflow.providers.ProviderFailure;
+import dev.offerflow.recovery.RecoveryJournal;
 
 @Service
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class UsageBudgetService {
+	public static final String RECONCILIATION_REQUIRED = "RECOVERY_USAGE_RECONCILIATION_REQUIRED";
+	private static final Logger log = LoggerFactory.getLogger(UsageBudgetService.class);
 	public static final int AGENT_CALLS = 8;
 	public static final long AGENT_LIMIT = 8_000_000;
 	public static final int OWNER_SLOTS = 2;
@@ -28,15 +36,43 @@ public class UsageBudgetService {
 	private final UsageMapper mapper;
 	private final JobMapper jobs;
 	private final LocalUsageProcess process;
+	private final RecoveryJournal recovery;
 	private ObjectProvider<JobChangeListener> changeListeners;
-	public UsageBudgetService(UsageMapper mapper, JobMapper jobs, LocalUsageProcess process) {
-		this.mapper = mapper; this.jobs = jobs; this.process = process;
+	public UsageBudgetService(UsageMapper mapper, JobMapper jobs, LocalUsageProcess process, RecoveryJournal recovery) {
+		this.mapper = mapper; this.jobs = jobs; this.process = process; this.recovery = recovery;
 	}
 	@Autowired
 	void changeListeners(ObjectProvider<JobChangeListener> listeners) { this.changeListeners = listeners; }
 
+	public boolean usageReconciliationRequired() { return recovery.usageReconciliationRequired(); }
+
+	public void requireProtocolUsage() {
+		if (usageReconciliationRequired()) {
+			reconciliationDenied();
+			throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, RECONCILIATION_REQUIRED,
+				"Recovery may have rolled back incurred usage. Protocol calls remain blocked; no trusted reconciliation or unlock is implemented.");
+		}
+	}
+
+	public void fenceProtocolUsage() {
+		if (usageReconciliationRequired()) {
+			reconciliationDenied();
+			throw new ProviderFailure(ProviderFailure.Problem.DISABLED);
+		}
+	}
+
+	private void requireUsage(Quote quote) {
+		if (quote != null && "USD".equals(quote.currency())) requireProtocolUsage();
+	}
+
+	private static void reconciliationDenied() {
+		log.atWarn().addKeyValue("event", "provider_usage_blocked").addKeyValue("error_code", RECONCILIATION_REQUIRED)
+			.log("The restored ledger is not complete enough to admit another protocol call.");
+	}
+
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Reservation reserve(ParsingModels.Row parse, Quote quote, Lease lease) {
+		requireUsage(quote);
 		acquire(parse.ownerId(), lease);
 		return reserve(parse.ownerId(), parse.id(), null, parse.rootId(), parse.jobId(), 0, quote, lease,
 			UsageBudgetRules.REQUEST_LIMIT, UsageBudgetRules.REQUEST_CALLS);
@@ -45,6 +81,7 @@ public class UsageBudgetService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Reservation reserveAgent(UUID owner, UUID run, UUID job, int callIndex, Quote quote, Lease lease) {
 		if (callIndex < 1 || callIndex > AGENT_CALLS) throw new ParsingFailure(Problem.BUDGET_EXCEEDED);
+		requireUsage(quote);
 		acquire(owner, lease);
 		return reserve(owner, null, run, run, job, callIndex, quote, lease, AGENT_LIMIT, AGENT_CALLS);
 	}

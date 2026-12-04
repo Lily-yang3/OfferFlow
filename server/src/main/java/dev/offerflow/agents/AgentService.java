@@ -51,9 +51,11 @@ public class AgentService {
 	}
 
 	public Capabilities capabilities() {
-		return new Capabilities(settings.demoEnabled(), openai.enabled(), false, "DETERMINISTIC_JAVA_STUB",
-			AgentRules.VERSION, openai.enabled(), AgentRules.TOOLS, AgentRules.DEFAULTS,
-			openai.mode().name(), OpenAiSettings.REVIEW_VERSION, OpenAiSettings.MAX_IMAGES, openai.consent(json));
+		var reconciliation = usage.usageReconciliationRequired();
+		var enabled = openai.enabled() && !reconciliation;
+		return new Capabilities(settings.demoEnabled(), enabled, false, "DETERMINISTIC_JAVA_STUB",
+			AgentRules.VERSION, enabled, AgentRules.TOOLS, AgentRules.DEFAULTS,
+			openai.mode().name(), OpenAiSettings.REVIEW_VERSION, OpenAiSettings.MAX_IMAGES, openai.consent(json), reconciliation);
 	}
 
 	public View create(@NotNull UUID owner, @NotNull UUID key, @NotNull @Valid Create request) {
@@ -120,6 +122,7 @@ public class AgentService {
 		var previous = reserve(owner, "RETRY_AGENT_REVIEW", key, new Command(id, request), candidate);
 		if (!candidate.equals(previous)) return get(owner, previous);
 		var run = owned(owner, id);
+		if (OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion())) usage.requireProtocolUsage();
 		var execution = mapper.current(owner, id);
 		var input = mapper.input(owner, execution.inputId());
 		if (!sources.lockCurrent(run, input).outdated().isEmpty()) {
@@ -230,6 +233,7 @@ public class AgentService {
 	public void start(@NotNull JobModels.Lease lease) {
 		var work = lock(lease);
 		if (AgentRules.VERSION.equals(work.run().modelVersion())) enabled(work.run().modelVersion());
+		else if (OpenAiSettings.REVIEW_VERSION.equals(work.run().modelVersion())) usage.requireProtocolUsage();
 		usage.acquire(work.run().ownerId(), lease);
 		for (var action : mapper.actions(work.run().ownerId(), work.run().id())) {
 			if (action.state() != ActionState.STARTED) continue;
@@ -360,7 +364,10 @@ public class AgentService {
 		return problem;
 	}
 
-	public void fence(@NotNull JobModels.Lease lease) { lock(lease); }
+	public void fence(@NotNull JobModels.Lease lease) {
+		var work = lock(lease);
+		if (OpenAiSettings.REVIEW_VERSION.equals(work.run().modelVersion())) usage.fenceProtocolUsage();
+	}
 
 	public boolean failure(@NotNull JobModels.Lease lease, Problem problem) {
 		if (!jobs.renew(lease)) return false;
@@ -534,6 +541,7 @@ public class AgentService {
 	}
 	private void enabled(String version) {
 		if (OpenAiSettings.REVIEW_VERSION.equals(version)) {
+			usage.requireProtocolUsage();
 			if (!openai.enabled()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "REAL_PROVIDER_DISABLED", "协议适配器尚未启用；不会退回模拟结果。");
 		} else if (!AgentRules.VERSION.equals(version) || !settings.demoEnabled()) {
 			throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_AGENT_DISABLED",

@@ -6,14 +6,45 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
+import dev.offerflow.jobs.JobMapper;
+import dev.offerflow.parsing.*;
+import dev.offerflow.recovery.RecoveryJournal;
 import static dev.offerflow.providers.OpenAiFixture.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class OpenAiClientTest {
 	private static ObjectNode input() {
 		var request = JSON.createObjectNode();
 		request.putArray("input").addObject().put("role", "user").put("content", "Synthetic input, never a real document.");
 		return request;
+	}
+
+	@ParameterizedTest @ValueSource(strings = {"before-count", "after-count", "after-send"})
+	void recoveryFenceNeverSendsAfterDenialAndDoesNotMakeAnAlreadySentCallFree(String boundary) throws Exception {
+		try (var stub = new OpenAiFixture(); var client = new OpenAiClient(stub.settings(), JSON)) {
+			var blocked = new java.util.concurrent.atomic.AtomicBoolean("before-count".equals(boundary));
+			var recovery = mock(RecoveryJournal.class);
+			when(recovery.usageReconciliationRequired()).thenAnswer(invocation -> blocked.get());
+			var usage = new UsageBudgetService(mock(UsageMapper.class), mock(JobMapper.class), mock(LocalUsageProcess.class), recovery);
+			stub.respond(request -> {
+				if (request.path().endsWith("/input_tokens")) {
+					if ("after-count".equals(boundary)) blocked.set(true);
+					return count(10);
+				}
+				blocked.set(true);
+				return text("Synthetic delayed response", 6L).delayed(700);
+			});
+			var call = new ProviderCall(5_000, usage::fenceProtocolUsage);
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.respond(input(), call))
+				.satisfies(failure -> {
+					assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.DISABLED);
+					if ("after-send".equals(boundary)) assertThat(call.failureCharge(failure.chargedMicros())).isNull();
+					else assertThat(call.failureCharge(failure.chargedMicros())).isZero();
+				});
+			assertThat(stub.count("/responses/input_tokens")).isEqualTo("before-count".equals(boundary) ? 0 : 1);
+			assertThat(stub.count("/responses")).isEqualTo("after-send".equals(boundary) ? 1 : 0);
+		}
 	}
 
 	@Test void disabledAndInvalidConfigurationNeverDispatchARequestOrFallBackToDemo() throws Exception {

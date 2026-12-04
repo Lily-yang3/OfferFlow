@@ -20,6 +20,7 @@ export type AnalysisContext = {
   application: Application
   interview: Interview
   capability?: AgentCapabilities
+  capabilityCurrent: boolean
   commandsAllowed: boolean
   checkingContext: boolean
   guard: AnalysisGuard
@@ -79,6 +80,7 @@ function AnalysisContent({ user, applicationId, interviewId, analysisId, mode, g
   if (scope.isPending) return <main className="page narrow-page">{back}<Loading text="正在核对投递与面试归属…" /></main>
   if (scope.isError) return <main className="page narrow-page">{back}<AnalysisError error={scope.error} retry={() => { void scope.refetch() }} /></main>
   const context: AnalysisContext = { user, ...scope.data, capability: capability.data,
+    capabilityCurrent: capability.isSuccess && !capability.isFetching,
     commandsAllowed: capability.isSuccess && !capability.isFetching && (capability.data.demo_enabled || capability.data.real_provider_enabled),
     checkingContext: scope.isFetching, guard, base }
   return <main className="page narrow-page analysis-page">
@@ -89,6 +91,10 @@ function AnalysisContent({ user, applicationId, interviewId, analysisId, mode, g
     </div><span className="stage-pill">来源与处理方式明确标记</span></div>
     <DemoBoundary capability={context.capability} />
     <AnalysisError error={capability.error} retry={() => { void capability.refetch() }} />
+    {capability.data?.usage_reconciliation_required && <div className="analysis-warning" role="status">
+      <strong>恢复后的费用账本完整性未确认</strong>，美元协议调用已暂停。已知用量仅来自当前备份，差额不是可用付费额度。
+      跨日、重启、切换配置或重新同意都不会解除；当前没有对账解锁功能。普通业务和明确选择的模拟处理不受此门禁影响。
+    </div>}
     {capability.isPending && <Loading text="正在读取复盘能力开关…" />}
     {capability.isSuccess && !capability.data.demo_enabled && !capability.data.real_provider_enabled && <div className="analysis-warning" role="status">
       当前服务未开启复盘处理，不能创建、补充或重试；不会自动切换真实服务。已有记录仍可读取，活动运行可取消。

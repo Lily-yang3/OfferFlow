@@ -104,6 +104,61 @@ function enableProtocol() {
 }
 
 describe('persistent simulated analyses', () => {
+  it('invalidates protocol consent on a restoration gate without a mode or price-policy change', async () => {
+    enableProtocol()
+    fetcher()
+    const events = userEvent.setup()
+    mount(`${fixtureBase}/new`)
+    await selectInputs(events)
+    await events.selectOptions(screen.getByLabelText('复盘处理方式'), 'OPENAI')
+    const acknowledged = () => screen.getByRole('checkbox', { name: /我明确同意向本机协议桩发送上述输入/ })
+    await events.click(acknowledged())
+    capabilities = { ...capabilities, real_provider_enabled: false, image_inspection_supported: false, usage_reconciliation_required: true }
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: analysisKeys.all(fixtureUser.id) }) })
+    await screen.findByText('恢复后的费用账本完整性未确认')
+    expect(acknowledged()).not.toBeChecked()
+    expect(screen.getByRole('button', { name: '创建协议复盘' })).toBeDisabled()
+    expect(writes()).toHaveLength(0)
+    await events.selectOptions(screen.getByLabelText('复盘处理方式'), 'DEMO')
+    expect(screen.getByRole('button', { name: '创建持久模拟复盘' })).toBeEnabled()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it.each(['COMPLETED', 'CANCELLED', 'WAITING_INPUT'] as const)('shows restored USD history without new fee admission for a %s run', async state => {
+    enableProtocol()
+    capabilities = { ...capabilities, real_provider_enabled: false, image_inspection_supported: false, usage_reconciliation_required: true }
+    const original = fixtureRun({ state })
+    run = { ...original, model_version: 'openai-review-v1', job: { ...original.job, processor_version: 'openai-review-v1' },
+      report: original.report ? { ...original.report, model_version: 'openai-review-v1' } : null,
+      usage: { currency: 'USD', limit_micros: 1_000_000, settled_micros: 51, unknown_micros: 49152, reserved_micros: 0,
+        remaining_micros: 950797, calls: 2, call_limit: 8 } }
+    fetcher()
+    mount()
+    await screen.findByText('费用待核对 · 不可继续协议调用')
+    expect(screen.getByText('已知 · 已结算').parentElement).toHaveTextContent('0.000051')
+    expect(screen.getByText('未知 · 仍占额度').parentElement).toHaveTextContent('0.049152')
+    expect(screen.queryByText('服务端剩余额度')).not.toBeInTheDocument()
+    expect(screen.getByText(/上述历史数字只代表备份内记录/)).toBeVisible()
+    if (state === 'COMPLETED') expect(screen.getByRole('heading', { name: '协议报告已保存' })).toBeVisible()
+    else expect(screen.getByRole('button', { name: state === 'CANCELLED' ? '重试本次复盘' : '明确补充输入' })).toBeDisabled()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('keeps USD history nonspendable while the current accounting capability cannot be read', async () => {
+    enableProtocol()
+    const original = fixtureRun()
+    run = { ...original, model_version: 'openai-review-v1', job: { ...original.job, processor_version: 'openai-review-v1' },
+      report: { ...fixtureReport, model_version: 'openai-review-v1' },
+      usage: { currency: 'USD', limit_micros: 1_000_000, settled_micros: 51, unknown_micros: 49152, reserved_micros: 0,
+        remaining_micros: 950797, calls: 2, call_limit: 8 } }
+    fetcher(path => path === '/api/agents/capabilities' ? apiError(503, 'DEPENDENCY_UNAVAILABLE', '合成费用准入读取失败。') : null)
+    mount()
+    await screen.findByText('合成费用准入读取失败。')
+    await screen.findByText('尚未核对 · 不显示可用付费额度')
+    expect(screen.queryByText('服务端剩余额度')).not.toBeInTheDocument()
+    expect(writes()).toHaveLength(0)
+  })
+
   it('uses the deployment capability and leaves the list readable without offering unavailable creation', async () => {
     capabilities.demo_enabled = false
     fetcher()

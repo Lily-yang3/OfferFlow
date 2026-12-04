@@ -3,12 +3,78 @@ package dev.offerflow.parsing;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import dev.offerflow.common.AppException;
 import dev.offerflow.jobs.JobMapper;
+import dev.offerflow.jobs.JobModels;
 import dev.offerflow.parsing.UsageModels.*;
+import dev.offerflow.providers.*;
+import dev.offerflow.recovery.RecoveryJournal;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class UsageBudgetServiceTest {
+	@ParameterizedTest @EnumSource(value = OpenAiSettings.Mode.class, names = {"LOOPBACK", "EXTERNAL"})
+	void restoredAccountingDeniesBothReservationsBeforeAnyDailyBudgetOrSlotIsTouched(OpenAiSettings.Mode mode) throws Exception {
+		try (var stub = new OpenAiFixture()) {
+			var settings = (tools.jackson.databind.node.ObjectNode) OpenAiFixture.JSON.valueToTree(stub.settings());
+			settings.put("mode", mode.name()).put("api_key", "synthetic-rotated-key");
+			if (mode == OpenAiSettings.Mode.EXTERNAL) settings.put("endpoint", "https://api.openai.com/v1")
+				.put("external_calls_approved", true).put("approval_reference", "SYNTHETIC_OFFLINE_POLICY_ONLY")
+				.put("data_region", "SYNTHETIC_NO_REGION_GUARANTEE");
+			var configured = OpenAiFixture.JSON.treeToValue(settings, OpenAiSettings.class);
+			configured.validate();
+			var quote = configured.reviewQuote(OpenAiFixture.JSON);
+			var mapper = mock(UsageMapper.class);
+			var jobs = mock(JobMapper.class);
+			var process = mock(LocalUsageProcess.class);
+			var recovery = mock(RecoveryJournal.class);
+			when(recovery.usageReconciliationRequired()).thenReturn(true);
+			var service = new UsageBudgetService(mapper, jobs, process, recovery);
+			for (var date : new String[]{"2026-12-04T23:59:59Z", "2026-12-05T00:00:01Z"}) {
+				when(jobs.now()).thenReturn(Instant.parse(date));
+				var lease = mock(JobModels.Lease.class);
+				var parse = mock(ParsingModels.Row.class);
+				assertThatExceptionOfType(AppException.class).isThrownBy(() -> service.reserve(parse, quote, lease))
+					.satisfies(failure -> assertThat(failure.code()).isEqualTo(UsageBudgetService.RECONCILIATION_REQUIRED));
+				assertThatExceptionOfType(AppException.class).isThrownBy(() ->
+					service.reserveAgent(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, quote, lease))
+					.satisfies(failure -> assertThat(failure.status().value()).isEqualTo(503));
+			}
+			verifyNoInteractions(mapper, jobs, process);
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
+	@Test void reconciliationDoesNotRewriteOrPreventSettlementOfAnExistingUsdReceipt() throws Exception {
+		try (var stub = new OpenAiFixture()) {
+			var quote = stub.settings().reviewQuote(OpenAiFixture.JSON);
+			var row = new Reservation(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+				1, UUID.randomUUID(), 1, "global", "owner", "request", quote.currency(), quote.priceVersion(),
+				1, quote.maximumUnits(), quote.maximumUnits(), State.UNKNOWN, null, null, ParsingModels.Problem.TIMEOUT_UNKNOWN,
+				Instant.parse("2026-12-04T23:59:59Z"), null);
+			var mapper = mock(UsageMapper.class);
+			var jobs = mock(JobMapper.class);
+			var recovery = mock(RecoveryJournal.class);
+			when(recovery.usageReconciliationRequired()).thenReturn(true);
+			when(mapper.row(row.ownerId(), row.id())).thenReturn(row);
+			when(mapper.lock(row.ownerId(), row.id())).thenReturn(row);
+			for (var key : new String[]{row.globalKey(), row.ownerKey(), row.requestKey()}) {
+				when(mapper.lockBudget(key)).thenReturn(new Budget(key, row.ownerId(), 1_000_000, row.reservedMicros(), 0, 6, 1));
+				when(mapper.settleBudget(key, row.reservedMicros(), 51)).thenReturn(1);
+			}
+			var now = Instant.parse("2026-12-05T00:00:01Z");
+			when(jobs.now()).thenReturn(now);
+			when(mapper.settle(row, 51, 51, null, now)).thenReturn(1);
+			var service = new UsageBudgetService(mapper, jobs, mock(LocalUsageProcess.class), recovery);
+			service.settle(row, 51, null);
+			verify(mapper).settle(row, 51, 51, null, now);
+			verifyNoInteractions(recovery);
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
 	@Test void usdBoundsAreDistinctFromDemoAndUnknownAmountsStillConsumeTheWholeReservation() throws Exception {
 		try (var stub = new dev.offerflow.providers.OpenAiFixture()) {
 			var quote = stub.settings().reviewQuote(dev.offerflow.providers.OpenAiFixture.JSON);
@@ -59,7 +125,7 @@ class UsageBudgetServiceTest {
 		for (var key : new String[]{row.globalKey(), row.ownerKey(), row.requestKey()}) {
 			when(mapper.lockBudget(key)).thenReturn(new Budget(key, row.ownerId(), 600_000_000, 0, 1_000_000, 6, 1));
 		}
-		var service = new UsageBudgetService(mapper, mock(JobMapper.class), mock(LocalUsageProcess.class));
+		var service = new UsageBudgetService(mapper, mock(JobMapper.class), mock(LocalUsageProcess.class), mock(RecoveryJournal.class));
 		service.settle(row, 1, null);
 		verify(mapper, never()).settleBudget(anyString(), anyLong(), anyLong());
 		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> service.settle(row, 2, null))

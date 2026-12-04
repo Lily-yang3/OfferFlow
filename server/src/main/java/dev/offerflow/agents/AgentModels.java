@@ -105,7 +105,7 @@ public final class AgentModels {
 		UsageModels.Summary usage, Activity activity, Limits limits, List<ActionView> actions, boolean canRetry, boolean canResume) {}
 	public record Capabilities(boolean demoEnabled, boolean realProviderEnabled, boolean springAiIntegrated,
 		String adapter, String modelVersion, boolean imageInspectionSupported, List<String> tools, Limits defaults,
-		String providerMode, String realModelVersion, int realImageLimit, ProviderConsent providerPolicy) {}
+		String providerMode, String realModelVersion, int realImageLimit, ProviderConsent providerPolicy, boolean usageReconciliationRequired) {}
 	public record HistoryItem(UUID id, int sequence, InputRow input, JobModels.JobView job, Outcome outcome,
 		boolean outdated, List<String> outdatedReasons) {}
 	public record DerivedReference(UUID runId, UUID inputId, UUID jobId, UUID jobInputId, long jobInputRevision) {}

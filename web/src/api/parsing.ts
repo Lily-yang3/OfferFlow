@@ -45,7 +45,7 @@ const capabilities = z.object({
   demo_enabled: z.boolean(), real_provider_enabled: z.boolean(), processor_version: z.literal('demo-v1'),
   provider_mode: z.enum(['DISABLED', 'LOOPBACK', 'EXTERNAL']), real_processor_version: z.literal('openai-file-v1'),
   real_media: z.array(z.enum(['AUDIO', 'IMAGE', 'PDF'])), audio_timestamps_supported: z.literal(false),
-  provider_policy: providerConsentSchema.nullable(),
+  provider_policy: providerConsentSchema.nullable(), usage_reconciliation_required: z.boolean(),
 }).refine(capabilityPolicyMatches, { message: '协议能力与所显示的配置身份不一致。' }) satisfies z.ZodType<Schemas['ParsingCapabilities']>
 const post = (body: unknown, key: string) => {
   const init = json('POST', body)

@@ -10,7 +10,7 @@ import type { Plan, PlanConfirmation, PlanSubmission } from '../../api/plans'
 import { planKeys } from './state'
 import {
   fixtureApplication, fixtureBase, fixtureCapabilities, fixtureEvidence, fixtureHistory, fixtureInterview,
-  fixtureRun, fixtureRunId, fixtureUser,
+  fixtureRun, fixtureRunId, fixtureUser, fixtureReport,
 } from '../analyses/fixtures'
 import {
   calendarSettings, completedSubmission, confirmationId, eventId, fixtureConfirmation, fixturePlan, fixtureSubmission,
@@ -86,7 +86,67 @@ function confirmations(path: string, init?: RequestInit) {
   return null
 }
 
+function protocolWithRestoredAccounting() {
+  const original = fixtureRun()
+  analysis = { ...original, model_version: 'openai-review-v1', job: { ...original.job, processor_version: 'openai-review-v1' },
+    report: { ...fixtureReport, model_version: 'openai-review-v1' },
+    usage: { currency: 'USD', limit_micros: 1_000_000, settled_micros: 255, reserved_micros: 0, unknown_micros: 0,
+      remaining_micros: 999745, calls: 5, call_limit: 8 } }
+  capabilities = { ...fixtureCapabilities, provider_mode: 'LOOPBACK',
+    provider_policy: { mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` }, usage_reconciliation_required: true }
+}
+
 describe('plan review, confirmation and owned request boundaries', () => {
+  it('edits, explicitly confirms and submits an existing protocol plan despite the fee gate, replaying only the original uncertain commit', async () => {
+    protocolWithRestoredAccounting()
+    fetcher((path, init) => {
+      if (path === `/api/plans/${planId}` && init?.method === 'PUT') {
+        plan = { ...plan, items: body({ init }).items, revision: 1, binding: { ...plan.binding, plan_revision: 1, actions_sha256: '9'.repeat(64) } }
+        return Response.json(plan)
+      }
+      if (path.endsWith('/submissions') && init?.method === 'POST') {
+        if (writes().filter(item => item.path === path).length === 1) throw new TypeError('Synthetic missing formal commit receipt')
+        return Response.json(completedSubmission())
+      }
+      return confirmations(path, init)
+    })
+    const events = userEvent.setup()
+    mount()
+    await screen.findByText(/本页只审核已有报告与计划，不调用供应商/)
+    await events.click(await screen.findByRole('button', { name: '编辑任务与安排' }))
+    await events.clear(screen.getByLabelText('任务名称')); await events.type(screen.getByLabelText('任务名称'), '恢复后人工审核的有效计划')
+    await events.click(screen.getByRole('checkbox', { name: /明确采用当前日历版本/ }))
+    await events.click(screen.getByRole('button', { name: '保存草稿，不执行' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: '编辑计划草稿' })).not.toBeInTheDocument())
+    await review(events); await execute(events)
+    await events.click(await screen.findByRole('button', { name: '重发同一正式提交请求' }))
+    await screen.findByText('正式资源已创建 · 原提交结果')
+    expect(writes().map(item => item.path)).toEqual([
+      `/api/plans/${planId}`, `/api/plans/${planId}/confirmations`, `/api/plans/${planId}/submissions`, `/api/plans/${planId}/submissions`,
+    ])
+    const attempts = writes().filter(item => item.path.endsWith('/submissions'))
+    expect(attempts[1].init?.body).toBe(attempts[0].init?.body)
+    expect(new Headers(attempts[1].init?.headers).get('Idempotency-Key')).toBe(new Headers(attempts[0].init?.headers).get('Idempotency-Key'))
+    expect(screen.getByRole('link', { name: '查看已创建学习任务' })).toHaveAttribute('href', `/learning/tasks/${taskId}`)
+  })
+
+  it.each(['deployment-disabled', 'source-outdated'] as const)('does not let the accounting exception bypass %s review restrictions', async restriction => {
+    protocolWithRestoredAccounting()
+    if (restriction === 'deployment-disabled') capabilities = { ...capabilities, provider_mode: 'DISABLED', provider_policy: null }
+    else {
+      analysis = { ...analysis, outdated: true, outdated_reasons: ['CASE_CONTEXT_CHANGED'] }
+      plan = { ...plan, can_confirm: false, outdated_reasons: ['CASE_CONTEXT_CHANGED'] }
+    }
+    fetcher()
+    mount()
+    await screen.findByRole('heading', { name: '审核准备计划' })
+    const confirm = await screen.findByRole('button', { name: '获取服务端确认（尚不执行）' })
+    expect(confirm).toBeDisabled()
+    expect(screen.getByRole('button', { name: '提交正式计划' })).toBeDisabled()
+    if (restriction === 'deployment-disabled') expect(screen.getByRole('button', { name: '编辑任务与安排' })).toBeDisabled()
+    expect(writes()).toHaveLength(0)
+  })
+
   it('reaches plans from the real report, edits a draft, confirms exact versions and resolves a 202 to original resource links', async () => {
     fetcher((path, init) => {
       if (path === '/api/plans' && init?.method === 'POST') return Response.json(plan, { status: 201 })

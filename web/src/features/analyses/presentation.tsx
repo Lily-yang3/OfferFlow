@@ -89,19 +89,25 @@ export function SourceLinks({ application, interview }: { application: string; i
   </div>
 }
 
-export function UsageSummary({ run }: { run: Analysis }) {
+export function UsageSummary({ run, usageBlocked }: { run: Analysis; usageBlocked: boolean | undefined }) {
   const demo = run.model_version === 'demo-agent-v1'
+  const unavailable = !demo && usageBlocked !== false
   return <section className="panel analysis-section" aria-labelledby="analysis-usage-title">
     <h2 id="analysis-usage-title">{demo ? '真实记录的模拟用量' : '协议用量与固定费率估算'}</h2>
     <dl className="analysis-metrics">
       <div><dt>已知 · 已结算</dt><dd>{credits(run.usage.settled_micros)}</dd></div>
       <div><dt>处理中预留</dt><dd>{credits(run.usage.reserved_micros)}</dd></div>
       <div><dt>未知 · 仍占额度</dt><dd>{credits(run.usage.unknown_micros)}</dd></div>
-      <div><dt>服务端剩余额度</dt><dd>{credits(run.usage.remaining_micros)} / {credits(run.usage.limit_micros)}</dd></div>
+      <div><dt>{unavailable ? '付费调用准入' : '服务端剩余额度'}</dt><dd>{unavailable
+        ? usageBlocked ? '费用待核对 · 不可继续协议调用' : '尚未核对 · 不显示可用付费额度'
+        : `${credits(run.usage.remaining_micros)} / ${credits(run.usage.limit_micros)}`}</dd></div>
     </dl>
     <p className="field-hint">{demo ? '单位 DEMO_CREDIT，无真实费用。' : run.simulated
       ? '单位 USD，为本机协议桩的测试估算，不是实际费用。' : '单位 USD，按冻结费率与回执估算，不是供应商账单。'}
       未知用量不是零；取消不保证释放已发生的调用、未知费用或名额。</p>
+    {unavailable && <p className="analysis-warning">{usageBlocked
+      ? '恢复后的账本可能缺失已发生用量，上述历史数字只代表备份内记录，不能把差额当作可用付费额度。'
+      : '尚未取得当前费用准入状态；历史账本仍可核对，但不把差额显示为可用付费额度。'}</p>}
     <dl className="analysis-metrics">
       <div><dt>{demo ? '模型调用' : '调用尝试（含预检）'}</dt><dd>{run.usage.calls} / {run.usage.call_limit}</dd></div>
       <div><dt>只读工具调用</dt><dd>{run.activity.tool_calls} / {run.limits.tool_calls}</dd></div>

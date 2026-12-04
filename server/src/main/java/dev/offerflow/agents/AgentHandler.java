@@ -40,7 +40,9 @@ public final class AgentHandler implements JobWorker.Handler {
 			throw failed(lease, new AgentFailure(failure.problem() == ParsingModels.Problem.PRICE_UNKNOWN
 				? Problem.PRICE_UNKNOWN : Problem.BUDGET_EXCEEDED));
 		} catch (AppException unavailable) {
-			if ("REAL_PROVIDER_DISABLED".equals(unavailable.code())) throw failed(lease, new AgentFailure(Problem.PROVIDER_DISABLED));
+			if ("REAL_PROVIDER_DISABLED".equals(unavailable.code()) || UsageBudgetService.RECONCILIATION_REQUIRED.equals(unavailable.code())) {
+				throw failed(lease, new AgentFailure(Problem.PROVIDER_DISABLED));
+			}
 			if (unavailable.status().value() != 404 && unavailable.status().value() != 409) throw unavailable;
 			throw failed(lease, new AgentFailure(Problem.SOURCE_UNAVAILABLE));
 		} finally {
