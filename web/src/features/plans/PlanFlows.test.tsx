@@ -119,6 +119,9 @@ describe('plan review, confirmation and owned request boundaries', () => {
     const events = userEvent.setup()
     mount()
     await screen.findByText(/本页只审核已有报告与计划，不调用供应商/)
+    expect(screen.getByRole('note')).toHaveTextContent(provider === 'DMXAPI'
+      ? '人民币（CNY）数值仅为测试估算' : '美元数值仅为测试估算')
+    expect(screen.getByRole('note')).not.toHaveTextContent(provider === 'DMXAPI' ? '美元' : '人民币')
     await events.click(await screen.findByRole('button', { name: '编辑任务与安排' }))
     await events.clear(screen.getByLabelText('任务名称')); await events.type(screen.getByLabelText('任务名称'), '恢复后人工审核的有效计划')
     await events.click(screen.getByRole('checkbox', { name: /明确采用当前日历版本/ }))
