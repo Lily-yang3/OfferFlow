@@ -108,7 +108,7 @@ export function UsageSummary({ run, usageBlocked }: { run: Analysis; usageBlocke
         : `${credits(run.usage.remaining_micros)} / ${credits(run.usage.limit_micros)}`}</dd></div>
     </dl>
     <p className="field-hint">{demo ? '单位 DEMO_CREDIT，无真实费用。' : run.simulated
-      ? `单位 ${run.usage.currency}，为本机协议桩的合成测试估算，不是实际费用。`
+      ? `单位 ${run.usage.currency}，为本机协议桩的测试估算，不是实际费用。`
       : `单位 ${run.usage.currency}，按冻结费率与回执估算，不是供应商账单。`}
       未知用量不是零；取消不保证释放已发生的调用、未知费用或名额。</p>
     {unavailable && <p className="analysis-warning">{usageBlocked

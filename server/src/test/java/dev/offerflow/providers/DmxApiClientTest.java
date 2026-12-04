@@ -23,6 +23,14 @@ class DmxApiClientTest {
 							assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.DISABLED);
 							assertThat(call.failureCharge(failure.chargedMicros())).isZero();
 						});
+					var media = new dev.offerflow.assets.AssetModels.Media(dev.offerflow.assets.AssetModels.Format.WAV,
+						"a".repeat(64), 100, 1000L, null, null, null);
+					assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() ->
+						client.transcribe(java.nio.file.Path.of("synthetic-original-must-not-be-read.wav"), media, new ProviderCall(() -> {})))
+						.satisfies(failure -> {
+							assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.DISABLED);
+							assertThat(failure.chargedMicros()).isZero();
+						});
 					for (var channel : DmxApiSettings.Channel.values()) {
 						var capability = settings.capability(channel, JSON, true);
 						assertThat(capability.enabled()).isFalse();

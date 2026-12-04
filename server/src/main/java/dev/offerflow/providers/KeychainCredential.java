@@ -68,14 +68,6 @@ final class KeychainCredential {
 					}
 				}
 				read.cancel(true);
-				try {
-					process.getInputStream().close();
-					process.getOutputStream().close();
-				}
-				catch (IOException unavailable) {
-					log.atWarn().addKeyValue("event", "credential_reader_cleanup_failed")
-						.log("The owned credential reader stream could not be closed; no output was logged.");
-				}
 			}
 		} finally {
 			readers.shutdownNow();
@@ -83,8 +75,9 @@ final class KeychainCredential {
 	}
 
 	private static String consume(Process process, long deadline) throws IOException, InterruptedException {
-		var bytes = process.getInputStream().readNBytes(MAX_BYTES + 2);
+		byte[] bytes = null;
 		try {
+			bytes = process.getInputStream().readNBytes(MAX_BYTES + 2);
 			if (bytes.length > MAX_BYTES + 1) throw new Failure(Reason.INVALID_VALUE);
 			if (!process.waitFor(remaining(deadline), TimeUnit.MILLISECONDS)) throw new Failure(Reason.TIMED_OUT);
 			if (process.exitValue() != 0) throw new Failure(process.exitValue() == 44 ? Reason.NOT_FOUND : Reason.ACCESS_DENIED);
@@ -96,7 +89,15 @@ final class KeychainCredential {
 			}
 			return new String(bytes, 0, length, StandardCharsets.US_ASCII);
 		} finally {
-			Arrays.fill(bytes, (byte) 0);
+			if (bytes != null) Arrays.fill(bytes, (byte) 0);
+			// Native pipe close can block too; keep it off the bounded caller.
+			for (var stream : List.of(process.getInputStream(), process.getOutputStream())) {
+				try { stream.close(); }
+				catch (IOException unavailable) {
+					log.atWarn().addKeyValue("event", "credential_reader_cleanup_failed")
+						.log("The owned credential reader stream could not be closed; no output was logged.");
+				}
+			}
 		}
 	}
 

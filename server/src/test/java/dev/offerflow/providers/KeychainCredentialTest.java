@@ -2,9 +2,11 @@ package dev.offerflow.providers;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -88,9 +90,44 @@ class KeychainCredentialTest {
 		assertThat(call.failureCharge(null)).isZero();
 	}
 
+	@Test void blockedNativePipeCleanupCannotHoldTheCallerBeyondItsDeadline() throws Exception {
+		var entered = new CountDownLatch(1);
+		var release = new CountDownLatch(1);
+		var finished = new CountDownLatch(1);
+		var stream = new ByteArrayInputStream("synthetic-credential-not-real\n".getBytes(StandardCharsets.US_ASCII)) {
+			@Override public void close() {
+				entered.countDown();
+				boolean interrupted = false;
+				try {
+					while (release.getCount() != 0) {
+						try { release.await(); }
+						catch (InterruptedException stopped) { interrupted = true; }
+					}
+				} finally {
+					if (interrupted) Thread.currentThread().interrupt();
+					finished.countDown();
+				}
+			}
+		};
+		try {
+			assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
+				assertThatExceptionOfType(KeychainCredential.Failure.class).isThrownBy(() ->
+					new KeychainCredential(() -> completed(stream, 0)).read(true, new ProviderCall(200, () -> {})))
+					.withMessage("TIMED_OUT"));
+			assertThat(entered.getCount()).isZero();
+			assertThat(finished.getCount()).isEqualTo(1);
+		} finally {
+			release.countDown();
+			assertThat(finished.await(1, TimeUnit.SECONDS)).isTrue();
+		}
+	}
+
 	private static Process completed(String output, int exitCode) {
+		return completed(new ByteArrayInputStream(output.getBytes(StandardCharsets.US_ASCII)), exitCode);
+	}
+
+	private static Process completed(InputStream stream, int exitCode) {
 		return new Process() {
-			private final InputStream stream = new ByteArrayInputStream(output.getBytes(StandardCharsets.US_ASCII));
 			@Override public InputStream getInputStream() { return stream; }
 			@Override public InputStream getErrorStream() { return InputStream.nullInputStream(); }
 			@Override public OutputStream getOutputStream() { return OutputStream.nullOutputStream(); }

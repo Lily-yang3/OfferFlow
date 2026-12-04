@@ -107,7 +107,7 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
         onClick={() => { void records.refetch(); void capability.refetch() }}>刷新解析状态</button></div>
     <div className="parsing-boundary" role="note">
       <strong>{provider === 'DEMO' ? '这里不是语音转写或文字识别' : selectedProtocol?.mode === 'LOOPBACK'
-        ? '本机协议桩 · 不是实际识别质量验证' : '外部协议处理 · 内容仍须人工核对'}</strong>
+        ? '本机协议桩 · 不是实际识别质量验证' : provider === 'DMXAPI' ? 'DMXAPI 通道未启用' : '外部协议处理 · 内容仍须人工核对'}</strong>
       <p>{provider === 'DEMO' ? '文本、时间段和页码来自固定模拟规则，与原件内容无关，不能作为面试证据或复盘结论。原件不会发给外部服务。'
         : provider === 'DMXAPI' ? '仅支持音频原件，最多 25 MB；文字没有可靠时间定位。当前只允许本机协议桩，CNY 预留是合成测试额度，音频真实计费契约尚未确认，不会用本地时长推算实际费用。'
           : '将读取并核验这份原件，再发送到明确配置的端点。音频最多 25 MB，图片和 PDF 最多 10 MB，PDF 最多 20 页。返回文字没有可靠时间或页码定位，不会伪造定位。'}</p>
@@ -140,7 +140,8 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
           {scenarios.map(option => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>}
         <label className="parsing-consent"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledgedPolicy(event.target.checked ? policyIdentity : null)} />
           <span>{provider === 'DEMO' ? '我知道结果是模拟内容，不是这份原件的识别结果。'
-            : selectedProtocol?.mode === 'LOOPBACK' ? `我同意将原件发送到本机协议桩；结果和 ${selectedProtocol.currency} 合成估算仅用于本机流程验证。`
+            : selectedProtocol?.mode === 'LOOPBACK' ? `我同意将原件发送到本机协议桩；结果和${selectedProtocol.currency === 'CNY' ? '人民币合成' : '美元'}估算仅用于本机流程验证。`
+              : provider === 'DMXAPI' ? 'DMXAPI 真实音频通道尚未启用；保存密钥或勾选确认不会产生外部调用授权。'
               : '我明确同意将这份原件发送到已配置的 OpenAI 服务，并接受可能产生的费用；结果仍须核对。'}</span></label>
         <button className="button button--small" type="submit" disabled={!acknowledged}>{create.isPending ? '正在提交…' : provider === 'DEMO' ? '开始模拟解析' : '开始协议解析'}</button>
       </fieldset>
@@ -195,7 +196,7 @@ function ParseRecord({ record, owner, timeZone, enabled, usageBlocked, refresh }
       <div><dt>本组调用次数</dt><dd>{record.usage.calls} / {record.usage.call_limit}</dd></div>
     </dl>
     <p className="field-hint">{demo ? '单位为模拟额度，不是人民币或真实账单。'
-      : record.simulated ? `单位 ${record.usage.currency}，本机协议桩的合成测试估算，不是实际费用。`
+      : record.simulated ? `单位 ${record.usage.currency}，本机协议桩的测试估算，不是实际费用。`
         : `单位 ${record.usage.currency}，按冻结费率和回执用量估算，不是供应商账单。`}
       {usageBlocked === true ? '恢复后的账本可能缺失已发生用量，不能把记录内差额当作可用付费额度。'
         : !demo && usageBlocked === undefined ? '尚未取得当前费用准入状态，不能把记录内差额显示为可用付费额度。'

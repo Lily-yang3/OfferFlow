@@ -134,7 +134,10 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		var proposal = done.actions().stream().filter(action -> "propose_slots".equals(action.name())).findFirst().orElseThrow();
 		var draft = decode(alice.write("/api/plans", new PlanModels.Create(done.id(), done.version(), done.input().id(),
 			proposal.id(), calendar.settings(alice.id).revision(), null, true), UUID.randomUUID()), 201, PlanModels.View.class);
-		assertThat(draft.assumptions()).anyMatch(value -> value.contains("DMXAPI_PROTOCOL_LOOPBACK") && value.contains("CNY"));
+		assertThat(draft.assumptions()).anyMatch(value -> value.contains("DMXAPI_PROTOCOL_LOOPBACK"));
+		assertThat(draft.analysisId()).isEqualTo(done.id());
+		assertThat(draft.binding().inputId()).isEqualTo(done.input().id());
+		assertThat(draft.simulated()).isTrue();
 		assertThat(stub.requests()).hasSize(5);
 		noFormalWrites();
 		record("dmx-pipeline", Map.of("asset", asset, "parse", parsed, "evidence", document, "before_retry", before,

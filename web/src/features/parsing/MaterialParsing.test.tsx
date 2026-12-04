@@ -125,6 +125,34 @@ describe('explicit synthetic parsing', () => {
     expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
   })
 
+  it('clears DMX audio consent on a mode change without displaying OpenAI external authorization', async () => {
+    dmxMode = 'LOOPBACK'
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected DMX mode-change request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount({ ...asset, kind: 'AUDIO', file_name: 'synthetic.wav', declared_content_type: 'audio/wav',
+      media: { ...asset.media!, format: 'WAV', duration_millis: 1000, pages: null } })
+    await screen.findByText(/还没有解析演示/)
+    await events.selectOptions(screen.getByLabelText('处理方式'), 'DMXAPI')
+    await events.click(screen.getByRole('checkbox'))
+    expect(screen.getByRole('checkbox')).toBeChecked()
+    dmxMode = 'EXTERNAL'
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    const consent = await screen.findByRole('checkbox', { name: /DMXAPI 真实音频通道尚未启用/ })
+    expect(consent).toBeDisabled()
+    expect(consent).not.toBeChecked()
+    expect(screen.queryByText(/将这份原件发送到已配置的 OpenAI 服务/)).not.toBeInTheDocument()
+    dmxMode = 'LOOPBACK'
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    await screen.findByText(/已显示配置：LOOPBACK/)
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: '开始协议解析' })).toBeDisabled()
+    expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
+  })
+
   it('clears consent when restored accounting blocks the unchanged policy and keeps only historical USD amounts', async () => {
     protocolEnabled = true
     records = [{ ...queued, processor_version: 'openai-file-v1', job: { ...queued.job, processor_version: 'openai-file-v1', state: 'CANCELLED' },
