@@ -6,12 +6,13 @@ import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.jobs.JobWorker;
 import dev.offerflow.providers.OpenAiFileProvider;
+import dev.offerflow.providers.DmxApiAudioProvider;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(ParsingSettings.class)
 public class ParsingConfiguration {
 	@Bean
-	ProviderAdapter demoParsingProvider(OpenAiFileProvider real) { return new ParsingProviders(new DemoProvider(), real); }
+	ProviderAdapter demoParsingProvider(OpenAiFileProvider real, DmxApiAudioProvider dmx) { return new ParsingProviders(new DemoProvider(), real, dmx); }
 
 	@Bean(ParsingService.STEP)
 	JobWorker.Handler parseMaterial(ParsingService parses, UsageBudgetService usage, ProviderAdapter provider, JsonMapper json) {

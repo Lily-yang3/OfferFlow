@@ -18,7 +18,7 @@ public final class ParsingModels {
 	public enum Problem {
 		RATE_LIMITED, TIMEOUT_UNKNOWN, INVALID_RESPONSE, MISSING_CHUNKS, BUDGET_EXCEEDED,
 		PRICE_UNKNOWN, SOURCE_UNAVAILABLE, DISPATCH_FAILED, EXECUTION_FAILED, INPUT_UNAVAILABLE,
-		PROVIDER_DISABLED, REFUSED, REJECTED, INPUT_TOO_LARGE, UNSUPPORTED_MEDIA, USAGE_UNAVAILABLE
+		PROVIDER_DISABLED, REFUSED, REJECTED, INPUT_TOO_LARGE, UNSUPPORTED_MEDIA, USAGE_UNAVAILABLE, CREDENTIAL_UNAVAILABLE
 	}
 	public record Create(@NotNull @Min(0) Long assetVersion, @NotNull Scenario scenario,
 		@JsonInclude(JsonInclude.Include.NON_NULL) @AssertTrue Boolean demoAcknowledged,
@@ -52,5 +52,5 @@ public final class ParsingModels {
 		JobModels.JobView job, Problem problem, Result result, UsageModels.Summary usage, boolean canRetry) {}
 	public record Capabilities(boolean demoEnabled, boolean realProviderEnabled, String processorVersion,
 		String providerMode, String realProcessorVersion, List<String> realMedia, boolean audioTimestampsSupported,
-		ProviderConsent providerPolicy, boolean usageReconciliationRequired) {}
+		ProviderConsent providerPolicy, boolean usageReconciliationRequired, dev.offerflow.providers.DmxApiSettings.Capability dmxapi) {}
 }

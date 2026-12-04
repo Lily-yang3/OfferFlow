@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Owned loopback protocol receipts, not an external provider or recognition-quality oracle. */
 public final class OpenAiFixture implements AutoCloseable {
 	public static final JsonMapper JSON = JsonMapper.builder().propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
-	public record Request(String path, String contentType, byte[] body) {
+	public record Request(String path, String contentType, byte[] body, @com.fasterxml.jackson.annotation.JsonIgnore String authorization) {
 		public JsonNode json() { return JSON.readTree(body); }
 	}
 	public record Reply(int status, String contentType, byte[] body, long delayMillis, String location) {
@@ -41,7 +41,8 @@ public final class OpenAiFixture implements AutoCloseable {
 			try (exchange) {
 				var body = exchange.getRequestBody().readNBytes(OpenAiSettings.MAX_REQUEST_BYTES + 1);
 				if (body.length > OpenAiSettings.MAX_REQUEST_BYTES) throw new IllegalStateException("Fixture request exceeded production bound");
-				var request = new Request(exchange.getRequestURI().getPath(), exchange.getRequestHeaders().getFirst("Content-Type"), body);
+				var request = new Request(exchange.getRequestURI().getPath(), exchange.getRequestHeaders().getFirst("Content-Type"), body,
+					exchange.getRequestHeaders().getFirst("Authorization"));
 				requests.add(request);
 				var reply = responder.reply(request);
 				if (reply.delayMillis() > 0) Thread.sleep(reply.delayMillis());
@@ -70,6 +71,10 @@ public final class OpenAiFixture implements AutoCloseable {
 			"synthetic-responses-model", "SYNTHETIC_USD_RATES_NOT_A_PROVIDER_PRICE", 6000L, 2_000_000L, cachedRate, 8_000_000L,
 			16384, 2048, 1_000_000L, 20_000_000L, 100_000_000L, false, null, null);
 	}
+	public DmxApiSettings dmxSettings() {
+		return new DmxApiSettings(OpenAiSettings.Mode.LOOPBACK, endpoint(), true, true, "synthetic-chat-model", "synthetic-audio-model",
+			3_000_000L, 1_000_000L, 9_000_000L, 16384, 2048, 12345L, 1_000_000L, 20_000_000L, 100_000_000L, false);
+	}
 	public static Reply count(long tokens) { return Reply.json(Map.of("object", "response.input_tokens", "input_tokens", tokens)); }
 	public static Reply text(String text, Long cached) {
 		var response = JSON.createObjectNode().put("status", "completed");
@@ -78,6 +83,15 @@ public final class OpenAiFixture implements AutoCloseable {
 		if (cached != null) details.put("cached_tokens", cached);
 		response.putArray("output").addObject().put("type", "message").put("role", "assistant").put("status", "completed")
 			.putArray("content").addObject().put("type", "output_text").put("text", text);
+		return Reply.json(response);
+	}
+	public static Reply chat(String content, Long cached) {
+		var response = JSON.createObjectNode().put("object", "chat.completion").put("model", "synthetic-chat-model").put("id", "synthetic-completion");
+		var details = response.putObject("usage").put("prompt_tokens", 10).put("completion_tokens", 5).put("total_tokens", 15)
+			.putObject("prompt_tokens_details");
+		if (cached != null) details.put("cached_tokens", cached);
+		response.putArray("choices").addObject().put("finish_reason", "stop")
+			.putObject("message").put("role", "assistant").put("content", content);
 		return Reply.json(response);
 	}
 	public static JsonNode body(Reply reply) { return JSON.readTree(reply.body()); }

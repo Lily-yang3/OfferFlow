@@ -4,8 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 import { z } from 'zod'
-import { consentIdentity } from '../../api/providers'
-import type { ProviderConsent } from '../../api/providers'
+import { analysisProvider, consentIdentity, protocolCapability, providerChoiceSchema, providerEnabled } from '../../api/providers'
+import type { ProviderChoice, ProviderConsent } from '../../api/providers'
 import { ApiError } from '../../api/client'
 import { assetsApi } from '../../api/assets'
 import type { Asset, AssetPage } from '../../api/assets'
@@ -68,9 +68,10 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
     return null
   }
   const original = run ? snapshotInput(run.input) : null
-  const [provider, setProvider] = useState<'DEMO' | 'OPENAI'>(run?.model_version === 'openai-review-v1' ? 'OPENAI' : 'DEMO')
-  const providerAllowed = provider === 'DEMO' ? context.capability?.demo_enabled : context.capability?.real_provider_enabled
-  const policyIdentity = consentIdentity(context.capability?.provider_policy)
+  const [provider, setProvider] = useState<ProviderChoice>(run ? analysisProvider(run.model_version) : 'DEMO')
+  const selectedProtocol = protocolCapability(context.capability, provider)
+  const providerAllowed = providerEnabled(context.capability, provider)
+  const policyIdentity = consentIdentity(selectedProtocol?.policy)
   const [confirmedPolicy, setConfirmedPolicy] = useState<string | null>(null)
   const [selectedContext, setSelectedContext] = useState<ContextChoice | null>(null)
   const [choices, setChoices] = useState<SourceChoice[]>(() => original?.sources.map(source => ({
@@ -140,20 +141,20 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
       : sourceProblems.find(unreadableFailure) ?? sources.find(source => unreadableFailure(source.error))?.error
     if (error) guard.revoke(error)
   }, [assets.error, sourceProblems, sources, guard])
-  const write = useAnalysisCommand<{ input: AnalysisInput; scenario: Analysis['scenario']; provider: 'DEMO' | 'OPENAI'; providerConsent?: ProviderConsent; version?: number }>(
+  const write = useAnalysisCommand<{ input: AnalysisInput; scenario: Analysis['scenario']; provider: ProviderChoice; providerConsent?: ProviderConsent; version?: number }>(
     user.id, guard, analysisKeys.scope(user.id, application.id, interview.id),
     (value, key, signal) => {
       const problem = choices.map((choice, index) => sourceProblem(choice.asset_id, sources[index].data?.asset)).find(Boolean)
       if (problem) throw problem
-      if (value.provider === 'OPENAI' && !value.providerConsent) throw new Error('原请求缺少明确的协议配置同意。')
+      if (value.provider !== 'DEMO' && !value.providerConsent) throw new Error('原请求缺少明确的协议配置同意。')
       if (run) {
         if (value.version === undefined) throw new Error('请明确选择要补充的运行版本。')
-        return analysesApi.resume(user.id, run.id, value.provider === 'OPENAI'
+        return analysesApi.resume(user.id, run.id, value.provider !== 'DEMO'
           ? { input: value.input, version: value.version, real_acknowledged: true, provider_consent: value.providerConsent! }
           : { input: value.input, version: value.version, demo_acknowledged: true }, key, signal)
       }
-      return analysesApi.create(user.id, value.provider === 'OPENAI'
-        ? { application_id: application.id, interview_id: interview.id, input: value.input, scenario: 'SUCCESS', provider: 'OPENAI', real_acknowledged: true, provider_consent: value.providerConsent! }
+      return analysesApi.create(user.id, value.provider !== 'DEMO'
+        ? { application_id: application.id, interview_id: interview.id, input: value.input, scenario: 'SUCCESS', provider: value.provider, real_acknowledged: true, provider_consent: value.providerConsent! }
         : { application_id: application.id, interview_id: interview.id, input: value.input, scenario: value.scenario, demo_acknowledged: true }, key, signal)
     },
     value => {
@@ -194,7 +195,7 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
     setInputError(null)
     try {
       if (!enabled() || !providerAllowed || (run && !run.can_resume)) throw new Error('服务端当前未允许此操作，请核对能力与运行状态。')
-      if (provider === 'OPENAI' && (!policyIdentity || confirmedPolicy !== policyIdentity)) throw new Error('协议模式或策略已变化，请重新明确确认。')
+      if (provider !== 'DEMO' && (!policyIdentity || confirmedPolicy !== policyIdentity)) throw new Error('协议模式或策略已变化，请重新明确确认。')
       if (!selectedContext || !contextMatches || context.checkingContext) throw new Error('请明确确认当前投递、面试和资料版本。')
       if (assets.isFetching || assets.isError || choices.some((choice, index) => !sourceMatches(choice, index))) {
         throw new Error('请逐项明确选择当前证据版本，或明确留待补充；读取失败、核对中或旧来源不能提交。')
@@ -207,8 +208,8 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
         calendar_from: chooseTime(values.from, user.time_zone, values.fromOffset, '范围开始时间'),
         calendar_to: chooseTime(values.to, user.time_zone, values.toOffset, '范围结束时间'),
       })
-      write.mutate({ input, scenario: provider === 'OPENAI' ? 'SUCCESS' : values.scenario, provider,
-        providerConsent: provider === 'OPENAI' ? context.capability?.provider_policy ?? undefined : undefined, version: selectedContext?.run })
+      write.mutate({ input, scenario: provider !== 'DEMO' ? 'SUCCESS' : values.scenario, provider,
+        providerConsent: selectedProtocol?.policy ?? undefined, version: selectedContext?.run })
     } catch (error) {
       if (error instanceof z.ZodError) setInputError(new Error(error.issues[0]?.message ?? '请检查复盘输入。'))
       else if (error instanceof Error) setInputError(error)
@@ -228,16 +229,19 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
     <form className="form-stack" onSubmit={form.handleSubmit(submit)} noValidate>
       <label>复盘处理方式<select value={provider} disabled={Boolean(run) || write.isPending || uncertain || !context.commandsAllowed}
         onChange={event => {
-          setProvider(z.enum(['DEMO', 'OPENAI']).parse(event.target.value)); form.setValue('acknowledged', false); form.setValue('scenario', 'SUCCESS')
+          setProvider(providerChoiceSchema.parse(event.target.value)); form.setValue('acknowledged', false); form.setValue('scenario', 'SUCCESS')
         }}>
         <option value="DEMO">确定性模拟（默认）</option>
         <option value="OPENAI" disabled={!context.capability?.real_provider_enabled}>OpenAI 协议（{context.capability?.provider_mode === 'LOOPBACK'
           ? '本机协议桩' : context.capability?.provider_mode === 'EXTERNAL' ? '外部服务' : '未启用'}）</option>
+        <option value="DMXAPI" disabled={!context.capability?.dmxapi.enabled}>DMXAPI 文字（{context.capability?.dmxapi.enabled ? '本机协议桩' : '未启用'}）</option>
       </select></label>
       {provider === 'OPENAI' && <p className="analysis-warning">会发送所选文本及最多 4 张已核验图片（每张 10 MB、合计 20 MB）。
         本机桩仅验证协议，不证明模型质量。真实外部处理可能产生费用；预算是冻结费率估算，不是供应商账单。工具只读，任何输出都不能授权正式写入。</p>}
-      {provider === 'OPENAI' && context.capability?.provider_policy && <p className="field-hint" style={{ overflowWrap: 'anywhere' }}>
-        已显示配置：{context.capability.provider_policy.mode} · {context.capability.provider_policy.policy_id}。模式或策略变化后必须重新确认。</p>}
+      {provider === 'DMXAPI' && <p className="analysis-warning">仅发送明确选定的文字，不附带图片、PDF 或音频原件。
+        本机 Chat 协议桩与 CNY 合成计价不证明实际模型能力或真实费率；真实计费契约未确认前外部调用保持关闭。工具只读，任何输出都不能授权正式写入。</p>}
+      {provider !== 'DEMO' && selectedProtocol?.policy && <p className="field-hint" style={{ overflowWrap: 'anywhere' }}>
+        已显示配置：{selectedProtocol.policy.mode} · {selectedProtocol.policy.policy_id}。模式或策略变化后必须重新确认。</p>}
       <fieldset className="form-stack" disabled={frozen}>
         <label>复盘目标<textarea rows={3} maxLength={2000} {...form.register('goal')} />
           <FieldError message={form.formState.errors.goal?.message} /></label>
@@ -313,7 +317,8 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
           onChange: event => setConfirmedPolicy(event.target.checked ? policyIdentity : null),
         })} />
           {provider === 'DEMO' ? '我确认这是确定性模拟，无真实模型或识别质量保证，无真实费用，也不会写入正式任务、日程或提醒。'
-            : context.capability?.provider_mode === 'LOOPBACK' ? '我明确同意向本机协议桩发送上述输入；测试响应不是实际模型结论，不授权正式写入。'
+            : selectedProtocol?.mode === 'LOOPBACK' ? '我明确同意向本机协议桩发送上述输入；测试响应不是实际模型结论，不授权正式写入。'
+              : provider === 'DMXAPI' ? 'DMXAPI 真实通道尚未启用；保存密钥或勾选确认不会产生外部调用授权。'
               : '我明确同意向已配置的 OpenAI 服务发送上述文本与图片，并接受可能的费用；结果需要人工核对，不授权正式写入。'}</label>
         <FieldError message={form.formState.errors.acknowledged?.message} />
         <div className="form-actions"><button className="button" type="submit"

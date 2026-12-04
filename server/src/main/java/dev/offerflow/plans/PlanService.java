@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.*;
 import org.springframework.validation.annotation.Validated;
 import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.agents.AgentModels;
-import dev.offerflow.agents.AgentRules;
 import dev.offerflow.providers.ProviderChoice;
 import dev.offerflow.calendar.CalendarService;
 import dev.offerflow.common.*;
@@ -42,7 +41,7 @@ public class PlanService {
 		if (!candidate.equals(previous)) return get(owner, previous);
 		var context = sources.lock(owner, request.analysisId());
 		var analysis = context.analysis();
-		if (!ProviderChoice.acknowledged(AgentRules.VERSION.equals(analysis.modelVersion()) ? ProviderChoice.DEMO : ProviderChoice.OPENAI,
+		if (!ProviderChoice.acknowledged(ProviderChoice.review(analysis.modelVersion()),
 				request.demoAcknowledged(), request.sourceAcknowledged())) throw ApprovalPolicy.conflict("SOURCE_ACKNOWLEDGEMENT_REQUIRED");
 		if (!analysis.input().id().equals(request.inputId())) throw ApprovalPolicy.conflict("PLAN_INPUT_CHANGED");
 		if (analysis.version() != request.analysisVersion()) throw ApprovalPolicy.conflict("PLAN_SOURCE_CHANGED");

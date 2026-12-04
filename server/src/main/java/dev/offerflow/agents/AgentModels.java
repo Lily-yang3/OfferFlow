@@ -25,7 +25,8 @@ public final class AgentModels {
 		MODEL_LIMIT, TOOL_LIMIT, ACTIVE_TIME_LIMIT, BUDGET_EXCEEDED, CONCURRENCY_LIMIT,
 		PRICE_UNKNOWN, TIMEOUT_UNKNOWN, INVALID_STRUCTURE, INVALID_CITATION, TOOL_NOT_ALLOWED,
 		INVALID_TOOL_ARGUMENTS, UNSUPPORTED_CAPABILITY, SOURCE_OUTDATED, SOURCE_UNAVAILABLE,
-		INPUT_UNAVAILABLE, EXECUTION_FAILED, DISPATCH_FAILED, PROVIDER_DISABLED, REFUSED, REJECTED, INPUT_TOO_LARGE, RATE_LIMITED
+		INPUT_UNAVAILABLE, EXECUTION_FAILED, DISPATCH_FAILED, PROVIDER_DISABLED, REFUSED, REJECTED, INPUT_TOO_LARGE, RATE_LIMITED,
+		CREDENTIAL_UNAVAILABLE
 	}
 
 	public record Selection(@NotNull UUID assetId, UUID revisionId, @NotNull Boolean required) {}
@@ -105,7 +106,8 @@ public final class AgentModels {
 		UsageModels.Summary usage, Activity activity, Limits limits, List<ActionView> actions, boolean canRetry, boolean canResume) {}
 	public record Capabilities(boolean demoEnabled, boolean realProviderEnabled, boolean springAiIntegrated,
 		String adapter, String modelVersion, boolean imageInspectionSupported, List<String> tools, Limits defaults,
-		String providerMode, String realModelVersion, int realImageLimit, ProviderConsent providerPolicy, boolean usageReconciliationRequired) {}
+		String providerMode, String realModelVersion, int realImageLimit, ProviderConsent providerPolicy, boolean usageReconciliationRequired,
+		dev.offerflow.providers.DmxApiSettings.Capability dmxapi) {}
 	public record HistoryItem(UUID id, int sequence, InputRow input, JobModels.JobView job, Outcome outcome,
 		boolean outdated, List<String> outdatedReasons) {}
 	public record DerivedReference(UUID runId, UUID inputId, UUID jobId, UUID jobInputId, long jobInputRevision) {}

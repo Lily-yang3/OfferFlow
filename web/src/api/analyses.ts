@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { capabilityPolicyMatches, providerConsentSchema } from './providers'
+import { capabilityPolicyMatches, dmxCapabilitySchema, providerConsentSchema } from './providers'
 import type { components } from './schema'
 import { ApiError, json, owned, query } from './client'
 import { processingJobSchema } from './assets'
@@ -19,7 +19,7 @@ export type AnalysisEvent = Schemas['AnalysisEvent']
 const uuid = z.uuid()
 const count = z.int().nonnegative()
 const timestamp = z.iso.datetime({ offset: true })
-const modelVersion = z.enum(['demo-agent-v1', 'openai-review-v1'])
+const modelVersion = z.enum(['demo-agent-v1', 'openai-review-v1', 'dmxapi-review-v1'])
 export const eventCursor = z.string().regex(/^(0|[1-9][0-9]{0,18})$/)
   .pipe(z.string().refine(value => BigInt(value) <= 9223372036854775807n))
 export const analysisEvent = z.strictObject({
@@ -41,7 +41,7 @@ const problem = z.enum([
   'MODEL_LIMIT', 'TOOL_LIMIT', 'ACTIVE_TIME_LIMIT', 'BUDGET_EXCEEDED', 'CONCURRENCY_LIMIT', 'PRICE_UNKNOWN',
   'TIMEOUT_UNKNOWN', 'INVALID_STRUCTURE', 'INVALID_CITATION', 'TOOL_NOT_ALLOWED', 'INVALID_TOOL_ARGUMENTS',
   'UNSUPPORTED_CAPABILITY', 'SOURCE_OUTDATED', 'SOURCE_UNAVAILABLE', 'INPUT_UNAVAILABLE', 'EXECUTION_FAILED', 'DISPATCH_FAILED',
-  'PROVIDER_DISABLED', 'REFUSED', 'REJECTED', 'INPUT_TOO_LARGE', 'RATE_LIMITED',
+  'PROVIDER_DISABLED', 'REFUSED', 'REJECTED', 'INPUT_TOO_LARGE', 'RATE_LIMITED', 'CREDENTIAL_UNAVAILABLE',
 ]).nullable() satisfies z.ZodType<Schemas['AgentProblem']>
 const limits = z.object({
   model_requests: z.literal(8), tool_calls: z.literal(20), active_millis: z.literal(180000),
@@ -53,6 +53,7 @@ const capabilities = z.object({
   tools: z.array(z.enum(['get_case_context', 'search_evidence', 'get_evidence_detail', 'get_calendar', 'propose_slots', 'get_learning_history'])),
   defaults: limits, provider_mode: z.enum(['DISABLED', 'LOOPBACK', 'EXTERNAL']), real_model_version: z.literal('openai-review-v1'),
   real_image_limit: z.literal(4), provider_policy: providerConsentSchema.nullable(), usage_reconciliation_required: z.boolean(),
+  dmxapi: dmxCapabilitySchema.extend({ model_version: z.literal('dmxapi-review-v1') }),
 }).refine(capabilityPolicyMatches, { message: '协议能力与所显示的配置身份不一致。' }) satisfies z.ZodType<AgentCapabilities>
 
 export const analysisInputSchema = z.object({
@@ -109,7 +110,7 @@ const action = z.object({
   reservation_id: uuid.nullable(), elapsed_millis: count.max(30000).nullable(), started_at: timestamp,
 }) satisfies z.ZodType<AnalysisAction>
 const usage = z.object({
-  currency: z.enum(['DEMO_CREDIT', 'USD']), limit_micros: count.min(1), settled_micros: count, reserved_micros: count,
+  currency: z.enum(['DEMO_CREDIT', 'USD', 'CNY']), limit_micros: count.min(1), settled_micros: count, reserved_micros: count,
   unknown_micros: count, calls: count.max(8), call_limit: z.literal(8), remaining_micros: count,
 }).refine(value => value.settled_micros + value.reserved_micros + value.unknown_micros + value.remaining_micros === value.limit_micros) satisfies z.ZodType<Schemas['AgentUsage']>
 
@@ -131,7 +132,7 @@ const analysis = z.object({
   limits, actions: z.array(action).max(28), can_retry: z.boolean(), can_resume: z.boolean(),
 }).refine(value => value.input.run_id === value.id && value.job.operation === 'agent.review'
   && (value.model_version === 'demo-agent-v1' ? value.simulated && value.usage.currency === 'DEMO_CREDIT' && value.usage.limit_micros === 8000000
-    : value.usage.currency === 'USD')
+    : value.usage.currency === (value.model_version === 'dmxapi-review-v1' ? 'CNY' : 'USD'))
   && (!value.report || (value.state === 'COMPLETED' && value.job.input_available
     && value.report.model_version === value.model_version && value.report.simulated === value.simulated))
   && value.activity.active_millis + value.activity.held_millis + value.activity.unknown_millis <= value.limits.active_millis

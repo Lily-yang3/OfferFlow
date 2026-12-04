@@ -86,19 +86,24 @@ function confirmations(path: string, init?: RequestInit) {
   return null
 }
 
-function protocolWithRestoredAccounting() {
+function protocolWithRestoredAccounting(provider: 'OPENAI' | 'DMXAPI' = 'OPENAI') {
   const original = fixtureRun()
-  analysis = { ...original, model_version: 'openai-review-v1', job: { ...original.job, processor_version: 'openai-review-v1' },
-    report: { ...fixtureReport, model_version: 'openai-review-v1' },
-    usage: { currency: 'USD', limit_micros: 1_000_000, settled_micros: 255, reserved_micros: 0, unknown_micros: 0,
+  const version = provider === 'OPENAI' ? 'openai-review-v1' : 'dmxapi-review-v1'
+  analysis = { ...original, model_version: version, job: { ...original.job, processor_version: version },
+    report: { ...fixtureReport, model_version: version },
+    usage: { currency: provider === 'OPENAI' ? 'USD' : 'CNY', limit_micros: 1_000_000, settled_micros: 255, reserved_micros: 0, unknown_micros: 0,
       remaining_micros: 999745, calls: 5, call_limit: 8 } }
-  capabilities = { ...fixtureCapabilities, provider_mode: 'LOOPBACK',
+  capabilities = provider === 'OPENAI' ? { ...fixtureCapabilities, provider_mode: 'LOOPBACK',
     provider_policy: { mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` }, usage_reconciliation_required: true }
+    : { ...fixtureCapabilities, demo_enabled: false, usage_reconciliation_required: true,
+      dmxapi: { mode: 'LOOPBACK', configured: true, enabled: false, model_version: 'dmxapi-review-v1', model: 'synthetic-chat-model',
+        currency: 'CNY', policy: { mode: 'LOOPBACK', policy_id: `dmxapi-${'d'.repeat(40)}` },
+        unavailable_reason: 'RECOVERY_USAGE_RECONCILIATION_REQUIRED' } }
 }
 
 describe('plan review, confirmation and owned request boundaries', () => {
-  it('edits, explicitly confirms and submits an existing protocol plan despite the fee gate, replaying only the original uncertain commit', async () => {
-    protocolWithRestoredAccounting()
+  it.each(['OPENAI', 'DMXAPI'] as const)('edits, confirms and submits an existing %s plan despite the fee gate, replaying only the original uncertain commit', async provider => {
+    protocolWithRestoredAccounting(provider)
     fetcher((path, init) => {
       if (path === `/api/plans/${planId}` && init?.method === 'PUT') {
         plan = { ...plan, items: body({ init }).items, revision: 1, binding: { ...plan.binding, plan_revision: 1, actions_sha256: '9'.repeat(64) } }
@@ -131,9 +136,13 @@ describe('plan review, confirmation and owned request boundaries', () => {
     expect(screen.getByRole('link', { name: '查看已创建学习任务' })).toHaveAttribute('href', `/learning/tasks/${taskId}`)
   })
 
-  it.each(['deployment-disabled', 'source-outdated'] as const)('does not let the accounting exception bypass %s review restrictions', async restriction => {
-    protocolWithRestoredAccounting()
-    if (restriction === 'deployment-disabled') capabilities = { ...capabilities, provider_mode: 'DISABLED', provider_policy: null }
+  it.each((['OPENAI', 'DMXAPI'] as const).flatMap(provider =>
+    (['deployment-disabled', 'source-outdated'] as const).map(restriction => ({ provider, restriction }))))
+  ('$provider does not let the accounting exception bypass $restriction review restrictions', async ({ provider, restriction }) => {
+    protocolWithRestoredAccounting(provider)
+    if (restriction === 'deployment-disabled') capabilities = provider === 'OPENAI'
+      ? { ...capabilities, provider_mode: 'DISABLED', provider_policy: null }
+      : { ...capabilities, dmxapi: { ...fixtureCapabilities.dmxapi } }
     else {
       analysis = { ...analysis, outdated: true, outdated_reasons: ['CASE_CONTEXT_CHANGED'] }
       plan = { ...plan, can_confirm: false, outdated_reasons: ['CASE_CONTEXT_CHANGED'] }

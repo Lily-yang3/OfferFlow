@@ -15,6 +15,35 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class UsageBudgetServiceTest {
+	@Test void cnyQuotesHaveAnIndependentStableNamespaceButCannotEscapeRestoredAccounting() throws Exception {
+		try (var stub = new OpenAiFixture()) {
+			var settings = stub.dmxSettings();
+			var quote = settings.reviewQuote(OpenAiFixture.JSON);
+			assertThat(UsageBudgetRules.reserve(quote)).isEqualTo(67584);
+			assertThat(quote.budgetScope()).isEqualTo("dmxapi-loopback");
+			var crossed = new Quote("CNY", stub.settings().reviewQuote(OpenAiFixture.JSON).priceVersion(), 1L,
+				quote.maximumUnits(), quote.limits(), quote.policyJson(), quote.budgetScope());
+			assertThatExceptionOfType(ParsingFailure.class).isThrownBy(() -> UsageBudgetRules.reserve(crossed));
+			var mapper = mock(UsageMapper.class);
+			var clock = mock(JobMapper.class);
+			var process = mock(LocalUsageProcess.class);
+			var recovery = mock(RecoveryJournal.class);
+			when(recovery.usageReconciliationRequired()).thenReturn(true);
+			for (var date : new String[]{"2026-12-04T23:59:59Z", "2026-12-05T00:00:01Z"}) {
+				when(clock.now()).thenReturn(Instant.parse(date));
+				var restarted = new UsageBudgetService(mapper, clock, process, recovery);
+				assertThatExceptionOfType(AppException.class).isThrownBy(() ->
+					restarted.reserve(mock(ParsingModels.Row.class), quote, mock(JobModels.Lease.class)))
+					.satisfies(failure -> assertThat(failure.code()).isEqualTo(UsageBudgetService.RECONCILIATION_REQUIRED));
+				assertThatExceptionOfType(AppException.class).isThrownBy(() ->
+					restarted.reserveAgent(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, quote, mock(JobModels.Lease.class)))
+					.satisfies(failure -> assertThat(failure.status().value()).isEqualTo(503));
+			}
+			verifyNoInteractions(mapper, clock, process);
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
 	@ParameterizedTest @EnumSource(value = OpenAiSettings.Mode.class, names = {"LOOPBACK", "EXTERNAL"})
 	void restoredAccountingDeniesBothReservationsBeforeAnyDailyBudgetOrSlotIsTouched(OpenAiSettings.Mode mode) throws Exception {
 		try (var stub = new OpenAiFixture()) {

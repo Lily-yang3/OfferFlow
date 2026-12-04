@@ -2,6 +2,7 @@ package dev.offerflow.providers;
 
 import java.util.List;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import dev.offerflow.agents.AgentRules;
 
@@ -9,7 +10,15 @@ final class OpenAiReviewSchema {
 	private OpenAiReviewSchema() {}
 
 	static void configure(ObjectNode request, JsonMapper json, boolean simulated) {
-		var tools = request.putArray("tools");
+		request.set("tools", tools(json));
+		request.put("parallel_tool_calls", false).put("tool_choice", "auto");
+		var format = request.putObject("text").putObject("format").put("type", "json_schema")
+			.put("name", "review_decision").put("strict", true);
+		format.set("schema", decision(json, OpenAiSettings.REVIEW_VERSION, simulated, false));
+	}
+
+	static ArrayNode tools(JsonMapper json) {
+		var tools = json.createArrayNode();
 		for (var name : AgentRules.TOOLS) {
 			var tool = tools.addObject().put("type", "function").put("name", name).put("strict", true)
 				.put("description", "Read-only, owner- and input-bound application operation. It cannot authorize or perform writes.");
@@ -39,14 +48,29 @@ final class OpenAiReviewSchema {
 			}
 			requireAll(parameters);
 		}
-		request.put("parallel_tool_calls", false).put("tool_choice", "auto");
-		var format = request.putObject("text").putObject("format").put("type", "json_schema")
-			.put("name", "review_decision").put("strict", true);
+		return tools;
+	}
+
+	static ObjectNode decision(JsonMapper json, String version, boolean simulated, boolean businessTools) {
 		var schema = object(json);
-		format.set("schema", schema);
 		var properties = schema.putObject("properties");
-		properties.putObject("kind").put("type", "string").putArray("enum").add("CONTINUE").add("WAIT").add("REPORT");
-		properties.putObject("tools").put("type", "null");
+		var kinds = properties.putObject("kind").put("type", "string").putArray("enum").add("CONTINUE").add("WAIT").add("REPORT");
+		if (!businessTools) properties.putObject("tools").put("type", "null");
+		else {
+			kinds.add("TOOLS");
+			var alternatives = properties.putObject("tools").putArray("anyOf");
+			alternatives.addObject().put("type", "null");
+			var choices = alternatives.addObject().put("type", "array").put("minItems", 1).put("maxItems", 5)
+				.putObject("items").putArray("anyOf");
+			for (var tool : tools(json)) {
+				var choice = object(json);
+				var fields = choice.putObject("properties");
+				fields.putObject("name").put("type", "string").putArray("enum").add(tool.path("name").asString());
+				fields.set("arguments", tool.path("parameters").deepCopy());
+				requireAll(choice);
+				choices.add(choice);
+			}
+		}
 		var reports = properties.putObject("report").putArray("anyOf");
 		reports.addObject().put("type", "null");
 		reports.addObject().put("$ref", "#/$defs/report");
@@ -73,7 +97,7 @@ final class OpenAiReviewSchema {
 		var report = object(json);
 		var reportProperties = report.putObject("properties");
 		reportProperties.putObject("schema_version").put("type", "integer").putArray("enum").add(1);
-		reportProperties.putObject("model_version").put("type", "string").putArray("enum").add(OpenAiSettings.REVIEW_VERSION);
+		reportProperties.putObject("model_version").put("type", "string").putArray("enum").add(version);
 		reportProperties.putObject("simulated").put("type", "boolean").putArray("enum").add(simulated);
 		for (var field : List.of("observations", "inferences", "recommendations")) {
 			array(reportProperties, field, "#/$defs/statement", 1, field.equals("recommendations") ? 10 : 12);
@@ -83,6 +107,7 @@ final class OpenAiReviewSchema {
 		array(reportProperties, "sources", "#/$defs/citation", 1, 20);
 		requireAll(report);
 		definitions.set("report", report);
+		return schema;
 	}
 
 	private static ObjectNode object(JsonMapper json) { return json.createObjectNode().put("type", "object").put("additionalProperties", false); }

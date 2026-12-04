@@ -140,7 +140,8 @@ class ParsingAdmissionTest {
 			when(protocolSettings.enabled()).thenReturn(protocol);
 			var usage = new UsageBudgetService(ledger, jobMapper, mock(LocalUsageProcess.class), recovery);
 			var service = new ParsingService(parses, assetMapper, assets, jobMapper, jobs, ledger, usage,
-				mock(IdempotencyMapper.class), new ParsingSettings(true), provider, json, protocolSettings);
+				mock(IdempotencyMapper.class), new ParsingSettings(true), provider, json, protocolSettings,
+				mock(dev.offerflow.providers.DmxApiSettings.class));
 			handler = new ParsingHandler(service, usage, provider, json);
 		}
 

@@ -152,6 +152,7 @@
 						<exclude>**/AgentMigrationIT.java</exclude>
 						<exclude>**/OpenAiPipelineIT.java</exclude>
 						<exclude>**/OpenAiMigrationIT.java</exclude>
+						<exclude>**/DmxApiMigrationIT.java</exclude>
 						<exclude>**/PlanCoreIT.java</exclude>
 						<exclude>**/PlanConcurrencyIT.java</exclude>
 						<exclude>**/PlanCleanupIT.java</exclude>

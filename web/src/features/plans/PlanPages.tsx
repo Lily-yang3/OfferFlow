@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { api, ApiError } from '../../api/client'
 import type { Application, Interview, User } from '../../api/client'
 import { analysesApi } from '../../api/analyses'
+import { analysisProvider, providerConfigured } from '../../api/providers'
 import type { Analysis } from '../../api/analyses'
 import { plansApi } from '../../api/plans'
 import type { CreatePlan, Plan } from '../../api/plans'
@@ -75,9 +76,7 @@ function PlanContent({ scope, id, user, guard }: { scope: PlanScope; id?: string
   const base = `/applications/${scope.application}/interviews/${scope.interview}/analyses/${scope.analysis}/plans`
   if (context.isPending) return <main className="page narrow-page"><Loading text="正在核对计划来源与账号…" /></main>
   if (!context.data) return <main className="page narrow-page"><PlanError error={context.error} retry={() => { void context.refetch() }} /></main>
-  const configured = capability.isSuccess && (context.data.analysis.model_version === 'demo-agent-v1'
-    ? capability.data.demo_enabled : capability.data.real_provider_enabled
-      || (capability.data.usage_reconciliation_required && capability.data.provider_mode !== 'DISABLED'))
+  const configured = capability.isSuccess && providerConfigured(capability.data, analysisProvider(context.data.analysis.model_version))
   const value: PlanContext = { scope, guard, user, ...context.data, base,
     commandsAllowed: context.isSuccess && configured && !capability.isFetching,
     checking: context.isFetching, readError: context.error, reload: () => { void context.refetch() } }
@@ -91,7 +90,7 @@ function PlanContent({ scope, id, user, guard }: { scope: PlanScope; id?: string
     {capability.isPending && <Loading text="正在读取处理能力…" />}
     {capability.isSuccess && !configured
       && <p className="plan-warning">当前部署未开启此来源的处理方式，新增草稿、确认和正式提交入口不可用。已有记录可只读核对。</p>}
-    {capability.data?.usage_reconciliation_required && value.analysis.model_version === 'openai-review-v1'
+    {capability.data?.usage_reconciliation_required && value.analysis.model_version !== 'demo-agent-v1'
       && <p className="plan-warning" role="status">恢复后的费用账本完整性未确认，新的协议调用仍被阻断。
         本页只审核已有报告与计划，不调用供应商；部署仍启用且来源、版本、日历和明确确认都有效时，可继续审核与正式提交。</p>}
     {id ? <PlanDetail context={value} id={id} /> : <PlanList context={value} />}

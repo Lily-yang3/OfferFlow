@@ -30,7 +30,7 @@ public final class ParsingHandler implements JobWorker.Handler {
 		catch (ParsingFailure failure) { throw failed(lease, failure); }
 		var reservation = prepared.reservation();
 		var source = prepared.source();
-		var real = OpenAiSettings.PARSE_VERSION.equals(source.row().processorVersion());
+		var real = dev.offerflow.providers.ProviderChoice.parsing(source.row().processorVersion()).protocol();
 		var call = real ? new ProviderCall(OpenAiSettings.CALL_MILLIS, () -> parses.fence(lease, source)) : null;
 		ProviderResult response;
 		try {

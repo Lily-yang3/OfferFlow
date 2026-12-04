@@ -1887,12 +1887,28 @@ export interface components {
             mode: "LOOPBACK" | "EXTERNAL";
             policy_id: string;
         };
+        /** @description Independent DMX channel, disabled by default. This release only admits explicit local synthetic fixtures. EXTERNAL remains CONTRACT_UNVERIFIED regardless of flags, budget or keychain-read approval; capability reads never access a credential. Configured existing-result review is distinct from permission to send another request. */
+        DmxApiCapability: {
+            /** @enum {string} */
+            mode: "DISABLED" | "LOOPBACK" | "EXTERNAL";
+            configured: boolean;
+            enabled: boolean;
+            /** @enum {string} */
+            model_version: "dmxapi-review-v1" | "dmxapi-audio-v1";
+            model: string | null;
+            /** @constant */
+            currency: "CNY";
+            policy: components["schemas"]["ProviderConsent"] | null;
+            /** @enum {string|null} */
+            unavailable_reason: null | "DISABLED" | "CONTRACT_UNVERIFIED" | "RECOVERY_USAGE_RECONCILIATION_REQUIRED";
+        };
         AgentCapabilities: {
             demo_enabled: boolean;
-            /** @description Protocol sending is configured and not blocked by recovery accounting. LOOPBACK is a fixture */
+            /** @description OpenAI protocol sending is configured and not blocked by recovery accounting. This legacy field does not describe DMX. LOOPBACK is a fixture */
             real_provider_enabled: boolean;
-            /** @description Managed recovery may have lost post-backup usage. All new USD protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503). UTC-day changes */
+            /** @description Managed recovery may have lost post-backup usage. All new USD/CNY protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503) */
             usage_reconciliation_required: boolean;
+            dmxapi: components["schemas"]["DmxApiCapability"];
             /** @constant */
             spring_ai_integrated: false;
             /** @constant */
@@ -1953,9 +1969,9 @@ export interface components {
              * @description Omission selects DEMO for backward compatibility.
              * @enum {string}
              */
-            provider?: "DEMO" | "OPENAI";
+            provider?: "DEMO" | "OPENAI" | "DMXAPI";
             /**
-             * @description Explicit consent for configured protocol calls with selected text/images; not formal-write authorization.
+             * @description Explicit channel-bound consent. OpenAI may send selected text/images; DMX review sends selected text only. Neither authorizes formal writes.
              * @constant
              */
             real_acknowledged?: true;
@@ -1964,8 +1980,8 @@ export interface components {
             /** @constant */
             provider?: "DEMO";
         } | {
-            /** @constant */
-            provider: "OPENAI";
+            /** @enum {unknown} */
+            provider: "OPENAI" | "DMXAPI";
             /** @constant */
             scenario?: "SUCCESS";
         });
@@ -2011,7 +2027,7 @@ export interface components {
             /** @constant */
             schema_version: 1;
             /** @enum {string} */
-            model_version: "demo-agent-v1" | "openai-review-v1";
+            model_version: "demo-agent-v1" | "openai-review-v1" | "dmxapi-review-v1";
             /** @description Always true for demo and loopback; false only for an externally configured protocol result */
             simulated: boolean;
             observations: components["schemas"]["ReviewStatement"][];
@@ -2021,7 +2037,7 @@ export interface components {
             sources: components["schemas"]["ReviewCitation"][];
         };
         /** @enum {string|null} */
-        AgentProblem: null | "MODEL_LIMIT" | "TOOL_LIMIT" | "ACTIVE_TIME_LIMIT" | "BUDGET_EXCEEDED" | "CONCURRENCY_LIMIT" | "PRICE_UNKNOWN" | "TIMEOUT_UNKNOWN" | "INVALID_STRUCTURE" | "INVALID_CITATION" | "TOOL_NOT_ALLOWED" | "INVALID_TOOL_ARGUMENTS" | "UNSUPPORTED_CAPABILITY" | "SOURCE_OUTDATED" | "SOURCE_UNAVAILABLE" | "INPUT_UNAVAILABLE" | "EXECUTION_FAILED" | "DISPATCH_FAILED" | "PROVIDER_DISABLED" | "REFUSED" | "REJECTED" | "INPUT_TOO_LARGE" | "RATE_LIMITED";
+        AgentProblem: null | "MODEL_LIMIT" | "TOOL_LIMIT" | "ACTIVE_TIME_LIMIT" | "BUDGET_EXCEEDED" | "CONCURRENCY_LIMIT" | "PRICE_UNKNOWN" | "TIMEOUT_UNKNOWN" | "INVALID_STRUCTURE" | "INVALID_CITATION" | "TOOL_NOT_ALLOWED" | "INVALID_TOOL_ARGUMENTS" | "UNSUPPORTED_CAPABILITY" | "SOURCE_OUTDATED" | "SOURCE_UNAVAILABLE" | "INPUT_UNAVAILABLE" | "EXECUTION_FAILED" | "DISPATCH_FAILED" | "PROVIDER_DISABLED" | "REFUSED" | "REJECTED" | "INPUT_TOO_LARGE" | "RATE_LIMITED" | "CREDENTIAL_UNAVAILABLE";
         AnalysisAction: {
             /** Format: uuid */
             id: string;
@@ -2041,10 +2057,10 @@ export interface components {
             /** Format: date-time */
             started_at: string;
         };
-        /** @description DEMO_CREDIT is simulated credit. USD is observed usage valued at frozen configured rates, including an optional explicit cached-input rate; it is not a provider invoice. Missing or unsupported usage/rates retain UNKNOWN rather than zero. Loopback and external USD budgets have separate stable namespaces, while all providers share execution slots. Model repair/retry/resume share one run allowance and UTC-day owner/global limits; changes of price/configuration cannot reset these limits. When capabilities require usage reconciliation, these are only backup-contained facts; remaining_micros is not available paid allowance and cannot authorize a new call. */
+        /** @description DEMO_CREDIT is simulated credit. USD uses frozen OpenAI estimates; DMX CNY currently uses explicitly synthetic loopback prices only, never actual tariffs or FX conversion. Neither is a provider invoice. Missing or unsupported usage/rates retain UNKNOWN rather than zero. Stable provider/mode budget namespaces share execution slots. Repair/retry/resume share one run allowance and UTC-day owner/global limits; changing keys or policies cannot reset these limits. When reconciliation is required, amounts are incomplete backup-contained facts and remaining_micros is not available paid allowance. */
         AgentUsage: {
             /** @enum {string} */
-            currency: "DEMO_CREDIT" | "USD";
+            currency: "DEMO_CREDIT" | "USD" | "CNY";
             /** Format: int64 */
             limit_micros: number;
             /** Format: int64 */
@@ -2077,7 +2093,7 @@ export interface components {
             /** @enum {string} */
             state: "QUEUED" | "RUNNING" | "RETRY_WAIT" | "WAITING_INPUT" | "COMPLETED" | "FAILED" | "CANCELLED" | "EXPIRED";
             /** @enum {string} */
-            model_version: "demo-agent-v1" | "openai-review-v1";
+            model_version: "demo-agent-v1" | "openai-review-v1" | "dmxapi-review-v1";
             simulated: boolean;
             scenario: components["schemas"]["AgentScenario"];
             input: components["schemas"]["AnalysisInputSnapshot"];
@@ -2110,7 +2126,7 @@ export interface components {
             /** Format: uuid */
             final_action_id: string;
             /** @enum {string} */
-            model_version: "demo-agent-v1" | "openai-review-v1";
+            model_version: "demo-agent-v1" | "openai-review-v1" | "dmxapi-review-v1";
             simulated: boolean;
             /** @enum {string} */
             kind: "WAIT" | "REPORT";
@@ -2671,7 +2687,7 @@ export interface components {
             source_version: number;
             source_sha256: string;
             /** @enum {string} */
-            processor_version: "demo-v1" | "openai-file-v1";
+            processor_version: "demo-v1" | "openai-file-v1" | "dmxapi-audio-v1";
             simulated: boolean;
             checkpoint_sha256: string;
             content_sha256: string;
@@ -2724,9 +2740,11 @@ export interface components {
         };
         ParsingCapabilities: {
             demo_enabled: boolean;
+            /** @description Legacy OpenAI capability only; DMX audio is described separately. */
             real_provider_enabled: boolean;
-            /** @description Managed recovery may have lost post-backup usage. All new USD protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503) */
+            /** @description Managed recovery may have lost post-backup usage. All new USD/CNY protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503) */
             usage_reconciliation_required: boolean;
+            dmxapi: components["schemas"]["DmxApiCapability"];
             /** @constant */
             processor_version: "demo-v1";
             /** @enum {string} */
@@ -2742,7 +2760,7 @@ export interface components {
         /** @enum {string} */
         ParsingScenario: "SUCCESS" | "RATE_LIMIT_ONCE" | "TIMEOUT_UNKNOWN" | "INVALID_RESPONSE";
         /** @enum {string|null} */
-        ParsingProblem: "RATE_LIMITED" | "TIMEOUT_UNKNOWN" | "INVALID_RESPONSE" | "MISSING_CHUNKS" | "BUDGET_EXCEEDED" | "PRICE_UNKNOWN" | "SOURCE_UNAVAILABLE" | "DISPATCH_FAILED" | "EXECUTION_FAILED" | "INPUT_UNAVAILABLE" | "PROVIDER_DISABLED" | "REFUSED" | "REJECTED" | "INPUT_TOO_LARGE" | "UNSUPPORTED_MEDIA" | "USAGE_UNAVAILABLE" | null;
+        ParsingProblem: "RATE_LIMITED" | "TIMEOUT_UNKNOWN" | "INVALID_RESPONSE" | "MISSING_CHUNKS" | "BUDGET_EXCEEDED" | "PRICE_UNKNOWN" | "SOURCE_UNAVAILABLE" | "DISPATCH_FAILED" | "EXECUTION_FAILED" | "INPUT_UNAVAILABLE" | "PROVIDER_DISABLED" | "REFUSED" | "REJECTED" | "INPUT_TOO_LARGE" | "UNSUPPORTED_MEDIA" | "USAGE_UNAVAILABLE" | "CREDENTIAL_UNAVAILABLE" | null;
         CreateMaterialParse: {
             asset_version: number;
             scenario: components["schemas"]["ParsingScenario"];
@@ -2755,7 +2773,7 @@ export interface components {
              * @description Omission selects DEMO for backward compatibility.
              * @enum {string}
              */
-            provider?: "DEMO" | "OPENAI";
+            provider?: "DEMO" | "OPENAI" | "DMXAPI";
             /**
              * @description Explicit consent to send this verified original to the configured protocol endpoint; this does not assert recognition quality.
              * @constant
@@ -2766,8 +2784,8 @@ export interface components {
             /** @constant */
             provider?: "DEMO";
         } | {
-            /** @constant */
-            provider: "OPENAI";
+            /** @enum {unknown} */
+            provider: "OPENAI" | "DMXAPI";
             /** @constant */
             scenario?: "SUCCESS";
         });
@@ -2788,16 +2806,16 @@ export interface components {
             asset_id: string;
             source_sha256: string;
             /** @enum {string} */
-            processor_version: "demo-v1" | "openai-file-v1";
+            processor_version: "demo-v1" | "openai-file-v1" | "dmxapi-audio-v1";
             simulated: boolean;
             /** Format: uuid */
             reservation_id: string;
             segments: components["schemas"]["ParsingSegment"][];
         };
-        /** @description Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen configured rates and observed usage, not provider invoices. Missing usage or a missing cached-input rate retains the full UNKNOWN reservation. Free input-count failures before any generation request settle zero fees but retain the attempt count. UTC-day owner/global admission limits also apply; remaining does not promise admission. When capabilities require usage reconciliation, these are only backup-contained facts; remaining_micros is not available paid allowance and cannot authorize a new call. */
+        /** @description Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen OpenAI estimates; DMX CNY currently uses an explicit synthetic loopback reservation only. No real DMX audio tariff is established, so text-only audio receipts retain full UNKNOWN. OpenAI free-count behavior is not a DMX contract; DMX never sends a free-count request. UTC-day owner/global limits also apply; no currency conversion occurs. When reconciliation is required, these are incomplete backup-contained facts and remaining_micros cannot authorize another protocol call. */
         ParsingUsage: {
             /** @enum {string} */
-            currency: "DEMO_CREDIT" | "USD";
+            currency: "DEMO_CREDIT" | "USD" | "CNY";
             limit_micros: number;
             settled_micros: number;
             reserved_micros: number;
@@ -2819,7 +2837,7 @@ export interface components {
             source_version: number;
             source_sha256: string;
             /** @enum {string} */
-            processor_version: "demo-v1" | "openai-file-v1";
+            processor_version: "demo-v1" | "openai-file-v1" | "dmxapi-audio-v1";
             simulated: boolean;
             scenario: components["schemas"]["ParsingScenario"];
             /** Format: date-time */

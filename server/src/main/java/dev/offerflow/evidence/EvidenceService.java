@@ -18,7 +18,6 @@ import dev.offerflow.common.ListQuery.Page;
 import dev.offerflow.evidence.EvidenceModels.*;
 import dev.offerflow.jobs.*;
 import dev.offerflow.parsing.*;
-import dev.offerflow.providers.OpenAiSettings;
 import dev.offerflow.providers.ProviderChoice;
 
 @Service
@@ -52,7 +51,7 @@ public class EvidenceService {
 		var original = lockedOriginal(owner, asset);
 		if (original.version() != input.assetVersion()) throw AppException.conflict();
 		var source = lockedSource(owner, original, input.parseId());
-		if (!ProviderChoice.acknowledged(DemoProvider.VERSION.equals(source.processorVersion()) ? ProviderChoice.DEMO : ProviderChoice.OPENAI,
+		if (!ProviderChoice.acknowledged(ProviderChoice.parsing(source.processorVersion()),
 				input.demoAcknowledged(), input.sourceAcknowledged())) {
 			throw new AppException(HttpStatus.BAD_REQUEST, "SOURCE_ACKNOWLEDGEMENT_REQUIRED", "请明确确认所选解析来源与定位限制。");
 		}
@@ -233,7 +232,7 @@ public class EvidenceService {
 			throw conflict(unavailable, "解析来源尚未有效完成或已失效，不能返回或建立这份证据正文。");
 		}
 		if (source.simulated() != source.result().simulated() || !(DemoProvider.VERSION.equals(source.processorVersion()) && source.simulated()
-				|| OpenAiSettings.PARSE_VERSION.equals(source.processorVersion()))) {
+				|| ProviderChoice.parsing(source.processorVersion()).protocol())) {
 			throw new IllegalStateException("Unsupported evidence provenance");
 		}
 		return source;
@@ -255,7 +254,7 @@ public class EvidenceService {
 
 	private static List<ParsingModels.Segment> evidenceSegments(ParsingModels.View source) {
 		var segments = source.result().segments();
-		return OpenAiSettings.PARSE_VERSION.equals(source.processorVersion())
+		return ProviderChoice.parsing(source.processorVersion()).protocol()
 			? segments.stream().filter(part -> part.unrecognized() || !EvidenceRules.blank(part.text())).toList() : segments;
 	}
 

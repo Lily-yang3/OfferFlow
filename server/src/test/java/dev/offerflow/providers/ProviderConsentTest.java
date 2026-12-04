@@ -58,6 +58,11 @@ class ProviderConsentTest {
 			assertThat(validator.getValidator().validate(new AgentModels.Resume(1L, context.input(), null, true, null))).isNotEmpty();
 			assertThat(validator.getValidator().validate(new AgentModels.Create(UUID.randomUUID(), UUID.randomUUID(), context.input(),
 				AgentModels.Scenario.SUCCESS, null, ProviderChoice.OPENAI, true, consent))).isEmpty();
+			var dmx = stub.dmxSettings().consent(DmxApiSettings.Channel.REVIEW, JSON);
+			assertThat(validator.getValidator().validate(new AgentModels.Create(UUID.randomUUID(), UUID.randomUUID(), context.input(),
+				AgentModels.Scenario.SUCCESS, null, ProviderChoice.DMXAPI, true, dmx))).isEmpty();
+			assertThat(validator.getValidator().validate(new ParsingModels.Create(4L, ParsingModels.Scenario.SUCCESS,
+				true, ProviderChoice.DMXAPI, null, null))).isNotEmpty();
 			assertThat(stub.requests()).isEmpty();
 		}
 	}

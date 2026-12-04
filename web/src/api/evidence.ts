@@ -13,7 +13,7 @@ const count = z.int().nonnegative()
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
 const revision = z.object({
   id: uuid, version: count.min(1), parse_id: uuid, previous_id: uuid.nullable(), source_version: count,
-  source_sha256: digest, processor_version: z.enum(['demo-v1', 'openai-file-v1']), simulated: z.boolean(),
+  source_sha256: digest, processor_version: z.enum(['demo-v1', 'openai-file-v1', 'dmxapi-audio-v1']), simulated: z.boolean(),
   checkpoint_sha256: digest, content_sha256: digest, change_kind: z.enum(['PARSE_IMPORT', 'MANUAL_EDIT']),
   reason: z.string().min(1).max(500), created_at: z.iso.datetime({ offset: true }), current: z.boolean(),
 }).refine(value => value.processor_version !== 'demo-v1' || value.simulated) satisfies z.ZodType<EvidenceRevision>

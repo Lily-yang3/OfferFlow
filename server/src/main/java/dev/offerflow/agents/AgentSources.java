@@ -11,7 +11,7 @@ import dev.offerflow.calendar.CalendarRules;
 import dev.offerflow.common.*;
 import dev.offerflow.evidence.*;
 import dev.offerflow.agents.AgentModels.*;
-import dev.offerflow.providers.OpenAiSettings;
+import dev.offerflow.providers.ProviderChoice;
 
 @Service
 public class AgentSources {
@@ -113,7 +113,7 @@ public class AgentSources {
 			if (source.assetVersion() != original.version()) outdated.add("ASSET_VERSION_CHANGED:" + source.assetId());
 			try {
 				var document = evidence.revision(run.ownerId(), source.assetId(), source.revisionId());
-				if (OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) && document.revision().simulated()) {
+				if (ProviderChoice.review(run.modelVersion()).protocol() && document.revision().simulated()) {
 					limitations.add("SIMULATED_EVIDENCE:" + source.assetId());
 				}
 				if (!document.revision().current()) outdated.add("EVIDENCE_REVISION_CHANGED:" + source.assetId());

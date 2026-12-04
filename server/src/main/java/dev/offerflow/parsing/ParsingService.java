@@ -34,33 +34,37 @@ public class ParsingService {
 	private final ProviderAdapter provider;
 	private final JsonMapper json;
 	private final OpenAiSettings openai;
+	private final DmxApiSettings dmx;
 
 	public ParsingService(ParsingMapper mapper, AssetMapper assetMapper, AssetService assets, JobMapper jobMapper,
 			JobService jobs, UsageMapper usageMapper, UsageBudgetService usage, IdempotencyMapper idempotency,
-			ParsingSettings settings, ProviderAdapter provider, JsonMapper json, OpenAiSettings openai) {
+			ParsingSettings settings, ProviderAdapter provider, JsonMapper json, OpenAiSettings openai, DmxApiSettings dmx) {
 		this.mapper = mapper; this.assetMapper = assetMapper; this.assets = assets; this.jobMapper = jobMapper;
 		this.jobs = jobs; this.usageMapper = usageMapper; this.usage = usage; this.idempotency = idempotency;
-		this.settings = settings; this.provider = provider; this.json = json; this.openai = openai;
+		this.settings = settings; this.provider = provider; this.json = json; this.openai = openai; this.dmx = dmx;
 	}
 
 	public Capabilities capabilities() {
 		var reconciliation = usage.usageReconciliationRequired();
 		return new Capabilities(settings.demoEnabled(), openai.enabled() && !reconciliation, DemoProvider.VERSION, openai.mode().name(),
-			OpenAiSettings.PARSE_VERSION, List.of("AUDIO", "IMAGE", "PDF"), false, openai.consent(json), reconciliation);
+			OpenAiSettings.PARSE_VERSION, List.of("AUDIO", "IMAGE", "PDF"), false, openai.consent(json), reconciliation,
+			dmx.capability(DmxApiSettings.Channel.AUDIO, json, reconciliation));
 	}
 	private record CreateCommand(UUID assetId, Create input) {}
 	private record RetryCommand(UUID parseId, JobModels.VersionInput input) {}
 
 	public View create(@NotNull UUID owner, @NotNull UUID asset, @NotNull UUID key, @NotNull @Valid Create input) {
-		var version = input.provider() == ProviderChoice.OPENAI ? OpenAiSettings.PARSE_VERSION : DemoProvider.VERSION;
+		var selected = ProviderChoice.selected(input.provider());
+		var version = selected.parseVersion();
 		if (DemoProvider.VERSION.equals(version)) enabled(version);
-		if (input.provider() == ProviderChoice.OPENAI && input.scenario() != Scenario.SUCCESS) {
+		if (selected.protocol() && input.scenario() != Scenario.SUCCESS) {
 			throw new AppException(HttpStatus.BAD_REQUEST, "INVALID_PROVIDER_SCENARIO", "协议适配器不接受模拟故障情景。");
 		}
 		var candidate = UUID.randomUUID();
 		var previous = reserve(owner, "CREATE_MATERIAL_PARSE", key, new CreateCommand(asset, input), candidate);
 		if (!candidate.equals(previous)) return get(owner, previous);
 		if (OpenAiSettings.PARSE_VERSION.equals(version)) { enabled(version); openai.requireConsent(input.providerConsent(), json); }
+		else if (DmxApiSettings.PARSE_VERSION.equals(version)) { enabled(version); dmx.requireConsent(DmxApiSettings.Channel.AUDIO, input.providerConsent(), json); }
 		var original = lockedOriginal(owner, asset);
 		if (original.version() != input.assetVersion()) throw AppException.conflict();
 		var media = ready(owner, asset);
@@ -137,7 +141,7 @@ public class ParsingService {
 	}
 
 	public void fence(@NotNull JobModels.Lease lease, @NotNull Source source) {
-		if (OpenAiSettings.PARSE_VERSION.equals(source.row().processorVersion())) usage.fenceProtocolUsage();
+		if (ProviderChoice.parsing(source.row().processorVersion()).protocol()) usage.fenceProtocolUsage();
 		var row = forLease(lease);
 		var original = assetMapper.lock(row.ownerId(), row.assetId());
 		if (!row.id().equals(source.row().id()) || original == null || original.deleteRequestedAt() != null
@@ -186,7 +190,7 @@ public class ParsingService {
 					|| !publishable(charge, row.processorVersion())) {
 				throw new IllegalStateException("Invalid parsing checkpoint or usage binding");
 			}
-			if (OpenAiSettings.PARSE_VERSION.equals(row.processorVersion())) TranscriptAssembler.validateUnlocated(result.segments());
+			if (ProviderChoice.parsing(row.processorVersion()).protocol()) TranscriptAssembler.validateUnlocated(result.segments());
 			else TranscriptAssembler.validateSegments(json.readValue(row.mediaJson(), AssetModels.Media.class), result.segments());
 			problem = null;
 		} else if (job.state() == JobModels.JobState.FAILED && problem == null) problem = Problem.EXECUTION_FAILED;
@@ -235,10 +239,14 @@ public class ParsingService {
 		return previous.resultId();
 	}
 	private void enabled(String version) {
-		if (OpenAiSettings.PARSE_VERSION.equals(version)) {
+		var provider = ProviderChoice.parsing(version);
+		if (provider.protocol()) {
 			usage.requireProtocolUsage();
-			if (!openai.enabled()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "REAL_PROVIDER_DISABLED", "协议适配器尚未启用；不会退回模拟结果。");
-		} else if (!DemoProvider.VERSION.equals(version) || !settings.demoEnabled()) {
+			if (!(provider == ProviderChoice.OPENAI ? openai.enabled() : dmx.ready(DmxApiSettings.Channel.AUDIO))) {
+				throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "REAL_PROVIDER_DISABLED",
+					"所选协议通道未启用或真实计费契约尚未确认；不会读取密钥、发送请求或退回模拟结果。");
+			}
+		} else if (!settings.demoEnabled()) {
 			throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_PARSING_DISABLED", "当前服务未启用模拟解析；不会改用外部服务。");
 		}
 	}
@@ -251,7 +259,7 @@ public class ParsingService {
 	}
 	static boolean publishable(UsageModels.Reservation charge, String version) {
 		return charge.state() == UsageModels.State.SETTLED && charge.problem() == null
-			|| OpenAiSettings.PARSE_VERSION.equals(version) && "USD".equals(charge.currency())
+			|| ProviderChoice.parsing(version).protocol() && ProviderChoice.parsing(version).currency().equals(charge.currency())
 				&& charge.state() == UsageModels.State.UNKNOWN && charge.problem() == Problem.USAGE_UNAVAILABLE;
 	}
 	private static AppException conflict(String code, String message) { return new AppException(HttpStatus.CONFLICT, code, message); }

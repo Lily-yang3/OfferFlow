@@ -402,6 +402,18 @@ T-13 当时仅接纳 `demo-v1`，数据库、API 和页面保留模拟标志；�
 
 本片只用合成原件及回环桩验证协议与控制链，具体原始失败、有效 JSON 的响应体上限 mutation、真实 DB/S3/Worker/HTTP/浏览器与来源映射见 task.md §39。它不是供应商兼容性、真实识别/模型质量或账单对账通过，外部启用仍受原门禁约束。
 
+### 6.8 DMXAPI 默认关闭的兼容候选
+
+新候选为 `dmxapi-review-v1` / `dmxapi-audio-v1`，使用独立 `ProviderChoice.DMXAPI`、分通道能力与 `dmxapi-...` 同意身份，不改变旧 OpenAI 字段、USD 报价或 DEMO 请求序列化。未知版本显式拒绝，不落入模拟分支。当前只准入明确的本机 LOOPBACK 合成配置；精确外部目的地限定国内站 HTTPS `/v1`，但 EXTERNAL 始终未就绪，没有运行开关能把未核计费契约标为可信。
+
+`ProviderHttp` 只共享原有有界传输、无代理/重定向及 fence；OpenAI 明确保留自己的免费 count 语义，DMX 每次请求都按可能收费发送处理。DMX Chat 不使用 `/responses/input_tokens`、Responses 或原生 tools；业务 `TOOLS` 经过现有白名单/owner/参数验证，完成动作作为不可信文字数据继续。私有 `dmxapi-chat-decision-v1` 数组只存模型、完成编号和原始 Decision，严格校验字段及语义一致性，不与 Responses 检查点互换，也不向公开 DTO 暴露。原件不进入文字复盘适配器的依赖。
+
+音频复用原件 owner/version/hash/字节核验，以 multipart 发送所选原件并只采用有界 text；无真实用量契约时不从播放时长或其他模型 usage 推算费用。仅 LOOPBACK 使用显式合成 CNY 价格及上界，音频保留全部 UNKNOWN；文字缺缓存信息/适用费率或无法解释的总用量同样保守保留。稳定 `dmxapi-loopback` 命名空间不含 Key/价格标签，和旧 USD 分账但共用执行槽。V18 追加精确 CHECK，旧迁移不改。
+
+恢复门禁覆盖所有明确支持的 USD/CNY 协议和每次 Worker start/prepare/send，而非只看 `!simulated()`。既有费用结算与已完成 key/body 回读不被清零或升级；已有报告的计划审核看配置和来源有效性，不把新调用 `enabled` 当成普通操作权限。缺失费用不冒充已补齐，没有对账解锁入口。
+
+macOS 钥匙串入口为惰性、固定 service/account 的非 shell 查询，只有未来契约及独立读取许可均满足才可能使用。当前 EXTERNAL 硬门禁使真实读取不可达；启动/能力查询/LOOPBACK 不探测凭据。读取有字节和共同等待期限，失败只保留安全原因码，停止自有子进程但不把未确认退出称作成功。测试只注入假进程；尚未运行真实系统钥匙串。新候选目前未完成冻结后验收，不挪用 §39/§40 历史通过，见 task.md §41。
+
 ## DES-07：Agent 与受控工具
 
 ### 7.1 单 Agent 基线与多角色目标

@@ -43,10 +43,13 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 	static class Protocol {
 		@Bean(destroyMethod = "close") OpenAiFixture protocolFixture() throws Exception { return new OpenAiFixture(); }
 		@Bean @Primary OpenAiSettings protocolSettings(OpenAiFixture fixture) { return fixture.settings(); }
+		@Bean @Primary DmxApiSettings dmxSettings(OpenAiFixture fixture) { return fixture.dmxSettings(); }
 	}
 	@Autowired OpenAiFixture stub;
 	@Autowired OpenAiSettings openai;
 	@Autowired OpenAiReview protocol;
+	@Autowired DmxApiSettings dmx;
+	@Autowired DmxApiReview dmxProtocol;
 	@Autowired ParsingMapper parsingMapper;
 	@Autowired ProviderAdapter providers;
 	@Autowired IdempotencyMapper idempotency;
@@ -61,9 +64,14 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		assertThat(nonce).matches("[a-f0-9]{12}");
 		assertThat(db.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("offerflow_agent_core_" + nonce);
 		assertThat(storage.bucket()).isEqualTo("offerflow-protocol-" + nonce);
-		assertThat(storage.endpoint().toString()).isEqualTo("http://127.0.0.1:9007");
+		var expectedEndpoint = java.net.URI.create(Objects.requireNonNull(System.getenv("OFFERFLOW_PROTOCOL_S3_ENDPOINT")));
+		assertThat(expectedEndpoint.getScheme()).isEqualTo("http");
+		assertThat(expectedEndpoint.getHost()).isEqualTo("127.0.0.1");
+		assertThat(expectedEndpoint.getPort()).isBetween(1024, 65535);
+		assertThat(storage.endpoint()).isEqualTo(expectedEndpoint);
 		assertThat(storage.spoolDirectory()).startsWith(Path.of(System.getenv("OFFERFLOW_PROTOCOL_OUTPUT")));
 		assertThat(openai.mode()).isEqualTo(OpenAiSettings.Mode.LOOPBACK);
+		assertThat(dmx.mode()).isEqualTo(OpenAiSettings.Mode.LOOPBACK);
 		stub.reset();
 		parseReplies("synthetic protocol text", 6L);
 	}
@@ -71,7 +79,163 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 	@Override @AfterEach void cleanOwnedRows() {
 		super.cleanOwnedRows();
 		db.update("DELETE FROM usage_budgets WHERE owner_id IS NULL AND budget_key LIKE 'openai-loopback:global:%'");
+		db.update("DELETE FROM usage_budgets WHERE owner_id IS NULL AND budget_key LIKE 'dmxapi-loopback:global:%'");
 		stub.assertHealthy();
+	}
+
+	@Test void dmxAudioAndBusinessDecisionsReachAnOwnedCnyDraftWithoutRepeatingCompletedCheckpoints() throws Exception {
+		var asset = upload(AssetModels.Format.WAV);
+		stub.respond(request -> Reply.json(Map.of("text", "synthetic DMX audio text")));
+		var parsed = parse(asset, UUID.randomUUID(), ProviderChoice.DMXAPI);
+		assertThat(parsed.usage().currency()).isEqualTo("CNY");
+		assertThat(parsed.usage().unknownMicros()).isEqualTo(12345);
+		assertThat(parsed.usage().settledMicros()).isZero();
+		assertThat(stub.requests()).singleElement().satisfies(request -> assertThat(request.path()).isEqualTo("/v1/audio/transcriptions"));
+		var document = adopt(asset, parsed);
+		assertThat(document.revision().processorVersion()).isEqualTo(DmxApiSettings.PARSE_VERSION);
+		assertThat(document.revision().simulated()).isTrue();
+		var audioRequests = stub.requests();
+		stub.reset(); dmxReviewReplies(document);
+		var key = UUID.randomUUID();
+		var queued = createReview(asset, document.revision().id(), key, ProviderChoice.DMXAPI);
+		var failed = worker(lease -> {
+			handler.execute(lease);
+			throw new JobWorker.WorkFailure(JobModels.Failure.TRANSIENT_FAILURE);
+		}).process(event(queued));
+		assertThat(failed.persistence()).isEqualTo(JobModels.FinishStatus.COMMITTED);
+		var retained = mapper.actions(alice.id, queued.id());
+		assertThat(retained).filteredOn(action -> action.kind() == Kind.MODEL).hasSize(5);
+		assertThat(retained).filteredOn(action -> action.kind() == Kind.TOOL).extracting(Action::name)
+			.containsExactly("get_case_context", "search_evidence", "get_evidence_detail", "propose_slots");
+		assertThat(retained.getLast().providerStateJson()).contains("dmxapi-chat-decision-v1", "synthetic-completion");
+		var before = agents.get(alice.id, queued.id());
+		assertThat(before.state()).isEqualTo(State.RETRY_WAIT);
+		due(queued.job().id());
+		var done = execute(before);
+		assertThat(done.state()).isEqualTo(State.COMPLETED);
+		assertThat(done.usage().currency()).isEqualTo("CNY");
+		assertThat(done.usage().calls()).isEqualTo(5);
+		assertThat(done.usage().settledMicros()).isEqualTo(375);
+		assertThat(done.job().steps().getFirst().attempt()).isEqualTo(2);
+		assertThat(mapper.actions(alice.id, done.id())).isEqualTo(retained);
+		assertThat(stub.requests()).hasSize(5).allSatisfy(request -> {
+			assertThat(request.path()).isEqualTo("/v1/chat/completions");
+			assertThat(request.json().has("tools")).isFalse();
+			assertThat(request.json().has("response_format")).isFalse();
+			assertThat(new String(request.body(), StandardCharsets.UTF_8)).doesNotContain("image_url", "file_data", "data:audio");
+		});
+		var beforeReplay = counts(); var accounting = budgetRows();
+		assertThat(parsed(alice.write("/api/analyses", reviewInput(asset, document.revision().id(), ProviderChoice.DMXAPI), key), 202))
+			.isEqualTo(done);
+		assertThat(counts()).isEqualTo(beforeReplay); assertThat(budgetRows()).isEqualTo(accounting);
+		status(bob.get("/api/analyses/" + done.id()), 404);
+		assertThat(new String(alice.get("/api/analyses/" + done.id() + "/actions/" + retained.getLast().id()).body(), StandardCharsets.UTF_8))
+			.doesNotContain("dmxapi-chat-decision-v1", "provider_state", "synthetic-completion");
+		var proposal = done.actions().stream().filter(action -> "propose_slots".equals(action.name())).findFirst().orElseThrow();
+		var draft = decode(alice.write("/api/plans", new PlanModels.Create(done.id(), done.version(), done.input().id(),
+			proposal.id(), calendar.settings(alice.id).revision(), null, true), UUID.randomUUID()), 201, PlanModels.View.class);
+		assertThat(draft.assumptions()).anyMatch(value -> value.contains("DMXAPI_PROTOCOL_LOOPBACK") && value.contains("CNY"));
+		assertThat(stub.requests()).hasSize(5);
+		noFormalWrites();
+		record("dmx-pipeline", Map.of("asset", asset, "parse", parsed, "evidence", document, "before_retry", before,
+			"after_retry", done, "draft", draft, "checkpoints", retained, "audio_requests", audioRequests, "chat_requests", stub.requests()));
+	}
+
+	@ParameterizedTest @EnumSource(OpenAiSettings.Mode.class)
+	void dmxRestoredAccountingSurvivesModeAndCurrencyChangesButAllowsCompletedIntentReads(OpenAiSettings.Mode mode) throws Exception {
+		var asset = upload(AssetModels.Format.WAV);
+		var parseKey = UUID.randomUUID();
+		stub.respond(request -> Reply.json(Map.of("text", "synthetic DMX retained text")));
+		var parsed = parse(asset, parseKey, ProviderChoice.DMXAPI);
+		var document = adopt(asset, parsed);
+		dmxReviewReplies(document);
+		var key = UUID.randomUUID();
+		var done = execute(createReview(asset, document.revision().id(), key, ProviderChoice.DMXAPI));
+		assertThat(done.state()).isEqualTo(State.COMPLETED);
+		var journal = mock(RecoveryJournal.class);
+		when(journal.usageReconciliationRequired()).thenReturn(true);
+		var limited = new UsageBudgetService(usageMapper, jobMapper, mock(LocalUsageProcess.class), journal);
+		var settings = (ObjectNode) json.valueToTree(dmx);
+		settings.put("mode", mode.name()).put("keychain_read_approved", true);
+		if (mode == OpenAiSettings.Mode.EXTERNAL) settings.put("endpoint", "https://www.dmxapi.cn/v1");
+		var changed = json.treeToValue(settings, DmxApiSettings.class);
+		changed.validate();
+		var before = counts(); var budgets = budgetRows(); var requests = stub.requests().size();
+		for (var date : List.of("2026-12-04T23:59:59Z", "2026-12-05T00:00:01Z")) {
+			var clock = mock(JobMapper.class, delegatesTo(jobMapper));
+			doReturn(java.time.Instant.parse(date)).when(clock).now();
+			var parseService = alternateParsing(openai, limited, clock, changed);
+			var agentService = alternateAgent(openai, limited, clock, changed);
+			assertThat(agentService.capabilities().dmxapi().enabled()).isFalse();
+			assertThat(parseService.capabilities().dmxapi().enabled()).isFalse();
+			for (var choice : List.of(ProviderChoice.OPENAI, ProviderChoice.DMXAPI)) {
+				code(() -> transaction(() -> parseService.create(alice.id, asset.id(), UUID.randomUUID(), parseInput(asset, choice))),
+					UsageBudgetService.RECONCILIATION_REQUIRED);
+				code(() -> transaction(() -> agentService.create(alice.id, UUID.randomUUID(), reviewInput(asset, document.revision().id(), choice))),
+					UsageBudgetService.RECONCILIATION_REQUIRED);
+			}
+			assertThat(transaction(() -> parseService.create(alice.id, asset.id(), parseKey, parseInput(asset, ProviderChoice.DMXAPI)))).isEqualTo(parsed);
+			assertThat(transaction(() -> agentService.create(alice.id, key, reviewInput(asset, document.revision().id(), ProviderChoice.DMXAPI)))).isEqualTo(done);
+			assertThat(counts()).isEqualTo(before); assertThat(budgetRows()).isEqualTo(budgets);
+			assertThat(stub.requests()).hasSize(requests);
+		}
+		record("dmx-restored-" + mode, Map.of("mode", mode, "before_after_counts", before, "before_after_budgets", budgets,
+			"requests_before_after", requests, "retained_parse", parsed, "retained_review", done,
+			"boundary", "Application-service gate injection in real transactions; no external client or credential process. Managed recovery is a separate run."));
+	}
+
+	@Test void dmxWorkerStartAndSendFenceHonorRestoredAccountingBeforeAnyNewTransport() throws Exception {
+		var asset = upload(AssetModels.Format.WAV);
+		var queued = createReview(asset, null, UUID.randomUUID(), ProviderChoice.DMXAPI);
+		var lease = claim(queued);
+		var journal = mock(RecoveryJournal.class);
+		when(journal.usageReconciliationRequired()).thenReturn(true);
+		var limited = new UsageBudgetService(usageMapper, jobMapper, mock(LocalUsageProcess.class), journal);
+		var guarded = alternateAgent(openai, limited, jobMapper);
+		try {
+			code(() -> transaction(() -> { guarded.start(lease); return true; }), UsageBudgetService.RECONCILIATION_REQUIRED);
+			assertThat(recovery.slots(alice.id).slots()).isEmpty();
+			agents.start(lease);
+			var prepared = agents.prepare(lease, null, null);
+			code(() -> transaction(() -> { guarded.fence(lease); return true; }), UsageBudgetService.RECONCILIATION_REQUIRED);
+			transaction(() -> { limited.settle(prepared.reservation(), 0, null); return true; });
+			assertThat(stub.requests()).isEmpty();
+			assertThat(usage.agentSummary(alice.id, queued.id(), dmx.reviewQuote(json)).settledMicros()).isZero();
+			record("dmx-worker-fee-fence", Map.of("reservation", prepared.reservation(), "supplier_requests", 0,
+				"boundary", "Injected persistent-ledger status denies start and a prepared send; the known pre-send attempt may settle zero."));
+		} finally {
+			jobs.cancel(alice.id, queued.job().id(), jobs.get(alice.id, queued.job().id()).version());
+			usage.release(lease);
+		}
+	}
+
+	@Test void cnyAndUsdBudgetsStaySeparateWhileBothCompeteForTheSameOwnerSlots() throws Exception {
+		var asset = upload(AssetModels.Format.WAV);
+		var cny = createReview(asset, null, UUID.randomUUID(), ProviderChoice.DMXAPI);
+		var usd = createReview(asset, null, UUID.randomUUID());
+		var demo = agents.create(alice.id, UUID.randomUUID(), new Create(alice.application, alice.interview,
+			reviewInput(asset, null).input(), Scenario.SUCCESS, true));
+		var a = claim(cny); var b = claim(usd); var c = claim(demo);
+		try {
+			agents.start(a); agents.start(b);
+			var prepared = concurrently(() -> agents.prepare(a, null, null), () -> agents.prepare(b, null, null));
+			assertThat(prepared).extracting(item -> item.reservation().currency()).containsExactly("CNY", "USD");
+			assertThat(prepared.get(0).reservation().ownerKey()).isNotEqualTo(prepared.get(1).reservation().ownerKey());
+			assertThat(prepared.get(0).reservation().ownerKey()).startsWith("dmxapi-loopback:");
+			assertThat(prepared.get(1).reservation().ownerKey()).startsWith("openai-loopback:");
+			assertThatExceptionOfType(UsageBudgetService.CapacityUnavailable.class).isThrownBy(() -> agents.start(c));
+			assertThat(recovery.slots(alice.id).slots()).hasSize(2);
+			assertThat(usage.agentSummary(alice.id, demo.id()).calls()).isZero();
+			assertThat(stub.requests()).isEmpty();
+			for (var item : prepared) usage.settle(item.reservation(), 0, null);
+			record("dmx-shared-slots", Map.of("reservations", prepared.stream().map(Prepared::reservation).toList(),
+				"owner_slots", recovery.slots(alice.id).slots(), "supplier_requests", 0));
+		} finally {
+			for (var lease : List.of(a, b, c)) {
+				jobs.cancel(alice.id, lease.event().jobId(), jobs.get(alice.id, lease.event().jobId()).version());
+				usage.release(lease);
+			}
+		}
 	}
 
 	@ParameterizedTest @EnumSource(OpenAiSettings.Mode.class)
@@ -471,11 +635,12 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		}
 	}
 
-	@Test void realDeletionPurgesProtocolPrivateStateAndInvalidatesVersionedEvidenceAndReports() throws Exception {
-		var asset = upload(AssetModels.Format.PDF);
-		var document = adopt(asset, parse(asset, UUID.randomUUID()));
-		reviewReplies(document);
-		var done = execute(createReview(asset, document.revision().id(), UUID.randomUUID()));
+	@ParameterizedTest @EnumSource(value = ProviderChoice.class, names = {"OPENAI", "DMXAPI"})
+	void realDeletionPurgesProtocolPrivateStateAndInvalidatesVersionedEvidenceAndReports(ProviderChoice choice) throws Exception {
+		var asset = upload(choice == ProviderChoice.DMXAPI ? AssetModels.Format.WAV : AssetModels.Format.PDF);
+		var document = adopt(asset, parse(asset, UUID.randomUUID(), choice));
+		if (choice == ProviderChoice.DMXAPI) dmxReviewReplies(document); else reviewReplies(document);
+		var done = execute(createReview(asset, document.revision().id(), UUID.randomUUID(), choice));
 		assertThat(done.state()).isEqualTo(State.COMPLETED);
 		assertThat(mapper.actions(alice.id, done.id()).stream().filter(action -> action.providerStateJson() != null).count()).isEqualTo(5);
 		var spent = done.usage().settledMicros();
@@ -489,9 +654,9 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		assertThat(s3.headObject(request -> request.bucket(storage.bucket()).key(OriginalStore.objectKey(alice.id, asset.id()))).contentLength()).isZero();
 		assertThat(db.queryForObject("SELECT COUNT(*) FROM agent_actions WHERE run_id=? AND (request_json IS NOT NULL OR response_json IS NOT NULL OR provider_state_json IS NOT NULL OR summary IS NOT NULL)",
 			Integer.class, done.id().toString())).isZero();
-		assertThat(usage.agentSummary(alice.id, done.id(), openai.reviewQuote(json)).settledMicros()).isEqualTo(spent);
+		assertThat(usage.agentSummary(alice.id, done.id(), choice == ProviderChoice.DMXAPI ? dmx.reviewQuote(json) : openai.reviewQuote(json)).settledMicros()).isEqualTo(spent);
 		noFormalWrites();
-		record("deletion", Map.of("asset", removed, "retained_usage", spent, "redacted_run", mapper.row(alice.id, done.id())));
+		record("deletion-" + choice, Map.of("asset", removed, "retained_usage", spent, "redacted_run", mapper.row(alice.id, done.id())));
 	}
 
 	private void purge(AssetModels.View deleting) {
@@ -530,10 +695,17 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		return ready;
 	}
 	private ParsingModels.Create parseInput(AssetModels.View asset) {
-		return new ParsingModels.Create(asset.version(), ParsingModels.Scenario.SUCCESS, null, ProviderChoice.OPENAI, true, openai.consent(json));
+		return parseInput(asset, ProviderChoice.OPENAI);
+	}
+	private ParsingModels.Create parseInput(AssetModels.View asset, ProviderChoice choice) {
+		return new ParsingModels.Create(asset.version(), ParsingModels.Scenario.SUCCESS, null, choice, true,
+			choice == ProviderChoice.DMXAPI ? dmx.consent(DmxApiSettings.Channel.AUDIO, json) : openai.consent(json));
 	}
 	private ParsingModels.View parse(AssetModels.View asset, UUID key) throws Exception {
-		return processParse(decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput(asset), key), 201, ParsingModels.View.class));
+		return parse(asset, key, ProviderChoice.OPENAI);
+	}
+	private ParsingModels.View parse(AssetModels.View asset, UUID key, ProviderChoice choice) throws Exception {
+		return processParse(decode(alice.write("/api/assets/" + asset.id() + "/parses", parseInput(asset, choice), key), 201, ParsingModels.View.class));
 	}
 	private ParsingModels.View processParse(ParsingModels.View queued) {
 		new JobWorker(jobs, Map.of(ParsingService.STEP, parsingHandler), UUID.randomUUID(), json)
@@ -545,11 +717,17 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 			new EvidenceModels.Import(result.id(), asset.version(), result.job().version(), 0L, null, true), UUID.randomUUID()), 201, EvidenceModels.Document.class);
 	}
 	private Create reviewInput(AssetModels.View asset, UUID revision) {
+		return reviewInput(asset, revision, ProviderChoice.OPENAI);
+	}
+	private Create reviewInput(AssetModels.View asset, UUID revision, ProviderChoice choice) {
 		return new Create(alice.application, alice.interview, input(alice, List.of(new Selection(asset.id(), revision, true))),
-			Scenario.SUCCESS, null, ProviderChoice.OPENAI, true, openai.consent(json));
+			Scenario.SUCCESS, null, choice, true, choice == ProviderChoice.DMXAPI ? dmx.consent(DmxApiSettings.Channel.REVIEW, json) : openai.consent(json));
 	}
 	private View createReview(AssetModels.View asset, UUID revision, UUID key) throws Exception {
-		return parsed(alice.write("/api/analyses", reviewInput(asset, revision), key), 202);
+		return createReview(asset, revision, key, ProviderChoice.OPENAI);
+	}
+	private View createReview(AssetModels.View asset, UUID revision, UUID key, ProviderChoice choice) throws Exception {
+		return parsed(alice.write("/api/analyses", reviewInput(asset, revision, choice), key), 202);
 	}
 	private void parseReplies(String content, Long cached) {
 		stub.respond(request -> request.path().endsWith("/input_tokens") ? OpenAiFixture.count(10)
@@ -609,15 +787,54 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		return alternateParsing(settings, usage, jobMapper);
 	}
 	private ParsingService alternateParsing(OpenAiSettings settings, UsageBudgetService allowance, JobMapper clock) {
+		return alternateParsing(settings, allowance, clock, dmx);
+	}
+	private ParsingService alternateParsing(OpenAiSettings settings, UsageBudgetService allowance, JobMapper clock, DmxApiSettings dmxSettings) {
 		return new ParsingService(parsingMapper, assetMapper, assets, clock, jobs, usageMapper, allowance, idempotency,
-			new ParsingSettings(true), providers, json, settings);
+			new ParsingSettings(true), providers, json, settings, dmxSettings);
 	}
 	private AgentService alternateAgent(OpenAiSettings settings) {
 		return alternateAgent(settings, usage, jobMapper);
 	}
 	private AgentService alternateAgent(OpenAiSettings settings, UsageBudgetService allowance, JobMapper clock) {
+		return alternateAgent(settings, allowance, clock, dmx);
+	}
+	private AgentService alternateAgent(OpenAiSettings settings, UsageBudgetService allowance, JobMapper clock, DmxApiSettings dmxSettings) {
 		return new AgentService(mapper, sources, clock, jobs, allowance, usageMapper, idempotency,
-			new AgentSettings(true), json, events, settings, protocol);
+			new AgentSettings(true), json, events, settings, protocol, dmxSettings, dmxProtocol);
+	}
+	private void dmxReviewReplies(EvidenceModels.Document document) {
+		var turn = new AtomicInteger();
+		stub.respond(request -> {
+			assertThat(request.path()).isEqualTo("/v1/chat/completions");
+			var index = turn.getAndIncrement();
+			var supplied = json.readTree(request.json().path("messages").get(1).path("content").asString());
+			assertThat(supplied.path("completed_actions")).hasSize(index * 2);
+			Decision decision;
+			if (index < 4) {
+				var name = switch (index) {
+					case 0 -> "get_case_context"; case 1 -> "search_evidence"; case 2 -> "get_evidence_detail"; default -> "propose_slots";
+				};
+				var arguments = switch (index) {
+					case 0 -> Map.of();
+					case 1 -> Map.of("query", "synthetic", "per_source", 1);
+					case 2 -> Map.of("evidence_id", document.items().getFirst().id(), "revision_id", document.revision().id());
+					default -> Map.of("from", FROM, "to", TO, "duration_minutes", 30, "deadline", TO);
+				};
+				decision = new Decision(DecisionKind.TOOLS, List.of(new ToolRequest(name, json.valueToTree(arguments))),
+					null, null, "Synthetic DMX read-only proposal.");
+			} else {
+				assertThat(index).isEqualTo(4);
+				var citations = List.of(new Citation(document.items().getFirst().id(), document.revision().id()));
+				var report = new Report(1, DmxApiSettings.REVIEW_VERSION, true,
+					List.of(new Statement("Synthetic text observation, not an actual model assessment.", citations)),
+					List.of(new Statement("Synthetic inference requiring review.", citations)),
+					List.of(new Statement("Synthetic preparation exercise.", citations)),
+					List.of("SIMULATED_EVIDENCE:" + document.assetId()), citations);
+				decision = new Decision(DecisionKind.REPORT, null, report, null, "Synthetic DMX report.");
+			}
+			return OpenAiFixture.chat(json.writeValueAsString(decision), 0L);
+		});
 	}
 	private <T> T transaction(java.util.function.Supplier<T> action) {
 		var transaction = new TransactionTemplate(transactions);

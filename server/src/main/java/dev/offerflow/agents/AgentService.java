@@ -37,12 +37,14 @@ public class AgentService {
 	private final AnalysisEvents events;
 	private final OpenAiSettings openai;
 	private final OpenAiReview protocol;
+	private final DmxApiSettings dmx;
+	private final DmxApiReview dmxProtocol;
 	public AgentService(AgentMapper mapper, AgentSources sources, JobMapper jobMapper, JobService jobs,
 			UsageBudgetService usage, UsageMapper usageMapper, IdempotencyMapper idempotency, AgentSettings settings, JsonMapper json,
-			AnalysisEvents events, OpenAiSettings openai, OpenAiReview protocol) {
+			AnalysisEvents events, OpenAiSettings openai, OpenAiReview protocol, DmxApiSettings dmx, DmxApiReview dmxProtocol) {
 		this.mapper = mapper; this.sources = sources; this.jobMapper = jobMapper; this.jobs = jobs; this.usage = usage;
 		this.usageMapper = usageMapper; this.idempotency = idempotency; this.settings = settings; this.json = json; this.events = events;
-		this.openai = openai; this.protocol = protocol;
+		this.openai = openai; this.protocol = protocol; this.dmx = dmx; this.dmxProtocol = dmxProtocol;
 	}
 	private record Command(UUID runId, Object input) {}
 	private record Working(Row run, Execution execution, InputRow input, AgentSources.Status sources) {}
@@ -55,21 +57,23 @@ public class AgentService {
 		var enabled = openai.enabled() && !reconciliation;
 		return new Capabilities(settings.demoEnabled(), enabled, false, "DETERMINISTIC_JAVA_STUB",
 			AgentRules.VERSION, enabled, AgentRules.TOOLS, AgentRules.DEFAULTS,
-			openai.mode().name(), OpenAiSettings.REVIEW_VERSION, OpenAiSettings.MAX_IMAGES, openai.consent(json), reconciliation);
+			openai.mode().name(), OpenAiSettings.REVIEW_VERSION, OpenAiSettings.MAX_IMAGES, openai.consent(json), reconciliation,
+			dmx.capability(DmxApiSettings.Channel.REVIEW, json, reconciliation));
 	}
 
 	public View create(@NotNull UUID owner, @NotNull UUID key, @NotNull @Valid Create request) {
-		var version = request.provider() == ProviderChoice.OPENAI ? OpenAiSettings.REVIEW_VERSION : AgentRules.VERSION;
+		var provider = ProviderChoice.selected(request.provider());
+		var version = provider.reviewVersion();
 		if (AgentRules.VERSION.equals(version)) enabled(version);
-		if (request.provider() == ProviderChoice.OPENAI && request.scenario() != Scenario.SUCCESS) {
+		if (provider.protocol() && request.scenario() != Scenario.SUCCESS) {
 			throw new AppException(HttpStatus.BAD_REQUEST, "INVALID_PROVIDER_SCENARIO", "协议适配器不接受模拟故障情景。");
 		}
 		var id = UUID.randomUUID();
 		var previous = reserve(owner, "CREATE_AGENT_REVIEW", key, request, id);
 		if (!id.equals(previous)) return get(owner, previous);
-		if (OpenAiSettings.REVIEW_VERSION.equals(version)) { enabled(version); openai.requireConsent(request.providerConsent(), json); }
+		if (provider.protocol()) { enabled(version); requireConsent(version, request.providerConsent()); }
 		var now = jobMapper.now();
-		var quote = request.provider() == ProviderChoice.OPENAI ? json.writeValueAsString(openai.reviewQuote(json)) : null;
+		var quote = provider.protocol() ? json.writeValueAsString(reviewQuote(version)) : null;
 		var run = new Row(id, owner, request.applicationId(), request.interviewId(), version, request.scenario(),
 			0, 0, 0, 0, 0, 0, 0, 0, null, null, null, now, now, quote);
 		var input = input(run, request.input());
@@ -88,12 +92,12 @@ public class AgentService {
 		if (!candidate.equals(previous)) return get(owner, previous);
 		var run = owned(owner, id);
 		enabled(run.modelVersion());
-		if (!ProviderChoice.acknowledged(OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) ? ProviderChoice.OPENAI : ProviderChoice.DEMO,
+		if (!ProviderChoice.acknowledged(ProviderChoice.review(run.modelVersion()),
 				request.demoAcknowledged(), request.realAcknowledged(), request.providerConsent())) {
 			throw new AppException(HttpStatus.BAD_REQUEST, "PROVIDER_ACKNOWLEDGEMENT_REQUIRED", "请明确确认当前任务所使用的处理方式。");
 		}
-		if (OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion())) {
-			openai.requireConsent(request.providerConsent(), json);
+		if (ProviderChoice.review(run.modelVersion()).protocol()) {
+			requireConsent(run.modelVersion(), request.providerConsent());
 			if (!request.providerConsent().policyId().equals(AgentRules.quote(run, json).priceVersion())) {
 				throw new AppException(HttpStatus.CONFLICT, "PROVIDER_POLICY_CHANGED", "当前配置与该任务的固定策略不同；补充输入不能改变处理方式或报价。");
 			}
@@ -122,7 +126,7 @@ public class AgentService {
 		var previous = reserve(owner, "RETRY_AGENT_REVIEW", key, new Command(id, request), candidate);
 		if (!candidate.equals(previous)) return get(owner, previous);
 		var run = owned(owner, id);
-		if (OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion())) usage.requireProtocolUsage();
+		if (ProviderChoice.review(run.modelVersion()).protocol()) usage.requireProtocolUsage();
 		var execution = mapper.current(owner, id);
 		var input = mapper.input(owner, execution.inputId());
 		if (!sources.lockCurrent(run, input).outdated().isEmpty()) {
@@ -233,7 +237,7 @@ public class AgentService {
 	public void start(@NotNull JobModels.Lease lease) {
 		var work = lock(lease);
 		if (AgentRules.VERSION.equals(work.run().modelVersion())) enabled(work.run().modelVersion());
-		else if (OpenAiSettings.REVIEW_VERSION.equals(work.run().modelVersion())) usage.requireProtocolUsage();
+		else if (ProviderChoice.review(work.run().modelVersion()).protocol()) usage.requireProtocolUsage();
 		usage.acquire(work.run().ownerId(), lease);
 		for (var action : mapper.actions(work.run().ownerId(), work.run().id())) {
 			if (action.state() != ActionState.STARTED) continue;
@@ -295,7 +299,7 @@ public class AgentService {
 		UsageModels.Reservation reservation = null;
 		if (kind == Kind.MODEL) {
 			enabled(run.modelVersion());
-			if (OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) && !quote.equals(openai.reviewQuote(json))) throw new AgentFailure(Problem.PRICE_UNKNOWN);
+			if (ProviderChoice.review(run.modelVersion()).protocol() && !quote.equals(reviewQuote(run.modelVersion()))) throw new AgentFailure(Problem.PRICE_UNKNOWN);
 			reservation = usage.reserveAgent(run.ownerId(), run.id(), work.execution().jobId(), summary.calls() + 1,
 				quote, lease);
 		} else {
@@ -340,6 +344,7 @@ public class AgentService {
 			try {
 				settledModel(action);
 				if (OpenAiSettings.REVIEW_VERSION.equals(work.run().modelVersion())) protocol.validateState(providerState, json.readValue(response, Decision.class));
+				else if (DmxApiSettings.REVIEW_VERSION.equals(work.run().modelVersion())) dmxProtocol.validateState(providerState, json.readValue(response, Decision.class));
 				else if (providerState != null) throw new AgentFailure(Problem.INVALID_STRUCTURE);
 			} catch (AgentFailure invalid) { problem = invalid.problem(); }
 			catch (JacksonException invalid) { problem = Problem.INVALID_STRUCTURE; }
@@ -366,7 +371,7 @@ public class AgentService {
 
 	public void fence(@NotNull JobModels.Lease lease) {
 		var work = lock(lease);
-		if (OpenAiSettings.REVIEW_VERSION.equals(work.run().modelVersion())) usage.fenceProtocolUsage();
+		if (ProviderChoice.review(work.run().modelVersion()).protocol()) usage.fenceProtocolUsage();
 	}
 
 	public boolean failure(@NotNull JobModels.Lease lease, Problem problem) {
@@ -470,7 +475,7 @@ public class AgentService {
 				|| !quote.currency().equals(reservation.currency()) || !quote.priceVersion().equals(reservation.priceVersion())
 				|| quote.unitPriceMicros() != reservation.unitPriceMicros() || quote.maximumUnits() != reservation.maximumUnits()
 				|| !(reservation.state() == UsageModels.State.SETTLED && reservation.problem() == null
-					|| OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) && reservation.state() == UsageModels.State.UNKNOWN
+					|| ProviderChoice.review(run.modelVersion()).protocol() && reservation.state() == UsageModels.State.UNKNOWN
 						&& reservation.problem() == ParsingModels.Problem.USAGE_UNAVAILABLE)) {
 			throw new AgentFailure(Problem.TIMEOUT_UNKNOWN);
 		}
@@ -524,7 +529,7 @@ public class AgentService {
 	private void canSpend(Row run) {
 		enabled(run.modelVersion());
 		var quote = AgentRules.quote(run, json);
-		if (OpenAiSettings.REVIEW_VERSION.equals(run.modelVersion()) && !quote.equals(openai.reviewQuote(json))) throw conflict("PROVIDER_POLICY_CHANGED");
+		if (ProviderChoice.review(run.modelVersion()).protocol() && !quote.equals(reviewQuote(run.modelVersion()))) throw conflict("PROVIDER_POLICY_CHANGED");
 		var summary = usage.agentSummary(run.ownerId(), run.id(), quote);
 		if (summary.calls() >= AgentRules.MODEL_LIMIT || summary.remainingMicros() < Math.multiplyExact(quote.unitPriceMicros(), quote.maximumUnits())
 				|| run.activeMillis() + run.heldMillis() >= AgentRules.ACTIVE_LIMIT) throw conflict("AGENT_LIMIT_REACHED");
@@ -540,12 +545,30 @@ public class AgentService {
 		return existing.resultId();
 	}
 	private void enabled(String version) {
-		if (OpenAiSettings.REVIEW_VERSION.equals(version)) {
+		var provider = ProviderChoice.review(version);
+		if (provider.protocol()) {
 			usage.requireProtocolUsage();
-			if (!openai.enabled()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "REAL_PROVIDER_DISABLED", "协议适配器尚未启用；不会退回模拟结果。");
-		} else if (!AgentRules.VERSION.equals(version) || !settings.demoEnabled()) {
+			if (!(provider == ProviderChoice.OPENAI ? openai.enabled() : dmx.ready(DmxApiSettings.Channel.REVIEW))) {
+				throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "REAL_PROVIDER_DISABLED",
+					"所选协议通道未启用或真实计费契约尚未确认；不会读取密钥、发送请求或退回模拟结果。");
+			}
+		} else if (!settings.demoEnabled()) {
 			throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_AGENT_DISABLED",
 				"Deterministic agent simulation is disabled; no external model will be substituted.");
+		}
+	}
+	private UsageModels.Quote reviewQuote(String version) {
+		return switch (ProviderChoice.review(version)) {
+			case OPENAI -> openai.reviewQuote(json);
+			case DMXAPI -> dmx.reviewQuote(json);
+			case DEMO -> throw new IllegalStateException("Demo has no protocol price policy");
+		};
+	}
+	private void requireConsent(String version, ProviderConsent consent) {
+		switch (ProviderChoice.review(version)) {
+			case OPENAI -> openai.requireConsent(consent, json);
+			case DMXAPI -> dmx.requireConsent(DmxApiSettings.Channel.REVIEW, consent, json);
+			case DEMO -> throw new IllegalStateException("Demo has no protocol consent");
 		}
 	}
 	private static AppException conflict(String code) { return new AppException(HttpStatus.CONFLICT, code, "Analysis state or shared allowance does not permit this operation."); }

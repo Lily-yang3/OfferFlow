@@ -4,7 +4,8 @@ import { z } from 'zod'
 import { parsingApi } from '../../api/parsing'
 import type { CreateMaterialParse, MaterialParse, ParsingScenario } from '../../api/parsing'
 import { ApiError } from '../../api/client'
-import { consentIdentity } from '../../api/providers'
+import { consentIdentity, parsingProvider, protocolCapability, providerChoiceSchema, providerEnabled } from '../../api/providers'
+import type { ProviderChoice } from '../../api/providers'
 import type { Asset } from '../../api/assets'
 import { ErrorNotice, Loading } from '../../components/Feedback'
 import { isCurrentUser } from '../../session'
@@ -40,6 +41,7 @@ const problems: Record<NonNullable<MaterialParse['problem']>, string> = {
   INPUT_TOO_LARGE: '原件、上下文或返回内容超过当前协议的有界限制，请缩小处理范围。',
   UNSUPPORTED_MEDIA: '此原件不符合当前有界音频、图片或 PDF 协议；不会退回模拟解析。',
   USAGE_UNAVAILABLE: '响应的用量或计价信息不完整，保留全部预留，不视为免费。',
+  CREDENTIAL_UNAVAILABLE: '后端凭据不可访问（可能缺失、锁定、拒绝或超时），未发送请求。请在本机核对，不要在聊天或网页填写密钥。',
 }
 const active = (record: MaterialParse) => ['QUEUED', 'RUNNING', 'RETRY_WAIT'].includes(record.job.state) && record.job.input_available
 const credits = (micros: number) => (micros / 1_000_000).toLocaleString('zh-CN', { maximumFractionDigits: 6 })
@@ -60,10 +62,11 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
     refetchInterval: query => query.state.status !== 'error' && query.state.data?.pages.some(page => page.items.some(active)) ? 2000 : false,
   })
   const [scenario, setScenario] = useState<ParsingScenario>('SUCCESS')
-  const [provider, setProvider] = useState<'DEMO' | 'OPENAI'>('DEMO')
+  const [provider, setProvider] = useState<ProviderChoice>('DEMO')
   const [acknowledgedPolicy, setAcknowledgedPolicy] = useState<string | null>(null)
   const [uncertain, setUncertain] = useState(false)
-  const policyIdentity = provider === 'DEMO' ? 'DEMO' : consentIdentity(capability.data?.provider_policy)
+  const selectedProtocol = protocolCapability(capability.data, provider)
+  const policyIdentity = provider === 'DEMO' ? 'DEMO' : consentIdentity(selectedProtocol?.policy)
   const acknowledged = policyIdentity !== null && acknowledgedPolicy === policyIdentity
   useEffect(() => { setAcknowledgedPolicy(null) }, [policyIdentity, capability.data?.usage_reconciliation_required])
   const attempt = useRef<{ input: CreateMaterialParse; key: string } | null>(null)
@@ -77,10 +80,10 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
       }
       if (uncertain) throw new Error('上次请求尚未核对，不能用新意图替换。')
       if (!acknowledged) throw new Error('请先确认所选处理方式与内容边界。')
-      const policy = capability.data?.provider_policy
-      if (provider === 'OPENAI' && !policy) throw new Error('所选协议没有可确认的配置身份。')
-      const input: CreateMaterialParse = provider === 'OPENAI' && policy
-        ? { asset_version: asset.version, scenario: 'SUCCESS', provider: 'OPENAI', real_acknowledged: true, provider_consent: policy }
+      const policy = selectedProtocol?.policy
+      if (provider !== 'DEMO' && !policy) throw new Error('所选协议没有可确认的配置身份。')
+      const input: CreateMaterialParse = provider !== 'DEMO' && policy
+        ? { asset_version: asset.version, scenario: 'SUCCESS', provider, real_acknowledged: true, provider_consent: policy }
         : { asset_version: asset.version, scenario, demo_acknowledged: true }
       if (!attempt.current || JSON.stringify(attempt.current.input) !== JSON.stringify(input)) {
         attempt.current = { input, key: crypto.randomUUID() }
@@ -95,22 +98,25 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
   })
   const items = records.data?.pages.flatMap(page => page.items) ?? []
   const busy = items.some(active)
-  const enabled = !capability.isError && (provider === 'DEMO' ? capability.data?.demo_enabled === true
-    : capability.data?.real_provider_enabled === true && capability.data.real_media.includes(asset.kind))
+  const enabled = !capability.isError && providerEnabled(capability.data, provider)
+    && (provider === 'DEMO' || (provider === 'DMXAPI' ? asset.kind === 'AUDIO' : capability.data?.real_media.includes(asset.kind)))
   return <section className="parsing-panel" aria-labelledby={heading}>
     <div className="section-heading"><div><span className="section-label">明确选择处理方式 · 不自动回退</span>
       <h3 id={heading}>{provider === 'DEMO' ? '模拟解析' : '协议解析'}</h3></div>
       <button className="button button--small button--plain" disabled={records.isFetching}
         onClick={() => { void records.refetch(); void capability.refetch() }}>刷新解析状态</button></div>
     <div className="parsing-boundary" role="note">
-      <strong>{provider === 'DEMO' ? '这里不是语音转写或文字识别' : capability.data?.provider_mode === 'LOOPBACK'
+      <strong>{provider === 'DEMO' ? '这里不是语音转写或文字识别' : selectedProtocol?.mode === 'LOOPBACK'
         ? '本机协议桩 · 不是实际识别质量验证' : '外部协议处理 · 内容仍须人工核对'}</strong>
       <p>{provider === 'DEMO' ? '文本、时间段和页码来自固定模拟规则，与原件内容无关，不能作为面试证据或复盘结论。原件不会发给外部服务。'
-        : '将读取并核验这份原件，再发送到明确配置的端点。音频最多 25 MB，图片和 PDF 最多 10 MB，PDF 最多 20 页。返回文字没有可靠时间或页码定位，不会伪造定位。'}</p>
+        : provider === 'DMXAPI' ? '仅支持音频原件，最多 25 MB；文字没有可靠时间定位。当前只允许本机协议桩，CNY 预留是合成测试额度，音频真实计费契约尚未确认，不会用本地时长推算实际费用。'
+          : '将读取并核验这份原件，再发送到明确配置的端点。音频最多 25 MB，图片和 PDF 最多 10 MB，PDF 最多 20 页。返回文字没有可靠时间或页码定位，不会伪造定位。'}</p>
     </div>
     <ErrorNotice error={capability.error} onRetry={() => { void capability.refetch() }} />
+    {capability.data?.dmxapi.unavailable_reason === 'CONTRACT_UNVERIFIED' && <p className="asset-problem" role="status">
+      DMXAPI 音频的真实鉴权、用量和计费上界尚未确认，外部通道保持关闭。保存钥匙串项目不会自动读取密钥或产生费用。</p>}
     {capability.data?.usage_reconciliation_required && <p className="asset-problem" role="status">
-      <strong>恢复后的费用账本完整性未确认</strong>，美元协议调用已暂停。已知用量仅来自当前备份，差额不是可用付费额度。
+      <strong>恢复后的费用账本完整性未确认</strong>，美元及人民币协议调用均已暂停。已知用量仅来自当前备份，差额不是可用付费额度。
       跨日、重启、切换配置或重新同意都不会解除；当前没有对账解锁功能。普通业务和明确选择的模拟处理不受此门禁影响。</p>}
     {capability.isPending && <Loading />}
     {!capability.isPending && !capability.isError && !enabled && <p className="asset-problem">{provider === 'DEMO'
@@ -120,20 +126,21 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
     <form className="form-stack parsing-form" onSubmit={event => { event.preventDefault(); create.mutate(false) }}>
       <label>处理方式<select value={provider} disabled={uncertain || create.isPending || busy || !capability.isSuccess || capability.isFetching}
         onChange={event => {
-          setProvider(z.enum(['DEMO', 'OPENAI']).parse(event.target.value)); setAcknowledgedPolicy(null); setScenario('SUCCESS'); create.reset()
+          setProvider(providerChoiceSchema.parse(event.target.value)); setAcknowledgedPolicy(null); setScenario('SUCCESS'); create.reset()
         }}>
         <option value="DEMO">确定性模拟（不读取原件内容）</option>
         <option value="OPENAI" disabled={!capability.data?.real_provider_enabled}>OpenAI 协议（{capability.data?.provider_mode === 'LOOPBACK' ? '本机桩' : capability.data?.provider_mode === 'EXTERNAL' ? '外部服务' : '未启用'}）</option>
+        <option value="DMXAPI" disabled={!capability.data?.dmxapi.enabled || asset.kind !== 'AUDIO'}>DMXAPI 音频（{capability.data?.dmxapi.enabled ? '本机桩' : '未启用'}）</option>
       </select></label>
-      {provider === 'OPENAI' && capability.data?.provider_policy && <p className="field-hint" style={{ overflowWrap: 'anywhere' }}>
-        已显示配置：{capability.data.provider_policy.mode} · {capability.data.provider_policy.policy_id}。模式或策略变化后必须重新确认。</p>}
+      {provider !== 'DEMO' && selectedProtocol?.policy && <p className="field-hint" style={{ overflowWrap: 'anywhere' }}>
+        已显示配置：{selectedProtocol.policy.mode} · {selectedProtocol.policy.policy_id}。模式或策略变化后必须重新确认。</p>}
       <fieldset className="form-stack" disabled={!enabled || uncertain || capability.isFetching || create.isPending || records.isPending || records.isError || busy}>
         {provider === 'DEMO' && <label>演示场景<select value={scenario}
           onChange={event => { setScenario(z.enum(['SUCCESS', 'RATE_LIMIT_ONCE', 'TIMEOUT_UNKNOWN', 'INVALID_RESPONSE']).parse(event.target.value)); create.reset() }}>
           {scenarios.map(option => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>}
         <label className="parsing-consent"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledgedPolicy(event.target.checked ? policyIdentity : null)} />
           <span>{provider === 'DEMO' ? '我知道结果是模拟内容，不是这份原件的识别结果。'
-            : capability.data?.provider_mode === 'LOOPBACK' ? '我同意将原件发送到本机协议桩；结果和美元估算仅用于本机流程验证。'
+            : selectedProtocol?.mode === 'LOOPBACK' ? `我同意将原件发送到本机协议桩；结果和 ${selectedProtocol.currency} 合成估算仅用于本机流程验证。`
               : '我明确同意将这份原件发送到已配置的 OpenAI 服务，并接受可能产生的费用；结果仍须核对。'}</span></label>
         <button className="button button--small" type="submit" disabled={!acknowledged}>{create.isPending ? '正在提交…' : provider === 'DEMO' ? '开始模拟解析' : '开始协议解析'}</button>
       </fieldset>
@@ -150,8 +157,8 @@ export function MaterialParsing({ asset, owner, timeZone }: { asset: Asset; owne
       : '还没有解析记录。核对当前配置与发送边界后，可明确发起协议解析。'}</p>}
     {!records.isError && <div className="parsing-records">{items.map(record =>
       <ParseRecord key={record.id} record={record} owner={owner} timeZone={timeZone}
-        enabled={!capability.isError && (record.processor_version === 'demo-v1' ? capability.data?.demo_enabled === true : capability.data?.real_provider_enabled === true)}
-        usageBlocked={record.usage.currency !== 'USD' ? false : capability.isSuccess && !capability.isFetching
+        enabled={!capability.isError && providerEnabled(capability.data, parsingProvider(record.processor_version))}
+        usageBlocked={record.usage.currency === 'DEMO_CREDIT' ? false : capability.isSuccess && !capability.isFetching
           ? capability.data.usage_reconciliation_required : undefined}
         refresh={refresh} />)}</div>}
     {!records.isError && records.hasNextPage && <button className="button button--small button--plain" disabled={records.isFetchingNextPage}
@@ -188,7 +195,8 @@ function ParseRecord({ record, owner, timeZone, enabled, usageBlocked, refresh }
       <div><dt>本组调用次数</dt><dd>{record.usage.calls} / {record.usage.call_limit}</dd></div>
     </dl>
     <p className="field-hint">{demo ? '单位为模拟额度，不是人民币或真实账单。'
-      : record.simulated ? '单位 USD，本机协议桩的测试估算，不是实际费用。' : '单位 USD，按冻结费率和回执用量估算，不是供应商账单。'}
+      : record.simulated ? `单位 ${record.usage.currency}，本机协议桩的合成测试估算，不是实际费用。`
+        : `单位 ${record.usage.currency}，按冻结费率和回执用量估算，不是供应商账单。`}
       {usageBlocked === true ? '恢复后的账本可能缺失已发生用量，不能把记录内差额当作可用付费额度。'
         : !demo && usageBlocked === undefined ? '尚未取得当前费用准入状态，不能把记录内差额显示为可用付费额度。'
         : <>{record.previous_id ? '这是显式重试，' : ''}本组剩余额度 {credits(record.usage.remaining_micros)}；另受 UTC 日额度限制。</>}

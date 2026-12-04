@@ -14,12 +14,13 @@ final class UsageBudgetRules {
 	private UsageBudgetRules() {}
 
 	static long reserve(Quote quote) {
-		if (quote != null && "USD".equals(quote.currency())) {
+		if (quote != null && ("USD".equals(quote.currency()) || "CNY".equals(quote.currency()))) {
 			var limits = quote.limits();
-			if (quote.priceVersion() == null || !quote.priceVersion().matches("openai-[0-9a-f]{40}")
+			var provider = "USD".equals(quote.currency()) ? "openai" : "dmxapi";
+			if (quote.priceVersion() == null || !quote.priceVersion().matches(provider + "-[0-9a-f]{40}")
 					|| quote.unitPriceMicros() == null || quote.unitPriceMicros() != 1
 					|| quote.policyJson() == null || quote.policyJson().isBlank() || quote.policyJson().length() > 8000
-					|| quote.scope() == null || !java.util.Set.of("openai", "openai-loopback").contains(quote.scope())
+					|| quote.scope() == null || !java.util.Set.of(provider, provider + "-loopback").contains(quote.scope())
 					|| limits == null || limits.requestMicros() < 1 || limits.requestMicros() > limits.ownerDailyMicros()
 					|| limits.ownerDailyMicros() > limits.globalDailyMicros() || limits.globalDailyMicros() > 1_000_000_000_000L) {
 				throw new ParsingFailure(Problem.PRICE_UNKNOWN);

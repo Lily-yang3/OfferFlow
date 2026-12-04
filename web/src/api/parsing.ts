@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { capabilityPolicyMatches, providerConsentSchema } from './providers'
+import { capabilityPolicyMatches, dmxCapabilitySchema, providerConsentSchema } from './providers'
 import type { components } from './schema'
 import { json, owned, query } from './client'
 import { processingJobSchema } from './assets'
@@ -11,7 +11,7 @@ export type CreateMaterialParse = Schemas['CreateMaterialParse']
 const uuid = z.uuid()
 const count = z.int().nonnegative()
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
-const version = z.enum(['demo-v1', 'openai-file-v1'])
+const version = z.enum(['demo-v1', 'openai-file-v1', 'dmxapi-audio-v1'])
 const scenario = z.enum(['SUCCESS', 'RATE_LIMIT_ONCE', 'TIMEOUT_UNKNOWN', 'INVALID_RESPONSE'])
 const result = z.object({
   parse_id: uuid, asset_id: uuid, source_sha256: digest, processor_version: version, simulated: z.boolean(), reservation_id: uuid,
@@ -24,7 +24,7 @@ const result = z.object({
   : value.segments.length <= 9 && value.segments.reduce((length, part) => length + part.text.length, 0) <= 8000
     && value.segments.every(part => part.start_millis === null && part.end_millis === null && part.page === null)) satisfies z.ZodType<Schemas['ParsingResult']>
 const usage = z.object({
-  currency: z.enum(['DEMO_CREDIT', 'USD']), limit_micros: count, settled_micros: count, reserved_micros: count, unknown_micros: count,
+  currency: z.enum(['DEMO_CREDIT', 'USD', 'CNY']), limit_micros: count, settled_micros: count, reserved_micros: count, unknown_micros: count,
   calls: count.max(6), call_limit: z.literal(6), remaining_micros: count,
 }) satisfies z.ZodType<Schemas['ParsingUsage']>
 const parse = z.object({
@@ -33,9 +33,10 @@ const parse = z.object({
   job: processingJobSchema,
   problem: z.enum(['RATE_LIMITED', 'TIMEOUT_UNKNOWN', 'INVALID_RESPONSE', 'MISSING_CHUNKS', 'BUDGET_EXCEEDED', 'PRICE_UNKNOWN',
     'SOURCE_UNAVAILABLE', 'DISPATCH_FAILED', 'EXECUTION_FAILED', 'INPUT_UNAVAILABLE',
-    'PROVIDER_DISABLED', 'REFUSED', 'REJECTED', 'INPUT_TOO_LARGE', 'UNSUPPORTED_MEDIA', 'USAGE_UNAVAILABLE']).nullable(),
+    'PROVIDER_DISABLED', 'REFUSED', 'REJECTED', 'INPUT_TOO_LARGE', 'UNSUPPORTED_MEDIA', 'USAGE_UNAVAILABLE', 'CREDENTIAL_UNAVAILABLE']).nullable(),
   result: result.nullable(), usage, can_retry: z.boolean(),
-}).refine(value => (value.processor_version === 'demo-v1' ? value.simulated && value.usage.currency === 'DEMO_CREDIT' : value.usage.currency === 'USD')
+}).refine(value => (value.processor_version === 'demo-v1' ? value.simulated && value.usage.currency === 'DEMO_CREDIT'
+  : value.usage.currency === (value.processor_version === 'dmxapi-audio-v1' ? 'CNY' : 'USD'))
   && (!value.result || (value.result.parse_id === value.id && value.result.asset_id === value.asset_id
   && value.result.source_sha256 === value.source_sha256 && value.result.processor_version === value.processor_version
   && value.result.simulated === value.simulated && value.job.state === 'COMPLETED' && value.job.input_available)),
@@ -46,6 +47,7 @@ const capabilities = z.object({
   provider_mode: z.enum(['DISABLED', 'LOOPBACK', 'EXTERNAL']), real_processor_version: z.literal('openai-file-v1'),
   real_media: z.array(z.enum(['AUDIO', 'IMAGE', 'PDF'])), audio_timestamps_supported: z.literal(false),
   provider_policy: providerConsentSchema.nullable(), usage_reconciliation_required: z.boolean(),
+  dmxapi: dmxCapabilitySchema.extend({ model_version: z.literal('dmxapi-audio-v1') }),
 }).refine(capabilityPolicyMatches, { message: '协议能力与所显示的配置身份不一致。' }) satisfies z.ZodType<Schemas['ParsingCapabilities']>
 const post = (body: unknown, key: string) => {
   const init = json('POST', body)

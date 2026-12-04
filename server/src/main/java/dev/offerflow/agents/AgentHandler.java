@@ -52,7 +52,7 @@ public final class AgentHandler implements JobWorker.Handler {
 
 	private void invokeModel(JobModels.Lease lease, Prepared prepared, ExecutorService executor) {
 		ModelResponse response;
-		var real = OpenAiSettings.REVIEW_VERSION.equals(prepared.run().modelVersion());
+		var real = dev.offerflow.providers.ProviderChoice.review(prepared.run().modelVersion()).protocol();
 		var call = real ? new ProviderCall(Math.min(OpenAiSettings.CALL_MILLIS, prepared.action().allowanceMillis()), () -> agents.fence(lease)) : null;
 		try {
 			response = bounded(executor, () -> real

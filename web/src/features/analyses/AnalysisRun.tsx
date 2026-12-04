@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/client'
 import { analysesApi } from '../../api/analyses'
+import { analysisProvider, providerEnabled } from '../../api/providers'
 import type { Analysis } from '../../api/analyses'
 import { Loading } from '../../components/Feedback'
 import type { AnalysisContext } from './AnalysisPages'
@@ -75,8 +76,7 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
     if (result?.isSuccess && guard.active()) { command.resetIntent(); setIntent(null) }
   }
   const run = snapshot.data
-  const commandsAllowed = context.commandsAllowed && (run?.model_version === 'demo-agent-v1'
-    ? context.capability?.demo_enabled : context.capability?.real_provider_enabled)
+  const commandsAllowed = context.commandsAllowed && run && providerEnabled(context.capability, analysisProvider(run.model_version))
   const begin = (action: Command['action']) => {
     if (!run || snapshot.isFetching || !guard.active() || intent) return
     if (action === 'retry' && (!run.can_retry || !commandsAllowed)) return
@@ -147,7 +147,7 @@ export function AnalysisRun({ context, id }: { context: AnalysisContext; id: str
     </section>
     {supplying && <AnalysisForm context={context} run={run} refreshRun={refresh} close={() => setSupplying(false)}
       saved={() => { setSupplying(false); void refresh() }} />}
-    <UsageSummary run={run} usageBlocked={run.usage.currency !== 'USD' ? false
+    <UsageSummary run={run} usageBlocked={run.usage.currency === 'DEMO_CREDIT' ? false
       : context.capabilityCurrent ? context.capability?.usage_reconciliation_required : undefined} />
     <section className="panel analysis-section">
       {run.report ? <ReviewReport context={context} input={run.input} report={run.report} />

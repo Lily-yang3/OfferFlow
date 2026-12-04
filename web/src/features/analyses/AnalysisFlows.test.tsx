@@ -102,8 +102,82 @@ function enableProtocol() {
   capabilities = { ...fixtureCapabilities, real_provider_enabled: true, image_inspection_supported: true, provider_mode: 'LOOPBACK',
     provider_policy: { mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` } }
 }
+function enableDmx(blocked = false) {
+  capabilities = { ...fixtureCapabilities, usage_reconciliation_required: blocked,
+    dmxapi: { mode: 'LOOPBACK', configured: true, enabled: !blocked, model_version: 'dmxapi-review-v1', model: 'synthetic-chat-model',
+      currency: 'CNY', policy: { mode: 'LOOPBACK', policy_id: `dmxapi-${'d'.repeat(40)}` },
+      unavailable_reason: blocked ? 'RECOVERY_USAGE_RECONCILIATION_REQUIRED' : null } }
+}
 
 describe('persistent simulated analyses', () => {
+  it('creates a text-only DMX request with distinct consent and never upgrades the original uncertain intent', async () => {
+    enableDmx()
+    evidence = { ...evidence, revision: { ...evidence.revision, processor_version: 'openai-file-v1' } }
+    const policy = capabilities.dmxapi.policy
+    fetcher((path, init) => {
+      if (path === '/api/analyses' && init?.method === 'POST') {
+        const original = fixtureRun()
+        run = { ...original, model_version: 'dmxapi-review-v1', job: { ...original.job, processor_version: 'dmxapi-review-v1' },
+          report: { ...fixtureReport, model_version: 'dmxapi-review-v1' },
+          usage: { currency: 'CNY', limit_micros: 1_000_000, settled_micros: 75, reserved_micros: 0, unknown_micros: 0,
+            remaining_micros: 999925, calls: 1, call_limit: 8 } }
+        return writes().length === 1 ? apiError(502, 'SYNTHETIC_RECEIPT_LOST', '合成复盘回执暂不可用。') : Response.json(run)
+      }
+      return null
+    })
+    const events = userEvent.setup()
+    mount(`${fixtureBase}/new`)
+    await selectInputs(events)
+    await events.selectOptions(screen.getByLabelText('复盘处理方式'), 'DMXAPI')
+    expect(screen.getByText(/不附带图片、PDF 或音频原件/)).toBeVisible()
+    await events.click(screen.getByRole('button', { name: '创建协议复盘' }))
+    expect(writes()).toHaveLength(0)
+    await events.click(screen.getByRole('checkbox', { name: /我明确同意向本机协议桩发送上述输入/ }))
+    await events.click(screen.getByRole('button', { name: '创建协议复盘' }))
+    await screen.findByText('合成复盘回执暂不可用。')
+    enableDmx(true)
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: analysisKeys.all(fixtureUser.id) }) })
+    await screen.findByText('恢复后的费用账本完整性未确认')
+    await events.click(screen.getByRole('button', { name: '重发同一请求' }))
+    await screen.findByRole('heading', { name: '协议报告已保存' })
+    expect(writes()).toHaveLength(2)
+    const [first, second] = writes()
+    expect(JSON.parse(String(first.init?.body))).toMatchObject({ provider: 'DMXAPI', real_acknowledged: true,
+      provider_consent: policy, scenario: 'SUCCESS', input: fixtureInput })
+    expect(second.init?.body).toBe(first.init?.body)
+    expect(new Headers(second.init?.headers).get('Idempotency-Key')).toBe(new Headers(first.init?.headers).get('Idempotency-Key'))
+    expect(screen.getByText(/单位 CNY/)).toBeVisible()
+    expect(screen.queryByText('服务端剩余额度')).not.toBeInTheDocument()
+  })
+
+  it('keeps restored CNY history visible but prevents new continuation even when the demo channel is disabled', async () => {
+    enableDmx(true)
+    capabilities.demo_enabled = false
+    const original = fixtureRun({ state: 'WAITING_INPUT' })
+    run = { ...original, model_version: 'dmxapi-review-v1', job: { ...original.job, processor_version: 'dmxapi-review-v1' },
+      usage: { currency: 'CNY', limit_micros: 1_000_000, settled_micros: 75, reserved_micros: 0, unknown_micros: 67584,
+        remaining_micros: 932341, calls: 2, call_limit: 8 } }
+    fetcher()
+    mount()
+    await screen.findByText('费用待核对 · 不可继续协议调用')
+    expect(screen.getByText('已知 · 已结算').parentElement).toHaveTextContent('0.000075')
+    expect(screen.getByText('未知 · 仍占额度').parentElement).toHaveTextContent('0.067584')
+    expect(screen.getByRole('button', { name: '明确补充输入' })).toBeDisabled()
+    expect(screen.queryByText('服务端剩余额度')).not.toBeInTheDocument()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('shows the unverified external DMX gate without accessing a credential or silently enabling that choice', async () => {
+    enableDmx()
+    capabilities.dmxapi = { ...capabilities.dmxapi, mode: 'EXTERNAL', enabled: false, policy: null, unavailable_reason: 'CONTRACT_UNVERIFIED' }
+    fetcher()
+    mount(`${fixtureBase}/new`)
+    await screen.findByText(/DMXAPI 真实计费契约尚未确认/)
+    expect(screen.getByRole('option', { name: /DMXAPI 文字/ })).toBeDisabled()
+    expect(writes()).toHaveLength(0)
+    expect(requests.some(item => /keychain|credential/.test(item.path))).toBe(false)
+  })
+
   it('invalidates protocol consent on a restoration gate without a mode or price-policy change', async () => {
     enableProtocol()
     fetcher()

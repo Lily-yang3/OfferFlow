@@ -62,7 +62,7 @@ public class UsageBudgetService {
 	}
 
 	private void requireUsage(Quote quote) {
-		if (quote != null && "USD".equals(quote.currency())) requireProtocolUsage();
+		if (quote != null && ("USD".equals(quote.currency()) || "CNY".equals(quote.currency()))) requireProtocolUsage();
 	}
 
 	private static void reconciliationDenied() {
@@ -131,7 +131,7 @@ public class UsageBudgetService {
 
 	public void release(Lease lease) { mapper.releaseSlot(lease); }
 
-	// Usage survives an invalidated lease/source. USD values use frozen rates, not provider invoices.
+	// Usage survives an invalidated lease/source. Protocol estimates are not provider invoices.
 	public void settle(Reservation receipt, long actualUnits, Problem problem) {
 		var amount = UsageBudgetRules.settle(receipt, actualUnits);
 		var row = locked(receipt);

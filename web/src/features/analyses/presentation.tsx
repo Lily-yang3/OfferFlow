@@ -1,16 +1,18 @@
 import { Link } from 'react-router'
 import type { AgentCapabilities, Analysis } from '../../api/analyses'
 import { ApiError } from '../../api/client'
+import { analysisProvider } from '../../api/providers'
 import { ErrorNotice } from '../../components/Feedback'
 
 export const analysisStates: Record<Analysis['state'], string> = {
   QUEUED: '等待执行', RUNNING: '正在模拟复盘', RETRY_WAIT: '等待后台有限重试', WAITING_INPUT: '等待你补充输入',
   COMPLETED: '模拟报告已保存', FAILED: '本次执行失败', CANCELLED: '已取消', EXPIRED: '输入已失效',
 }
-export const analysisState = (run: Analysis) => run.model_version === 'openai-review-v1' && run.state === 'RUNNING' ? '正在协议复盘'
-  : run.model_version === 'openai-review-v1' && run.state === 'COMPLETED' ? '协议报告已保存' : analysisStates[run.state]
+export const analysisState = (run: Analysis) => run.model_version !== 'demo-agent-v1' && run.state === 'RUNNING' ? '正在协议复盘'
+  : run.model_version !== 'demo-agent-v1' && run.state === 'COMPLETED' ? '协议报告已保存' : analysisStates[run.state]
 export const modelName = (run: Pick<Analysis, 'model_version' | 'simulated'>) => run.model_version === 'demo-agent-v1'
-  ? '确定性模拟模型' : run.simulated ? '本机协议桩' : 'OpenAI 协议模型'
+  ? '确定性模拟模型' : run.simulated ? `${analysisProvider(run.model_version) === 'DMXAPI' ? 'DMXAPI ' : ''}本机协议桩`
+    : `${analysisProvider(run.model_version) === 'DMXAPI' ? 'DMXAPI' : 'OpenAI'} 协议模型`
 export const analysisProblems: Record<NonNullable<Analysis['problem']>, string> = {
   MODEL_LIMIT: '模型调用次数已达本次上限。重试或补充不会重置计数；请检查输入后另行发起复盘。',
   TOOL_LIMIT: '只读工具调用次数已达上限，未继续执行或拼接成功报告。',
@@ -34,6 +36,7 @@ export const analysisProblems: Record<NonNullable<Analysis['problem']>, string> 
   REJECTED: '服务拒绝协议请求，请核对配置；未展示供应商原始错误内容。',
   INPUT_TOO_LARGE: '原件或上下文超出有界限制，请缩小处理范围。',
   RATE_LIMITED: '服务返回限流；仅按持久任务的有限重试规则继续。',
+  CREDENTIAL_UNAVAILABLE: '后端凭据不可访问（可能缺失、锁定、拒绝或超时），未发送请求。请在本机核对，不要在聊天或网页填写密钥。',
 }
 export const toolNames: Record<string, string> = {
   get_case_context: '读取投递与面试上下文', search_evidence: '检索所选证据',
@@ -65,7 +68,9 @@ export function DemoBoundary({ capability }: { capability?: AgentCapabilities })
     <strong>默认确定性模拟 · 明确选择后才使用已配置协议</strong>
     <p>默认本地 Java 规则模拟，不调用真实模型，不产生真实费用。协议模式不会自动启用或回退；本机协议桩不证明模型质量，外部模式须单独配置与授权。文字、推断和建议均不能替代人工核对。</p>
     <p>DEMO_CREDIT 是模拟额度，不是人民币或美元。复盘与候选建议本身不自动写入；正式任务、日程和提醒须在独立准备计划中明确审核、确认并提交。</p>
-    {capability && <small>{capability.model_version} · {capability.adapter} · 协议模式 {capability.provider_mode} · 无自动回退</small>}
+    {capability && <small>{capability.model_version} · {capability.adapter} · OpenAI {capability.provider_mode} · DMXAPI {capability.dmxapi.mode} · 无自动回退</small>}
+    {capability?.dmxapi.unavailable_reason === 'CONTRACT_UNVERIFIED' && <p>DMXAPI 真实计费契约尚未确认，外部调用保持关闭。
+      仅保存钥匙串项目不会启用模型或收费；不会探测密钥，也不把其他模型示例当作已验证支持。</p>}
   </aside>
 }
 
@@ -103,13 +108,14 @@ export function UsageSummary({ run, usageBlocked }: { run: Analysis; usageBlocke
         : `${credits(run.usage.remaining_micros)} / ${credits(run.usage.limit_micros)}`}</dd></div>
     </dl>
     <p className="field-hint">{demo ? '单位 DEMO_CREDIT，无真实费用。' : run.simulated
-      ? '单位 USD，为本机协议桩的测试估算，不是实际费用。' : '单位 USD，按冻结费率与回执估算，不是供应商账单。'}
+      ? `单位 ${run.usage.currency}，为本机协议桩的合成测试估算，不是实际费用。`
+      : `单位 ${run.usage.currency}，按冻结费率与回执估算，不是供应商账单。`}
       未知用量不是零；取消不保证释放已发生的调用、未知费用或名额。</p>
     {unavailable && <p className="analysis-warning">{usageBlocked
       ? '恢复后的账本可能缺失已发生用量，上述历史数字只代表备份内记录，不能把差额当作可用付费额度。'
       : '尚未取得当前费用准入状态；历史账本仍可核对，但不把差额显示为可用付费额度。'}</p>}
     <dl className="analysis-metrics">
-      <div><dt>{demo ? '模型调用' : '调用尝试（含预检）'}</dt><dd>{run.usage.calls} / {run.usage.call_limit}</dd></div>
+      <div><dt>{demo ? '模型调用' : run.model_version === 'openai-review-v1' ? '调用尝试（含预检）' : '调用尝试（无免费计数预检）'}</dt><dd>{run.usage.calls} / {run.usage.call_limit}</dd></div>
       <div><dt>只读工具调用</dt><dd>{run.activity.tool_calls} / {run.limits.tool_calls}</dd></div>
       <div><dt>已测活动时间</dt><dd>{run.activity.active_millis} ms</dd></div>
       <div><dt>预留 / 未知时间</dt><dd>{run.activity.held_millis} / {run.activity.unknown_millis} ms</dd></div>

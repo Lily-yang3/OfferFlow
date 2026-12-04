@@ -40,26 +40,91 @@ let records: MaterialParse[]
 let protocolEnabled = false
 let reconciliationRequired = false
 let protocolPolicy: ProviderConsent
+let dmxMode: 'DISABLED' | 'LOOPBACK' | 'EXTERNAL' = 'DISABLED'
+const dmxPolicy: ProviderConsent = { mode: 'LOOPBACK', policy_id: `dmxapi-${'d'.repeat(40)}` }
 
 beforeEach(() => {
-  queryClient.clear(); setSession(user); records = []; protocolEnabled = false; reconciliationRequired = false
+  queryClient.clear(); setSession(user); records = []; protocolEnabled = false; reconciliationRequired = false; dmxMode = 'DISABLED'
   protocolPolicy = { mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` }
 })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
-function mount() {
-  return render(<QueryClientProvider client={queryClient}><MaterialParsing asset={asset} owner={user.id} timeZone={user.time_zone} /></QueryClientProvider>)
+function mount(selectedAsset = asset) {
+  return render(<QueryClientProvider client={queryClient}><MaterialParsing asset={selectedAsset} owner={user.id} timeZone={user.time_zone} /></QueryClientProvider>)
 }
 function base(path: string) {
   if (path === '/api/parsing/capabilities') return Response.json({ demo_enabled: true, real_provider_enabled: protocolEnabled && !reconciliationRequired, processor_version: 'demo-v1',
     provider_mode: protocolEnabled ? protocolPolicy.mode : 'DISABLED', real_processor_version: 'openai-file-v1',
     real_media: ['AUDIO', 'IMAGE', 'PDF'], audio_timestamps_supported: false, provider_policy: protocolEnabled ? protocolPolicy : null,
-    usage_reconciliation_required: reconciliationRequired })
+    usage_reconciliation_required: reconciliationRequired,
+    dmxapi: { mode: dmxMode, configured: dmxMode !== 'DISABLED', enabled: dmxMode === 'LOOPBACK' && !reconciliationRequired,
+      model_version: 'dmxapi-audio-v1', model: 'synthetic-audio-model', currency: 'CNY', policy: dmxMode === 'LOOPBACK' ? dmxPolicy : null,
+      unavailable_reason: dmxMode === 'DISABLED' ? 'DISABLED' : dmxMode === 'EXTERNAL' ? 'CONTRACT_UNVERIFIED'
+        : reconciliationRequired ? 'RECOVERY_USAGE_RECONCILIATION_REQUIRED' : null } })
   if (path.startsWith(`/api/assets/${id}/parses?`)) return Response.json({ items: records, next_cursor: null })
   if (path === '/api/auth/csrf') return Response.json({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-token' })
   return null
 }
 
 describe('explicit synthetic parsing', () => {
+  it('uses explicit DMX audio consent and replays only the original CNY request after restored accounting closes admission', async () => {
+    dmxMode = 'LOOPBACK'
+    const audio: Asset = { ...asset, kind: 'AUDIO', file_name: 'synthetic.wav', declared_content_type: 'audio/wav',
+      media: { ...asset.media!, format: 'WAV', duration_millis: 1000, pages: null } }
+    const parsed: MaterialParse = { ...completed, processor_version: 'dmxapi-audio-v1',
+      job: { ...completed.job, processor_version: 'dmxapi-audio-v1' }, result: { ...completed.result!,
+        processor_version: 'dmxapi-audio-v1', segments: [{ id: 's1', text: '合成音频文字，无可靠时间定位。', unrecognized: false,
+          page: null, start_millis: null, end_millis: null }] },
+      usage: { currency: 'CNY', limit_micros: 1_000_000, settled_micros: 0, reserved_micros: 0, unknown_micros: 12345,
+        calls: 1, call_limit: 6, remaining_micros: 987655 } }
+    const attempts: RequestInit[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === `/api/assets/${id}/parses` && init?.method === 'POST') {
+        attempts.push(init); records = [parsed]
+        if (attempts.length === 1) return apiError(502, 'SYNTHETIC_RECEIPT_LOST', '合成回执暂不可用。')
+        return Response.json(parsed)
+      }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected DMX request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount(audio)
+    await screen.findByText(/还没有解析演示/)
+    await events.selectOptions(screen.getByLabelText('处理方式'), 'DMXAPI')
+    expect(screen.getByRole('button', { name: '开始协议解析' })).toBeDisabled()
+    await events.click(screen.getByRole('checkbox'))
+    await events.click(screen.getByRole('button', { name: '开始协议解析' }))
+    await screen.findByText('合成回执暂不可用。')
+    reconciliationRequired = true
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    await screen.findByText('恢复后的费用账本完整性未确认')
+    await events.click(screen.getByRole('button', { name: '重发同一解析请求' }))
+    await screen.findByText('合成音频文字，无可靠时间定位。')
+    expect(attempts).toHaveLength(2)
+    expect(JSON.parse(String(attempts[0].body))).toEqual({ asset_version: 4, scenario: 'SUCCESS',
+      provider: 'DMXAPI', real_acknowledged: true, provider_consent: dmxPolicy })
+    expect(attempts[1].body).toBe(attempts[0].body)
+    expect(new Headers(attempts[1].headers).get('Idempotency-Key')).toBe(new Headers(attempts[0].headers).get('Idempotency-Key'))
+    expect(screen.getByText('用量未知 · 仍占额度').parentElement).toHaveTextContent('0.012345')
+    expect(screen.getByText(/单位 CNY/)).toBeVisible()
+    expect(screen.queryByText(/本组剩余额度/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '开始协议解析' })).toBeDisabled()
+  })
+
+  it.each(['LOOPBACK', 'EXTERNAL'] as const)('does not offer DMX for a PDF under %s configuration', async mode => {
+    dmxMode = mode
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected unsupported DMX request: ${path}`)
+    }))
+    mount()
+    await screen.findByText(/还没有解析演示/)
+    expect(screen.getByRole('option', { name: /DMXAPI 音频/ })).toBeDisabled()
+    if (mode === 'EXTERNAL') expect(screen.getByText(/真实鉴权、用量和计费上界尚未确认/)).toBeVisible()
+    expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
+  })
+
   it('clears consent when restored accounting blocks the unchanged policy and keeps only historical USD amounts', async () => {
     protocolEnabled = true
     records = [{ ...queued, processor_version: 'openai-file-v1', job: { ...queued.job, processor_version: 'openai-file-v1', state: 'CANCELLED' },
