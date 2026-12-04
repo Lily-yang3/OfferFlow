@@ -1,8 +1,8 @@
 # OfferFlow 技术设计文档
 
 版本：1.0  
-更新日期：2026-12-03
-状态：现有手动业务、任务/素材/提醒、模拟解析、版本化证据及 T-14/模拟复盘组合已完成本机分层验证与协调者直接交接复核，历史和当前发布见 task.md 第 12–30 节。正式计划确认、完整多媒体工作台、实时运行/SSE、真实 ASR/OCR/模型、完整评测与公网交付仍未完成。下文同时保留后续目标设计，不以架构图冒充已实现范围。
+更新日期：2026-12-05
+状态：现有手动业务、任务/素材/提醒、模拟解析、版本化证据与模拟复盘，以及正式计划确认、原件工作台、复盘运行/SSE、介绍页和页面内存样例，均已有本机有界验证与协调者直接交接复核，来源和限制见 task.md 第 12–41 节。共享展示仍为 §30 的 `d590357`，后续源码未切换展示。DMX 环境凭据与一次认证模型列表200不等于真实生成已启用；真实 ASR/OCR/模型、Spring AI 接入、完整系统/质量评测与公网交付仍未完成。下文同时保留后续目标设计，不以架构图冒充已实现范围。
 
 产品目标以 [prd.md](prd.md) 为准；执行顺序、人工决策和“先审查后逐单元测试”的流程以 [task.md](task.md) 为准。原审阅稿、架构图片和评测格式样例保留，不在此冒充新实现成果。
 
@@ -149,16 +149,17 @@ T-01 已实现的基础契约为 `GET /api/health`，正常返回 HTTP 200、`{"
 | `PUT /api/assets/{id}/content?version=...`、`POST /api/assets/{id}/recover-upload` | 单次二进制代理上传、明确核对未知存储回执 |
 | `POST /api/assets/{id}/complete`、`POST /api/assets/{id}/retry` | 幂等/CAS 提交核验与允许的有限恢复 |
 | `POST /api/assets/{id}/delete`、`GET /api/assets/{id}/original` | 墓碑与异步清理、核对完整字节的本人原件代理 |
-| `POST /api/analyses` | 返回 202、run_id 与状态查询地址 |
-| `GET /api/runs/{id}`、`GET /api/runs/{id}/events` | 权威快照与 SSE 事件 |
-| `POST /api/runs/{id}/retry`、`POST /api/runs/{id}/cancel` | 校验状态后的恢复或取消 |
+| `POST /api/analyses`、`GET /api/analyses/{id}` | 创建持久复盘运行（202）与读取权威快照 |
+| `GET /api/analyses/{id}/events`、`GET /api/analyses/{id}/events/stream` | 有界历史事件与受保护的 fetch SSE |
+| `POST /api/analyses/{id}/retry`、`POST /api/analyses/{id}/cancel` | 校验状态后的恢复或取消 |
 | `GET /api/jobs/{id}`、`POST /api/jobs/{id}/cancel` | 已实现的任务元数据与 owner/CAS 取消，不包含输入/结果正文 |
 | `POST /api/jobs/{id}/dispatches/{eventId}/retry` | 已实现的耗尽派发恢复；原事件增加有限额度，不重置执行预算 |
-| `GET/PATCH /api/plans/{id}` | 读取与修订草稿，递增 revision |
-| `POST /api/plans/{id}/confirm` | 确认具体版本，成功或 202 提交中，过期返回 409 |
+| `POST /api/plans`、`GET/PUT /api/plans/{id}` | 创建、读取与修订草稿，编辑推进 revision，不创建正式资源 |
+| `POST /api/plans/{id}/confirmations` | 确认具体绑定版本并生成单次确认；此时不创建正式资源 |
+| `POST /api/plans/{id}/submissions` | 显式消费有效确认，原子提交正式资源；处理中202，版本等冲突409 |
 | `GET/POST /api/learning/tasks`、`PATCH /api/learning/tasks/{id}` | 列表、创建、修改与完成记录 |
 
-上述表仍包含目标接口。当前实际路径与结构维护在 `api/openapi.yaml`，生成 `web/src/api/schema.d.ts`；日历实际路径见 4.5，素材 API 已实现，通用运行与 AI 计划仍未实现。素材写入复用 Cookie/CSRF/expected-owner/CAS，归属不符返回 404；二进制成功响应仍经运行时 schema 检查，错误沿用结构化 JSON。原件 `no-store`，不返回存储凭据、对象键或上传直链。
+上述表仍包含目标接口。当前实际路径与结构维护在 `api/openapi.yaml`，生成 `web/src/api/schema.d.ts`；日历实际路径见 4.5。素材、复盘运行/事件及版本化计划确认已实现，不存在通用 `/api/runs` 或单步 `/api/plans/{id}/confirm` 入口。计划仍将草稿、版本确认与正式提交分开，模型建议不能代替用户确认。素材写入复用 Cookie/CSRF/expected-owner/CAS，归属不符返回 404；二进制成功响应仍经运行时 schema 检查，错误沿用结构化 JSON。原件 `no-store`，不返回存储凭据、对象键或上传直链。
 
 任务恢复请求体例如 `{"version":0}`，必须使用读取到的当前任务版本，返回新的任务快照；使用既有 Cookie/CSRF/expected-user 保护。归属或关联事件不存在返回 404，非法版本返回 400，CAS 或状态不允许返回 409。恢复操作成功不表示任务已发出或已完成；没有通用任务创建 HTTP 入口，内部 `JobService.submit` 留给后续获准业务接入。
 
@@ -412,7 +413,9 @@ T-13 当时仅接纳 `demo-v1`，数据库、API 和页面保留模拟标志；�
 
 恢复门禁覆盖所有明确支持的 USD/CNY 协议和每次 Worker start/prepare/send，而非只看 `!simulated()`。既有费用结算与已完成 key/body 回读不被清零或升级；已有报告的计划审核看配置和来源有效性，不把新调用 `enabled` 当成普通操作权限。缺失费用不冒充已补齐，没有对账解锁入口。
 
-macOS 钥匙串入口为惰性、固定 service/account 的非 shell 查询，只有未来契约及独立读取许可均满足才可能使用。当前 EXTERNAL 硬门禁使真实读取不可达；启动/能力查询/LOOPBACK 不探测凭据。读取有字节和共同等待期限，失败只保留安全原因码，停止自有子进程但不把未确认退出称作成功。测试只注入假进程；尚未运行真实系统钥匙串。
+后端凭据来源由 `OFFERFLOW_DMXAPI_CREDENTIAL_SOURCE` 明确选择 `ENV` / `KEYCHAIN`，默认保留 `KEYCHAIN`，失败不回退。`ENV` 使用私有 `.env.app` 的 `OFFERFLOW_DMXAPI_API_KEY`，由既有 API/Worker 配置入口传递；Key 不作为配置 record 字段，不进入 DTO、策略身份、运行清单或日志，只有真实调用已准入后才由惰性 supplier 取值。缺失/非法值只返回安全原因，且不 trim 或剥引号。无回显本机输入命令只填专用键、保留其他配置并原子替换为 `0600` 文件；已有非空 Key 或并发变更不覆盖。前端子进程不继承 DMX 变量，不导入 `.env.app`。
+
+macOS 路径仍是固定 service/account 的非 shell 查询，保留独立读取许可、5 秒和字节上限；停止自有子进程但不把未确认退出称作成功。当前 EXTERNAL 硬门禁使两种真实读取都不可达；启动/能力查询/DISABLED/LOOPBACK 不调用真实凭据读取器。凭据路径修订不改变 V18、费用预留或恢复停发规则；独立开发元数据诊断不等于生产 API/Worker、真实生成或账单接通。
 
 有界验证与来源选择见 task.md §41 和 `evals/records/dmxapi-validation-v1.json`，不是独立评审或真实 DMX 服务验证。协议 IT 使用进程内生产 Handler；另外的 `dmx-runtime-v5` 才是打包 API、独立 Worker、真实 Chrome 和受管备份/恢复链。恢复顺序为隔离导入 → 删除 journal 重放/净化 → READY → 正常 API/Worker。两币种备份后费用确实回滚，持续503门禁阻止将旧余额重新消费；保留的私有正文和10份 DMX 检查点与原协议响应配对，删除运行的正文净化。诊断 SQL 显式 utf8mb4 并将每列 UTF-8 字节与数据库 binary SHA 比较；原恢复 dump/import 已有同一字符集，未因诊断缺口改写生产恢复逻辑。实际页面对 CNY/恢复提示、窄屏与原生键盘确认/提交单独取证，不用组件断言代替排版。
 

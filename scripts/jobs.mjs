@@ -4,7 +4,7 @@ import { readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { assertPortFree, checkedPort, parseConfig, requireJava25, recoveryEnvironment } from './local.mjs'
+import { assertPortFree, backendEnvironment, checkedPort, parseConfig, requireJava25, recoveryEnvironment, withoutDmxEnvironment } from './local.mjs'
 
 const exec = promisify(execFile)
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)))
@@ -43,7 +43,7 @@ async function settings() {
     throw new Error('Local jobs require explicit loopback connection details in .env.jobs. No credentials were printed.')
   }
   const port = checkedPort(values.OFFERFLOW_RABBIT_PORT, 56777)
-  return { port, env: { ...process.env, ...values, OFFERFLOW_RABBIT_PORT: String(port),
+  return { port, env: { ...withoutDmxEnvironment({ ...process.env, ...values }), OFFERFLOW_RABBIT_PORT: String(port),
     OFFERFLOW_JOBS_PROJECT: project, OFFERFLOW_WORKSPACE_ID: workspace } }
 }
 
@@ -102,6 +102,7 @@ async function main(command) {
   try { Object.assign(app, await privateConfig('.env.assets')) }
   catch (error) { if (error.code !== 'ENOENT') throw error }
   Object.assign(app, await recoveryEnvironment())
+  const backend = backendEnvironment(config.env, app)
   const dbPort = checkedPort(env.OFFERFLOW_DB_PORT, 33077)
   const database = JSON.parse((await docker(['inspect', `offerflow-${workspace}-mysql-1`, '--format',
     '{"labels":{{json .Config.Labels}},"state":{{json .State}},"ports":{{json .NetworkSettings.Ports}}}'])).stdout)
@@ -128,7 +129,7 @@ async function main(command) {
   }
   const child = spawn(java, ['-Dspring.main.web-application-type=none', '-jar', jar, '--worker', '--spring.profiles.active=local'], {
     cwd: join(root, 'server'), stdio: 'inherit',
-    env: { ...config.env, ...app, OFFERFLOW_DB_URL:
+    env: { ...backend, OFFERFLOW_DB_URL:
       `jdbc:mysql://127.0.0.1:${dbPort}/offerflow?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true` },
   })
   await superviseWorker(child)

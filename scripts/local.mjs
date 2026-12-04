@@ -26,8 +26,31 @@ export function parseConfig(text) {
     if (equal < 1) throw new Error('Invalid local configuration line. Values are never evaluated as shell code.')
     const key = line.slice(0, equal)
     if (!/^[A-Z][A-Z0-9_]*$/.test(key) || Object.hasOwn(result, key)) throw new Error('Invalid or duplicate local configuration key.')
-    result[key] = line.slice(equal + 1)
+    result[key] = key === 'OFFERFLOW_DMXAPI_API_KEY' ? raw.slice(raw.indexOf('=') + 1) : line.slice(equal + 1)
   }
+  return result
+}
+
+export function dmxEnvironmentKey(config) {
+  if (config.OFFERFLOW_DMXAPI_CREDENTIAL_SOURCE !== 'ENV') throw new Error('DMX credential source must explicitly be ENV; no fallback was attempted.')
+  const key = config.OFFERFLOW_DMXAPI_API_KEY
+  if (typeof key !== 'string' || !/^[A-Za-z0-9._~+/=-]{8,4096}$/.test(key)) {
+    throw new Error('DMX environment API key is missing or invalid; no value was printed or request sent.')
+  }
+  return key
+}
+
+export function withoutDmxEnvironment(environment) {
+  return Object.fromEntries(Object.entries(environment).filter(([key]) =>
+    !key.startsWith('OFFERFLOW_DMXAPI_') && !(key.startsWith('VITE_') && /DMX/i.test(key))))
+}
+
+export function backendEnvironment(environment, app) {
+  const source = app.OFFERFLOW_DMXAPI_CREDENTIAL_SOURCE ?? 'KEYCHAIN'
+  if (!['KEYCHAIN', 'ENV'].includes(source)) throw new Error('DMX credential source must be KEYCHAIN or ENV.')
+  const result = { ...withoutDmxEnvironment(environment), ...app, OFFERFLOW_DMXAPI_CREDENTIAL_SOURCE: source }
+  if (app.OFFERFLOW_DMXAPI_MODE === 'EXTERNAL' && source === 'ENV') dmxEnvironmentKey(result)
+  else delete result.OFFERFLOW_DMXAPI_API_KEY
   return result
 }
 
@@ -61,7 +84,7 @@ async function privateConfig(name) {
   const path = join(root, name)
   if (await realpath(path) !== path) throw new Error(`${name} must belong to this workspace, not be a link to shared configuration.`)
   const info = await stat(path)
-  if ((info.mode & 0o077) !== 0) throw new Error(`${name} must be private (chmod 600); no values were printed.`)
+  if (!info.isFile() || (info.mode & 0o777) !== 0o600) throw new Error(`${name} must be a regular private file (chmod 600); no values were printed.`)
   return parseConfig(await readFile(path, 'utf8'))
 }
 
@@ -88,7 +111,7 @@ async function config() {
   const api = checkedPort(env.OFFERFLOW_API_PORT, 8087)
   const web = checkedPort(env.OFFERFLOW_WEB_PORT, 4187)
   if (new Set([db, api, web]).size !== 3) throw new Error('Database, API and web ports must be different.')
-  return { db, api, web, app, env: { ...process.env, ...env, OFFERFLOW_DB_PORT: String(db), OFFERFLOW_WORKSPACE_ID: workspace } }
+  return { db, api, web, app, env: { ...withoutDmxEnvironment({ ...process.env, ...env }), OFFERFLOW_DB_PORT: String(db), OFFERFLOW_WORKSPACE_ID: workspace } }
 }
 
 async function docker(args, options = {}) {
@@ -207,6 +230,7 @@ async function stopDatabase() {
 }
 
 async function start(settings) {
+  const backend = backendEnvironment(process.env, settings.app)
   const old = await readRuntime()
   if (old) {
     if (await processInfo(old.pid)) throw new Error('A manager PID is already recorded. Use status/stop; no process was replaced.')
@@ -290,10 +314,10 @@ async function start(settings) {
     startup.signal.throwIfAborted()
     const dbUrl = `jdbc:mysql://127.0.0.1:${settings.db}/offerflow?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true`
     const api = await launch(java, [`-Dofferflow.workspace=${workspace}`, '-jar', jar, '--spring.profiles.active=local', `--server.port=${settings.api}`],
-      join(root, 'server'), 'api.log', { ...process.env, ...settings.app, OFFERFLOW_DB_URL: dbUrl })
+      join(root, 'server'), 'api.log', { ...backend, OFFERFLOW_DB_URL: dbUrl })
     await waitHealth(`http://127.0.0.1:${settings.api}/api/health`, api, startup.signal)
     const web = await launch(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', String(settings.web), '--strictPort'],
-      join(root, 'web'), 'web.log', { ...process.env, BACKEND_URL: `http://127.0.0.1:${settings.api}` })
+      join(root, 'web'), 'web.log', { ...withoutDmxEnvironment(process.env), BACKEND_URL: `http://127.0.0.1:${settings.api}` })
     await waitHealth(`http://127.0.0.1:${settings.web}/api/health`, web, startup.signal)
     startup.signal.throwIfAborted()
     console.log(`OfferFlow ready: http://127.0.0.1:${settings.web}/ (API ${settings.api}). Manager stays in the foreground; Ctrl+C or local.mjs stop preserves database data.`)

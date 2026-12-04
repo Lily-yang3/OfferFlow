@@ -73,7 +73,8 @@ public final class OpenAiFixture implements AutoCloseable {
 	}
 	public DmxApiSettings dmxSettings() {
 		return new DmxApiSettings(OpenAiSettings.Mode.LOOPBACK, endpoint(), true, true, "synthetic-chat-model", "synthetic-audio-model",
-			3_000_000L, 1_000_000L, 9_000_000L, 16384, 2048, 12345L, 1_000_000L, 20_000_000L, 100_000_000L, false);
+			3_000_000L, 1_000_000L, 9_000_000L, 16384, 2048, 12345L, 1_000_000L, 20_000_000L, 100_000_000L, false,
+			DmxApiSettings.CredentialSource.KEYCHAIN);
 	}
 	public static Reply count(long tokens) { return Reply.json(Map.of("object", "response.input_tokens", "input_tokens", tokens)); }
 	public static Reply text(String text, Long cached) {

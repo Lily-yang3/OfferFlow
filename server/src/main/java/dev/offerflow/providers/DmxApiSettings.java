@@ -21,10 +21,11 @@ public record DmxApiSettings(
 	long fixtureInputMillionMicros, Long fixtureCachedInputMillionMicros, long fixtureOutputMillionMicros,
 	@DefaultValue("16384") int fixtureMaxInputTokens, @DefaultValue("2048") int maxOutputTokens,
 	long fixtureAudioMaximumMicros, long requestBudgetMicros, long ownerDailyBudgetMicros, long globalDailyBudgetMicros,
-	boolean keychainReadApproved) {
+	boolean keychainReadApproved, @DefaultValue("KEYCHAIN") CredentialSource credentialSource) {
 	public static final String REVIEW_VERSION = "dmxapi-review-v1";
 	public static final String PARSE_VERSION = "dmxapi-audio-v1";
 	public enum Channel { REVIEW, AUDIO }
+	public enum CredentialSource { KEYCHAIN, ENV }
 	public enum Unavailable { DISABLED, CONTRACT_UNVERIFIED, RECOVERY_USAGE_RECONCILIATION_REQUIRED }
 	public record Capability(Mode mode, boolean configured, boolean enabled, String modelVersion, String model,
 		String currency, ProviderConsent policy, Unavailable unavailableReason) {}
@@ -44,6 +45,7 @@ public record DmxApiSettings(
 
 	public void validate() {
 		if (mode == null) invalid("an explicit supported mode is required");
+		if (credentialSource == null) invalid("credential source must be KEYCHAIN or ENV");
 		if (mode == Mode.DISABLED) return;
 		if (endpoint == null || endpoint.getUserInfo() != null || endpoint.getQuery() != null || endpoint.getFragment() != null
 				|| !"/v1".equals(endpoint.getPath())) invalid("endpoint must be an explicit /v1 base without credentials, query or fragment");
@@ -151,4 +153,5 @@ public record DmxApiSettings(
 	private static boolean model(String value) { return value != null && value.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,99}"); }
 	private static boolean price(long value) { return value > 0 && value <= 1_000_000_000; }
 	private static void invalid(String message) { throw new IllegalArgumentException("Invalid DMXAPI configuration: " + message); }
+	@Override public String toString() { return "DmxApiSettings[mode=" + mode + ", credentialSource=" + credentialSource + ", credentials=REDACTED]"; }
 }

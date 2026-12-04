@@ -2,6 +2,9 @@ package dev.offerflow.providers;
 
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import tools.jackson.databind.node.ObjectNode;
 import dev.offerflow.common.AppException;
 import static dev.offerflow.providers.OpenAiFixture.*;
@@ -9,6 +12,102 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class DmxApiClientTest {
+	@Test void credentialSelectionIsLazyInDisabledExternalAndLoopbackModes() throws Exception {
+		try (var stub = new OpenAiFixture()) {
+			for (var mode : OpenAiSettings.Mode.values()) {
+				for (var source : DmxApiSettings.CredentialSource.values()) {
+					var value = (ObjectNode) JSON.valueToTree(stub.dmxSettings());
+					value.put("mode", mode.name()).put("credential_source", source.name());
+					if (mode != OpenAiSettings.Mode.LOOPBACK) value.put("endpoint", "https://www.dmxapi.cn/v1");
+					var settings = JSON.treeToValue(value, DmxApiSettings.class);
+					settings.validate();
+					var keychain = mock(KeychainCredential.class);
+					var credentials = new DmxApiCredentials(settings, keychain,
+						() -> { throw new AssertionError("A blocked or loopback channel must not read an environment key"); });
+					if (mode == OpenAiSettings.Mode.LOOPBACK) {
+						assertThat(credentials.authorization(DmxApiSettings.Channel.REVIEW, new ProviderCall(() -> {})))
+							.isEqualTo("Bearer dmxapi-local-synthetic-fixture-only");
+						assertThat(settings.policy(DmxApiSettings.Channel.REVIEW).toString()).doesNotContain("API_KEY");
+					} else {
+						assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() ->
+							credentials.authorization(DmxApiSettings.Channel.REVIEW, new ProviderCall(() -> {})))
+							.satisfies(failure -> assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.DISABLED));
+					}
+					verifyNoInteractions(keychain);
+				}
+			}
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
+	@Test void selectedEnvironmentCredentialIsExactAndNeverFallsBackToKeychain() {
+		var settings = mock(DmxApiSettings.class);
+		when(settings.mode()).thenReturn(OpenAiSettings.Mode.EXTERNAL);
+		when(settings.credentialSource()).thenReturn(DmxApiSettings.CredentialSource.ENV);
+		var keychain = mock(KeychainCredential.class);
+		var credentials = new DmxApiCredentials(settings, keychain, () -> "synthetic-env-token+/==");
+		var call = new ProviderCall(() -> {});
+		assertThat(credentials.authorization(DmxApiSettings.Channel.REVIEW, call)).isEqualTo("Bearer synthetic-env-token+/==");
+		assertThat(credentials.authorization(DmxApiSettings.Channel.AUDIO, call)).isEqualTo("synthetic-env-token+/==");
+		assertThat(credentials.toString()).doesNotContain("synthetic-env-token");
+		for (var value : new String[]{null, "", "short", " synthetic-env-token", "synthetic-env-token ",
+			"synthetic-env-token\n", "\"synthetic-env-token\"", "${synthetic-env-token}", "x".repeat(4097)}) {
+			var invalid = new DmxApiCredentials(settings, keychain, () -> value);
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() ->
+				invalid.authorization(DmxApiSettings.Channel.REVIEW, new ProviderCall(() -> {})))
+				.satisfies(failure -> {
+					assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.CREDENTIAL_UNAVAILABLE);
+					assertThat(failure.chargedMicros()).isZero();
+					assertThat(failure.toString()).doesNotContain("synthetic-env-token");
+					assertThat(failure.getCause()).isNull();
+				});
+		}
+		var unavailable = new DmxApiCredentials(settings, keychain, () -> { throw new IllegalStateException("synthetic-env-token"); });
+		assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() ->
+			unavailable.authorization(DmxApiSettings.Channel.REVIEW, call))
+			.satisfies(failure -> {
+				assertThat(failure.toString()).doesNotContain("synthetic-env-token");
+				assertThat(failure.getCause()).isNull();
+			});
+		verifyNoInteractions(keychain);
+	}
+
+	@Test void selectedKeychainDoesNotReadOrFallbackToEnvironment() {
+		var settings = mock(DmxApiSettings.class);
+		when(settings.mode()).thenReturn(OpenAiSettings.Mode.EXTERNAL);
+		when(settings.credentialSource()).thenReturn(DmxApiSettings.CredentialSource.KEYCHAIN);
+		when(settings.keychainReadApproved()).thenReturn(true);
+		var keychain = mock(KeychainCredential.class);
+		var call = new ProviderCall(() -> {});
+		when(keychain.read(true, call)).thenReturn("synthetic-keychain-token")
+			.thenThrow(new KeychainCredential.Failure(KeychainCredential.Reason.ACCESS_DENIED));
+		var credentials = new DmxApiCredentials(settings, keychain,
+			() -> { throw new AssertionError("Selected Keychain must not access the env key"); });
+		assertThat(credentials.authorization(DmxApiSettings.Channel.REVIEW, call)).isEqualTo("Bearer synthetic-keychain-token");
+		assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> credentials.authorization(DmxApiSettings.Channel.REVIEW, call))
+			.satisfies(failure -> assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.CREDENTIAL_UNAVAILABLE));
+		verify(keychain, times(2)).read(true, call);
+	}
+
+	@Test void bindingAndBeanCreationDoNotFetchEnvironmentSecrets() {
+		var properties = new MapConfigurationPropertySource();
+		var binder = new Binder(properties);
+		var defaults = binder.bindOrCreate("offerflow.dmxapi", Bindable.of(DmxApiSettings.class));
+		defaults.validate();
+		assertThat(defaults.credentialSource()).isEqualTo(DmxApiSettings.CredentialSource.KEYCHAIN);
+		properties.put("offerflow.dmxapi.credential-source", "ENV");
+		var settings = binder.bindOrCreate("offerflow.dmxapi", Bindable.of(DmxApiSettings.class));
+		settings.validate();
+		assertThat(settings.credentialSource()).isEqualTo(DmxApiSettings.CredentialSource.ENV);
+		var environment = mock(org.springframework.core.env.Environment.class);
+		try (var client = new DmxApiConfiguration().dmxApiClient(settings, JSON, environment)) {
+			assertThat(settings.toString()).contains("credentials=REDACTED");
+			assertThat(settings.capability(DmxApiSettings.Channel.REVIEW, JSON, false).enabled()).isFalse();
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.chat(JSON.createObjectNode(), new ProviderCall(() -> {})));
+			verifyNoInteractions(environment);
+		}
+	}
+
 	@Test void disabledAndExternalProfilesCannotReachTransportOrCredentialsEvenWithFlagsAndBudgets() throws Exception {
 		try (var stub = new OpenAiFixture(); var transport = mockConstruction(ProviderHttp.class)) {
 			for (var mode : new OpenAiSettings.Mode[]{OpenAiSettings.Mode.DISABLED, OpenAiSettings.Mode.EXTERNAL}) {
@@ -165,7 +264,8 @@ class DmxApiClientTest {
 
 	static DmxApiClient client(DmxApiSettings settings) {
 		return new DmxApiClient(settings, JSON, new DmxApiCredentials(settings,
-			new KeychainCredential(() -> { throw new AssertionError("This test must never access any credential process"); })));
+			new KeychainCredential(() -> { throw new AssertionError("This test must never access any credential process"); }),
+			() -> { throw new AssertionError("This test must never access an environment credential"); }));
 	}
 	static ObjectNode chatReply(String content) {
 		return (ObjectNode) body(OpenAiFixture.chat(content, 0L));
