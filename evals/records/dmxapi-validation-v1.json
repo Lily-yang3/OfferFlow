@@ -174,5 +174,35 @@
     "No currency conversion, fee reconstruction or reconciliation-unlock implementation",
     "No single combined 125-component or 25-integration all-new-source pass",
     "No full 80-case or 40-scenario acceptance, AUTH reopening, Spring AI, quality measurement, shared preview switch, push or release"
-  ]
+  ],
+  "artifact_packet": {
+    "session_id": "320aca31-6ec6-4c29-81cd-9a294e56d20f",
+    "directory": "files/offerflow-dmxapi-2026-12-04",
+    "packed_delivery_commit": "5f3ca3e4c692f48f01d45c474248d0a7601cbcf7",
+    "archive": {
+      "file": "evidence.tar.gz",
+      "bytes": 203088704,
+      "sha256": "81ecf3989ef6ea5550022621545991f9f1d3c410379174f77830f6bab84353d7",
+      "members": 21936
+    },
+    "manifest": {
+      "file": "manifest.json",
+      "bytes": 4983136,
+      "sha256": "2b279a2236cb7d4610ce2e20668d9970b7ba05ad4f3cbd9c9e7565364f14eba9",
+      "payload_files": 21935
+    },
+    "index_without_artifact_packet": {
+      "file": "index.json",
+      "bytes": 9769,
+      "sha256": "72e6be0f3f5eb70caab7b364ea189dec01f77cc3a137c995fc0280b3e017d79a"
+    },
+    "seal": {
+      "file": "seal.json",
+      "bytes": 932,
+      "sha256": "703177bc02e4c670f8787fddc2afd98005c55b0a8896627408d624b2f96878e9"
+    },
+    "private_environment_files_excluded": 8,
+    "byte_identical_jar_references": 5,
+    "verified": "Every regular archive member's name, size and SHA256, exact member set, and byte-identical embedded manifest; original run artifacts were not rewritten."
+  }
 }
