@@ -105,8 +105,9 @@ describe('plan review, confirmation and owned request boundaries', () => {
         return Response.json(plan)
       }
       if (path.endsWith('/submissions') && init?.method === 'POST') {
+        submission = completedSubmission()
         if (writes().filter(item => item.path === path).length === 1) throw new TypeError('Synthetic missing formal commit receipt')
-        return Response.json(completedSubmission())
+        return Response.json(submission)
       }
       return confirmations(path, init)
     })
