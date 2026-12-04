@@ -142,8 +142,9 @@ describe('persistent simulated analyses', () => {
     await screen.findByRole('heading', { name: '协议报告已保存' })
     expect(writes()).toHaveLength(2)
     const [first, second] = writes()
-    expect(JSON.parse(String(first.init?.body))).toMatchObject({ provider: 'DMXAPI', real_acknowledged: true,
-      provider_consent: policy, scenario: 'SUCCESS', input: fixtureInput })
+    expect(JSON.parse(String(first.init?.body))).toEqual({ application_id: application.id, interview_id: fixtureInterview.id,
+      provider: 'DMXAPI', real_acknowledged: true, provider_consent: policy, scenario: 'SUCCESS',
+      input: { ...fixtureInput, calendar_from: '2026-12-04T09:00:00+08:00', calendar_to: '2026-12-11T09:00:00+08:00' } })
     expect(second.init?.body).toBe(first.init?.body)
     expect(new Headers(second.init?.headers).get('Idempotency-Key')).toBe(new Headers(first.init?.headers).get('Idempotency-Key'))
     expect(screen.getByText(/单位 CNY/)).toBeVisible()

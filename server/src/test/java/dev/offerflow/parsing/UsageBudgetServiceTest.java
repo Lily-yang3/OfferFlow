@@ -20,9 +20,9 @@ class UsageBudgetServiceTest {
 			var settings = stub.dmxSettings();
 			var quote = settings.reviewQuote(OpenAiFixture.JSON);
 			assertThat(UsageBudgetRules.reserve(quote)).isEqualTo(67584);
-			assertThat(quote.budgetScope()).isEqualTo("dmxapi-loopback");
+			assertThat(quote.scope()).isEqualTo("dmxapi-loopback");
 			var crossed = new Quote("CNY", stub.settings().reviewQuote(OpenAiFixture.JSON).priceVersion(), 1L,
-				quote.maximumUnits(), quote.limits(), quote.policyJson(), quote.budgetScope());
+				quote.maximumUnits(), quote.limits(), quote.policyJson(), quote.scope());
 			assertThatExceptionOfType(ParsingFailure.class).isThrownBy(() -> UsageBudgetRules.reserve(crossed));
 			var mapper = mock(UsageMapper.class);
 			var clock = mock(JobMapper.class);

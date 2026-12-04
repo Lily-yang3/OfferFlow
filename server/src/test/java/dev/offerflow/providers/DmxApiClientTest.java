@@ -58,7 +58,7 @@ class DmxApiClientTest {
 			changed.put("fixture_input_million_micros", 4_000_000);
 			var next = JSON.treeToValue(changed, DmxApiSettings.class);
 			assertThatExceptionOfType(AppException.class).isThrownBy(() -> next.requireConsent(DmxApiSettings.Channel.REVIEW, review, JSON));
-			assertThat(next.reviewQuote(JSON).budgetScope()).isEqualTo(settings.reviewQuote(JSON).budgetScope());
+			assertThat(next.reviewQuote(JSON).scope()).isEqualTo(settings.reviewQuote(JSON).scope());
 			for (var url : new String[]{"http://localhost:6553/v1", "http://127.0.0.1:6553/v1?x=1",
 				"http://user@127.0.0.1:6553/v1", "http://127.0.0.1:80/v1", "https://www.dmxapi.cn.evil.invalid/v1"}) {
 				changed.put("endpoint", url);
