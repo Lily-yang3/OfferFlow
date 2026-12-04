@@ -474,6 +474,48 @@ their narrower meanings. A missing required source is not silently discarded:
 UPLOAD-012 also requires the explicit user scope-reduction resume, a new input
 snapshot/execution, preserved old history and visible final omissions.
 
+### V17 current-source impact binding
+
+The historical 75e index and the mappings above retain their original identities.
+`records/mainline-v17-impact-v1.json` reviews production paths, test oracles,
+selectors and runtime dependencies for all 60 non-AUTH designs in 17 groups.
+Only eight affected Java recipes and JOB-011/DEL-004 browser scenarios were
+executed again on `78a2335`; the product server/web/scripts trees are those of
+`cdb372c`. DEL-009 uses a separate real V17 managed restore, not its older V16
+result. The coordinator directly accepted these bounded results; the final
+packet remains subject to complete archive review.
+
+`records/mainline-v17-validation-v1.json` distinguishes **41 current executions,
+19 original-identity historical rebindings and 20 unadmitted AUTH designs**.
+The eight recipe runs contain 84 raw JUnit instances (16 unit, 68 integration)
+and cover 38 designs, not one full-80 run. The two browser scenarios contribute
+14 case assertions plus two global guards. The V17 restore's 27 assertions
+already include its 14 browser assertions. Fee-specific 27 unit, 115 component,
+four pipeline and two journal instances are separate populations.
+
+The new bounded mappings are explicit inputs, not replacements for the default
+historical mapping. Use new output directories and a review matching the actual
+source and dependencies; never overwrite the sealed runs:
+
+```sh
+node evals/cli.mjs run --config .cache/eval-local-integration.json \
+  --mapping evals/non-auth-mappings.v4.json --recipe plans-http-integration \
+  --out .cache/eval-runs/v17-plans-next
+node evals/cli.mjs run --config evals/local-config.example.json \
+  --mapping evals/parsing-mappings.v3.json --recipe parsing-budget-unit \
+  --out .cache/eval-runs/v17-parsing-next
+```
+
+The first unit wrapper incorrectly treated `runFiles()`'s compact receipt as
+the persisted result, after the 16 tests and sealed result had succeeded.
+Its false wrapper record remains unchanged; an append-only reconciliation
+admits the original XML and seal without rerunning the application. Neither
+this reporting correction nor the read-only archive-helper corrections count
+as product tests. The canonical registry, 62 earlier control records and old
+seals remain unchanged. JOB-009 keeps its generic cleanup/checkpoint scope;
+no new authentication, model-quality or release acceptance is implied.
+See `task.md` section 40 for raw failures, recovery accounting and packet hashes.
+
 ### Artifact layout and trust boundary
 
 Each new private run contains `started.json`, source/config/mapping/review bytes
