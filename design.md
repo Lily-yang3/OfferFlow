@@ -2,7 +2,7 @@
 
 版本：1.0  
 更新日期：2026-12-05
-状态：现有手动业务、任务/素材/提醒、模拟解析、版本化证据与模拟复盘，以及正式计划确认、原件工作台、复盘运行/SSE、介绍页和页面内存样例，均已有本机有界验证与协调者直接交接复核，来源和限制见 task.md 第 12–41 节。共享展示仍为 §30 的 `d590357`，后续源码未切换展示。DMX 环境凭据、合成配置的最小 API/Worker 启停和一次认证模型列表200各有证据，但不等于真实生成已启用；真实 ASR/OCR/模型、Spring AI 接入、完整系统/质量评测与公网交付仍未完成。下文同时保留后续目标设计，不以架构图冒充已实现范围。
+状态：现有手动业务、任务/素材/提醒、模拟解析、版本化证据与模拟复盘，以及正式计划确认、原件工作台、复盘运行/SSE、介绍页和页面内存样例，均已有本机有界验证与协调者直接交接复核，来源和限制见 task.md 第 12–41 节。共享展示仍为 §30 的 `d590357`，后续源码未切换展示。DMX 环境凭据、合成配置的最小 API/Worker 启停和一次认证模型列表200各有证据；Spring AI 2.0.3 的受控 DMX 文本复盘另完成本机专项验证，待交接复核，见 §42。真实 ASR/OCR/模型、完整系统/质量评测与公网交付仍未完成。下文同时保留后续目标设计，不以架构图冒充已实现范围。
 
 产品目标以 [prd.md](prd.md) 为准；执行顺序、人工决策和“先审查后逐单元测试”的流程以 [task.md](task.md) 为准。原审阅稿、架构图片和评测格式样例保留，不在此冒充新实现成果。
 
@@ -43,7 +43,7 @@ Browser / React
 | 看板与日历 | 当前复用原生 React/CSS 交互，T-05 周视图与日程列表 | 不为外观下载未经批准的新组件；dnd-kit/FullCalendar 保留为后续候选 |
 | 后端 | Java 25、Spring Boot、Spring Security | 开发、编译目标与运行均为 25；业务服务集中检查规则与归属 |
 | 数据访问 | MyBatis-Plus 或验证兼容的数据访问组合、Flyway | 显式 owner 条件，迁移版本化 |
-| AI | Spring AI、ASR/视觉供应商适配器 | 不假定一个框架支持所有供应商能力 |
+| AI | Spring AI 2.0.3 用于受控 DMX 文本复盘；ASR/视觉保留各自适配器 | 当前接入见 §6.9，不假定一个框架支持所有供应商能力 |
 | 异步与调度 | RabbitMQ、Worker、Quartz JDBC JobStore | 调度器只触发检查，DB 保存业务事实 |
 | 数据 | MySQL、Redis、S3 兼容对象存储 | 各自只承担明确职责 |
 | 检索增强 | OpenSearch，后续按需启用 | 索引可重建，不替代原件和权限检查 |
@@ -51,7 +51,7 @@ Browser / React
 | 单元测试 | JUnit Jupiter、Mockito；Vitest、React Testing Library | 无真实网络、数据库和模型调用；JUnit 具体版本服从兼容的 Spring Boot BOM |
 | 集成与页面验证 | 隔离基础设施，必要时 Testcontainers；Playwright | 所需依赖、镜像和浏览器须单独取得下载同意 |
 
-前版只读核对过 Spring AI 2.0.x 与 Spring Boot 4.0.x/4.1.x 的兼容说明；这不等于本项目整套依赖已经构建通过。启动阶段核对正式版本、数据访问兼容性、BOM、锁文件与许可；若需要改变主技术路线，先问用户。
+前版只读核对过 Spring AI 2.0.x 与 Spring Boot 4.0.x/4.1.x 的兼容说明。后续经明确下载批准，Spring AI 2.0.3 BOM、`spring-ai-model`、`spring-ai-client-chat` 已与本项目 Boot 4.1.2 / Java 25 完成独立构建和定向验证，见 task.md §42；Spring、Reactor、Micrometer 仍服从现有 Boot 管理，不为引入框架升级平台。不使用 OpenAI starter 或另建传输；不能由本次结果推断所有供应商和框架功能均已验证。
 
 Java 工程使用 Maven Wrapper，前端使用 npm 锁文件。M0 选用 Spring Boot `4.1.2`、Maven `3.10.1`，JUnit Jupiter 由 BOM 管理为 `6.0.3`，沿用 Jupiter 测试 API，不强行覆盖为早期方案中泛称的 JUnit 5。不使用 SNAPSHOT 依赖拼接系统，不通过临时安装大量依赖掩盖版本冲突。
 
@@ -419,6 +419,18 @@ macOS 路径仍是固定 service/account 的非 shell 查询，保留独立读�
 
 有界验证与来源选择见 task.md §41 和 `evals/records/dmxapi-validation-v1.json`，不是独立评审或真实 DMX 服务验证。协议 IT 使用进程内生产 Handler；另外的 `dmx-runtime-v5` 才是打包 API、独立 Worker、真实 Chrome 和受管备份/恢复链。恢复顺序为隔离导入 → 删除 journal 重放/净化 → READY → 正常 API/Worker。两币种备份后费用确实回滚，持续503门禁阻止将旧余额重新消费；保留的私有正文和10份 DMX 检查点与原协议响应配对，删除运行的正文净化。诊断 SQL 显式 utf8mb4 并将每列 UTF-8 字节与数据库 binary SHA 比较；原恢复 dump/import 已有同一字符集，未因诊断缺口改写生产恢复逻辑。实际页面对 CNY/恢复提示、窄屏与原生键盘确认/提交单独取证，不用组件断言代替排版。
 
+### 6.9 Spring AI 2.0.3 受控文本桥接
+
+当前 DMX 文本路径为 `DmxApiReview → ChatClient → DmxApiChatModel → DmxApiClient → ProviderHttp`。每次调用创建独立桥接并捕获原 `ProviderCall`，只接收一个 SystemMessage 和一个 UserMessage；拒绝媒体、模型/采样/token 覆盖和额外工具配置。原模型名、`max_tokens`、`stream=false`、请求/响应上限、发送围栏、凭据读取及计费检查仍由原客户端处理，不新建 HTTP 客户端或运行循环。
+
+该 ChatClient 显式使用 NOOP 观察器与 `NoOpTemplateRenderer`，资料中的花括号、JSON 和换行按原文传递；工具执行资格恒为 false，关闭框架内部会话历史，不注册工具回调。业务 `TOOLS` 仍返回既有 AgentRuntime / AgentTools，经过原白名单、归属、参数和检查点验证；模型原生 `tool_calls` 不会触发框架自动执行。429/503 不由新增框架重试，预发送围栏失败不会外发，也不会污染后续独立调用。
+
+私有响应元数据保存原客户端的可空费用结果，不把框架默认 token usage 当成可信收费回执或零费用。`dmxapi-chat-decision-v1` 的持久结构不变，无新迁移；旧检查点续接、已完成动作跳过、CNY 账本、候选计划与正式提交边界保持。
+
+能力字段 `spring_ai_integrated=true` 仅表示这个框架切片确实进入生产调用路径，`real_provider` 与 `dmxapi.enabled` 仍各自判断。OpenAPI 与前端接受 boolean，以兼容旧展示的 false 和新源码的 true，不以框架标志开启供应商。OpenAI Responses、音频、原件解析和多角色目标没有在本批迁移。
+
+来源 `1c50210` 的23项后端定向单元、72项前端用例、独立包和1项真实隔离 HTTP/MySQL/S3/回环 DMX 闭环分别保留证据（task.md §42）。该闭环使用进程内生产 Handler，不是独立 Worker、浏览器、AUTH 或真实模型验证；新包未替换共享展示，EXTERNAL 硬禁保持。
+
 ## DES-07：Agent 与受控工具
 
 ### 7.1 单 Agent 基线与多角色目标
@@ -443,7 +455,7 @@ load state -> model selects next action
   -> continue / ask for input / wait for approval / finish / fail
 ```
 
-复用框架工具调用，补充应用级的状态、拦截和预算。专家有独立上下文、工具范围与停止条件；使用结构化结果和证据引用交接，不复制全部历史。
+框架工具调用是后续可复用方向，不能绕过应用级状态、拦截和预算。当前 §6.9 只接入框架消息/模型抽象，工具仍由既有 AgentRuntime 执行，不启用框架自动循环。多角色目标中，专家有独立上下文、工具范围与停止条件；使用结构化结果和证据引用交接，不复制全部历史。
 
 初始建议总上限：8 次模型请求、20 次工具调用、180 秒 Agent 活动执行。子 Agent、重试与修复共享这一个总额度；排队、解析与人工等待单独计时。实际金额在 G-04 确认，不能把未知价格当免费。
 
@@ -463,9 +475,9 @@ load state -> model selects next action
 
 只记录必要的工具动作、结果引用与可展示的决策摘要，不依赖或要求保存模型隐藏思维链。
 
-### 7.5 当前本机模拟实现
+### 7.5 现有本机模拟实现与旧共享展示
 
-V13 持久化复盘运行、不可变输入、来源版本、执行与有界动作，复用既有 Job/Outbox/独立 Worker 和用量准入，不另建任务 Runtime。当前 `DETERMINISTIC_JAVA_STUB` 仅演示控制流程；能力接口明确 `spring_ai_integrated=false`、无真实供应商和图像检查。上文框架/多角色模型设计仍是后续目标，不能与本机 Java stub 混称。
+V13 持久化复盘运行、不可变输入、来源版本、执行与有界动作，复用既有 Job/Outbox/独立 Worker 和用量准入，不另建任务 Runtime。`DETERMINISTIC_JAVA_STUB` 仅演示控制流程；旧共享展示的能力接口为 `spring_ai_integrated=false`、无真实供应商和图像检查。后续源码的 DMX 框架切片见 §6.9，不能将新标志倒写为旧展示的能力；多角色模型仍是后续目标，也不能与本机 Java stub 混称。
 
 `/api/analyses` 的创建、快照、列表、补充、取消和重试保持 Cookie/预期账号、来源归属、版本、幂等与有限尝试约束。只读工具和报告不直接写正式日历/学习任务；输入缺失、失效、格式失败和未知用量分别保留真实状态。前端按已知版本维护当前快照，删除通知同步移除挂载正文与对应缓存。真实组合的延迟 GET/POST 均被应用 Abort，不能把该实验描述成迟到正文已交付 React 后仍被拦截。
 
