@@ -135,9 +135,12 @@ class ParsingAdmissionTest {
 			when(ledger.slot(owner, lease)).thenReturn(1);
 			for (var budget : budgets) when(ledger.lockBudget(budget.budgetKey())).thenReturn(budget);
 			when(provider.quote(media)).thenReturn(QUOTE);
+			when(provider.quote(media, version)).thenReturn(quote);
+			var protocolSettings = mock(OpenAiSettings.class);
+			when(protocolSettings.enabled()).thenReturn(protocol);
 			var usage = new UsageBudgetService(ledger, jobMapper, mock(LocalUsageProcess.class), recovery);
 			var service = new ParsingService(parses, assetMapper, assets, jobMapper, jobs, ledger, usage,
-				mock(IdempotencyMapper.class), new ParsingSettings(true), provider, json, mock(dev.offerflow.providers.OpenAiSettings.class));
+				mock(IdempotencyMapper.class), new ParsingSettings(true), provider, json, protocolSettings);
 			handler = new ParsingHandler(service, usage, provider, json);
 		}
 
