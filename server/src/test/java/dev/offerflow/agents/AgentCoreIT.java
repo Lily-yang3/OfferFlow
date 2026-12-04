@@ -46,7 +46,7 @@ class AgentCoreIT extends AgentIntegrationSupport {
 		var hostile = json.valueToTree(request).deepCopy();
 		((tools.jackson.databind.node.ObjectNode) hostile).put("owner_id", bob.id.toString());
 		status(alice.write("/api/analyses", hostile, UUID.randomUUID()), 400);
-		assertThat(agents.capabilities().springAiIntegrated()).isFalse();
+		assertThat(agents.capabilities().springAiIntegrated()).isTrue();
 		assertThat(agents.capabilities().realProviderEnabled()).isFalse();
 		assertThat(agents.capabilities().imageInspectionSupported()).isFalse();
 		assertThat(count("agent_runs", alice.id)).isEqualTo(1);

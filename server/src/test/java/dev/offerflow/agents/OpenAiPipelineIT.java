@@ -84,6 +84,10 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 	}
 
 	@Test void dmxAudioAndBusinessDecisionsReachAnOwnedCnyDraftWithoutRepeatingCompletedCheckpoints() throws Exception {
+		var capability = alice.get("/api/agents/capabilities");
+		status(capability, 200);
+		assertThat(json.readTree(capability.body()).path("spring_ai_integrated").booleanValue()).isTrue();
+		assertThat(json.readTree(capability.body()).path("dmxapi").path("mode").asString()).isEqualTo("LOOPBACK");
 		var asset = upload(AssetModels.Format.WAV);
 		stub.respond(request -> Reply.json(Map.of("text", "synthetic DMX audio text")));
 		var parsed = parse(asset, UUID.randomUUID(), ProviderChoice.DMXAPI);

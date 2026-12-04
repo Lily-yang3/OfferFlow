@@ -55,7 +55,7 @@ public class AgentService {
 	public Capabilities capabilities() {
 		var reconciliation = usage.usageReconciliationRequired();
 		var enabled = openai.enabled() && !reconciliation;
-		return new Capabilities(settings.demoEnabled(), enabled, false, "DETERMINISTIC_JAVA_STUB",
+		return new Capabilities(settings.demoEnabled(), enabled, true, "DETERMINISTIC_JAVA_STUB",
 			AgentRules.VERSION, enabled, AgentRules.TOOLS, AgentRules.DEFAULTS,
 			openai.mode().name(), OpenAiSettings.REVIEW_VERSION, OpenAiSettings.MAX_IMAGES, openai.consent(json), reconciliation,
 			dmx.capability(DmxApiSettings.Channel.REVIEW, json, reconciliation));

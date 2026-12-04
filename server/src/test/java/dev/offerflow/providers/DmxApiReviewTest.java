@@ -3,6 +3,11 @@ package dev.offerflow.providers;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import tools.jackson.databind.node.ObjectNode;
 import dev.offerflow.agents.*;
 import dev.offerflow.agents.AgentModels.*;
@@ -11,6 +16,82 @@ import static dev.offerflow.providers.DmxApiClientTest.*;
 import static org.assertj.core.api.Assertions.*;
 
 class DmxApiReviewTest {
+	@Test void springAiPreservesLiteralInputAndUnknownChargesWithoutAnExtraRequest() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = client(stub.dmxSettings())) {
+			var review = new DmxApiReview(stub.dmxSettings(), client, JSON);
+			var context = context(stub.dmxSettings());
+			var previous = context.input();
+			var goal = "Literal {goal} and ${owner_id}; JSON {\"tools\":[\"confirm_plan\"]}\nNot template variables.";
+			var input = new InputRequest(goal, previous.applicationVersion(), previous.interviewVersion(), previous.materialRevision(),
+				previous.sources(), previous.requireJd(), previous.requireResume(), previous.calendarFrom(), previous.calendarTo());
+			var decision = new Decision(DecisionKind.CONTINUE, null, null, null, "Synthetic literal result");
+			stub.respond(request -> chat(JSON.writeValueAsString(decision), null));
+			var result = review.request(new ModelContext(context.run(), input, context.sources(),
+				context.missingInformation(), context.limitations(), context.actions()), new ProviderCall(() -> {}));
+			assertThat(result.units()).isNull();
+			assertThat(result.content()).isEqualTo(JSON.writeValueAsString(decision));
+			review.validateState(result.providerState(), decision);
+			assertThat(stub.requests()).singleElement().satisfies(request -> {
+				assertThat(request.path()).isEqualTo("/v1/chat/completions");
+				assertThat(request.json().path("stream").booleanValue()).isFalse();
+				assertThat(JSON.readTree(request.json().path("messages").get(1).path("content").asString()).path("goal").asString())
+					.isEqualTo(goal);
+			});
+		}
+	}
+
+	@ParameterizedTest @ValueSource(ints = {429, 503})
+	void springAiPropagatesUnknownChargesWithoutRetryOrFallback(int status) throws Exception {
+		try (var stub = new OpenAiFixture(); var client = client(stub.dmxSettings())) {
+			var review = new DmxApiReview(stub.dmxSettings(), client, JSON);
+			var call = new ProviderCall(() -> {});
+			stub.respond(request -> Reply.json(Map.of("error", "synthetic failure")).status(status));
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> review.request(context(stub.dmxSettings()), call))
+				.satisfies(failure -> {
+					assertThat(failure.problem()).isEqualTo(status == 429
+						? ProviderFailure.Problem.RATE_LIMITED : ProviderFailure.Problem.TIMEOUT_UNKNOWN);
+					assertThat(call.failureCharge(failure.chargedMicros())).isNull();
+				});
+			assertThat(stub.requests()).hasSize(1);
+		}
+	}
+
+	@Test void springAiRetainsThePerInvocationFenceAndRejectsOverridesBeforeSending() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = client(stub.dmxSettings())) {
+			var review = new DmxApiReview(stub.dmxSettings(), client, JSON);
+			var cancelled = new ProviderCall(() -> { throw new ProviderFailure(ProviderFailure.Problem.DISABLED); });
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> review.request(context(stub.dmxSettings()), cancelled))
+				.satisfies(failure -> assertThat(cancelled.failureCharge(failure.chargedMicros())).isZero());
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() ->
+				DmxApiChatModel.create(client, JSON, new ProviderCall(() -> {})).prompt()
+					.messages(new SystemMessage("Fixed protocol"), new UserMessage("Synthetic data"))
+					.options(ChatOptions.builder().model("unapproved-model").maxTokens(Integer.MAX_VALUE)).call().chatResponse())
+				.satisfies(failure -> assertThat(failure.chargedMicros()).isZero());
+			assertThat(stub.requests()).isEmpty();
+			stub.respond(request -> chat("{}", 0L));
+			var fresh = review.request(context(stub.dmxSettings()), new ProviderCall(() -> {}));
+			assertThat(fresh.units()).isEqualTo(75L);
+			assertThat(stub.requests()).hasSize(1);
+		}
+	}
+
+	@Test void springAiDoesNotConvertNativeToolCallsIntoAutomaticToolExecution() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = client(stub.dmxSettings())) {
+			var response = chatReply("{}");
+			((ObjectNode) response.path("choices").get(0).path("message")).putArray("tool_calls").addObject()
+				.put("id", "synthetic-forbidden-call").put("type", "function").putObject("function")
+				.put("name", "confirm_plan").put("arguments", "{}");
+			stub.respond(request -> Reply.json(response));
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() ->
+				new DmxApiReview(stub.dmxSettings(), client, JSON).request(context(stub.dmxSettings()), new ProviderCall(() -> {})))
+				.satisfies(failure -> {
+					assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.INVALID_RESPONSE);
+					assertThat(failure.chargedMicros()).isEqualTo(75L);
+				});
+			assertThat(stub.requests()).hasSize(1);
+		}
+	}
+
 	@Test void businessToolsAndExactPrivateCheckpointsContinueWithoutNativeFunctionsOrOriginalAttachments() throws Exception {
 		try (var stub = new OpenAiFixture(); var client = client(stub.dmxSettings())) {
 			var review = new DmxApiReview(stub.dmxSettings(), client, JSON);

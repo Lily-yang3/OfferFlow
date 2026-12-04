@@ -2,13 +2,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { analysesApi, analysisInputSchema } from './analyses'
 import { resetSessionRequests } from './client'
 import {
-  fixtureApplication, fixtureEvidence, fixtureInput, fixtureInterview, fixtureRun, fixtureRunId, fixtureUser,
+  fixtureApplication, fixtureCapabilities, fixtureEvidence, fixtureInput, fixtureInterview, fixtureRun, fixtureRunId, fixtureUser,
 } from '../features/analyses/fixtures'
 
 afterEach(() => resetSessionRequests())
 const read = () => analysesApi.get(fixtureUser.id, fixtureRunId, fixtureApplication.id, fixtureInterview.id)
 
 describe('analysis response boundaries', () => {
+  it.each([false, true])('accepts framework integration %s without enabling real providers', async integrated => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      ...fixtureCapabilities, spring_ai_integrated: integrated,
+    })))
+    const result = await analysesApi.capabilities(fixtureUser.id)
+    expect(result.spring_ai_integrated).toBe(integrated)
+    expect(result.real_provider_enabled).toBe(false)
+    expect(result.dmxapi.enabled).toBe(false)
+  })
+
   it.each([
     ['malformed immutable input', (value: ReturnType<typeof fixtureRun>) => { value.input.content_json = '{"goal":' }],
     ['foreign input owner', (value: ReturnType<typeof fixtureRun>) => { value.input.owner_id = '11111111-1111-4111-8111-111111111112' }],

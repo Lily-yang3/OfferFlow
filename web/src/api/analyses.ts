@@ -48,7 +48,7 @@ const limits = z.object({
   owner_concurrency: z.literal(2), global_concurrency: z.literal(4),
 }) satisfies z.ZodType<Schemas['AgentLimits']>
 const capabilities = z.object({
-  demo_enabled: z.boolean(), real_provider_enabled: z.boolean(), spring_ai_integrated: z.literal(false),
+  demo_enabled: z.boolean(), real_provider_enabled: z.boolean(), spring_ai_integrated: z.boolean(),
   adapter: z.literal('DETERMINISTIC_JAVA_STUB'), model_version: z.literal('demo-agent-v1'), image_inspection_supported: z.boolean(),
   tools: z.array(z.enum(['get_case_context', 'search_evidence', 'get_evidence_detail', 'get_calendar', 'propose_slots', 'get_learning_history'])),
   defaults: limits, provider_mode: z.enum(['DISABLED', 'LOOPBACK', 'EXTERNAL']), real_model_version: z.literal('openai-review-v1'),
