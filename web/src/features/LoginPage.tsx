@@ -82,7 +82,7 @@ export function LoginPage() {
         <div className="credential-note">
           <strong>本机演示说明</strong>
           <p>账号为 <code>demo-a</code> 或 <code>demo-b</code>。密码在项目本地 <code>.env.app</code> 的 <code>OFFERFLOW_DEMO_PASSWORD</code> 中，不会展示在网页或写入仓库。</p>
-          <p>30 分钟无操作会话将到期；重启服务后需重新登录。请仅录入合成资料。默认解析、复盘与计划采用明确标记的确定性模拟，不产生真实模型费用。协议适配器默认关闭，须另行配置和授权；本机协议桩不代表实际识别或模型质量。尚未接入 Spring AI。</p>
+          <p>30 分钟无操作会话将到期；重启服务后需重新登录。请仅录入合成资料。默认解析、复盘与计划采用明确标记的确定性模拟，不产生真实模型费用。协议适配器默认关闭，须另行配置和授权；本机协议桩不代表实际识别或模型质量。</p>
         </div>
       </section>
     </main>

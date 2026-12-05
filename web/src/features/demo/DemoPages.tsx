@@ -58,7 +58,7 @@ export function WelcomePage() {
       <article className="panel"><span className="section-label">资料与证据</span><h2>让复盘有迹可循</h2>
         <p>本地账号可保存并核验原件，查看媒体、整理证据。删除区分原件与派生清理，不把处理中显示成已完成。</p></article>
       <article className="panel"><span className="section-label">明确的模拟边界</span><h2>展示流程，不冒充 AI</h2>
-        <p>默认解析、复盘与计划提供确定性模拟。协议适配器默认关闭，须单独配置与授权；本页样例不调用任何模型。尚未接入 Spring AI，不以样例或本机协议桩代表真实识别与模型质量。</p></article>
+        <p>默认解析、复盘与计划提供确定性模拟。协议适配器默认关闭，须单独配置与授权；本页样例不调用任何模型。不以样例或本机协议桩代表真实识别与模型质量。</p></article>
     </section>
     <section className="panel public-engineering" aria-labelledby="engineering-title">
       <div><h2 id="engineering-title">可追溯的工程记录</h2>
