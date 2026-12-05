@@ -10,7 +10,7 @@ import { Loading } from '../../components/Feedback'
 import { refreshCalendar } from '../calendar/shared'
 import { PlanEditor } from './PlanEditor'
 import type { PlanContext } from './PlanPages'
-import { BindingDetails, PlanContents, PlanError, planProblem, planStates, planTime } from './presentation'
+import { BindingDetails, PlanContents, PlanError, planProblem, planStates, planTime, submittedPlanChange } from './presentation'
 import { planKeys, unreadablePlan, uncertainPlan, usePlanCalendar, usePlanCommand } from './state'
 import { useSubmissionRecovery } from './submissionRecovery'
 
@@ -191,22 +191,26 @@ function PlanReview({ context, id, plan, snapshot, snapshotError }: {
   const rejectionConflict = reject.error instanceof ApiError && reject.error.status === 409
   const canRenewRejection = rejectionConflict && reject.variables && plan.revision > reject.variables.revision && idle && !editing
   const reminders = plan.items.reduce((count, item) => count + item.reminder_minutes.length, 0)
+  const isSubmitted = plan.state === 'SUBMITTED'
   return <>
     <PlanError error={recoveryProblem} />
     <section className="panel plan-section">
       <div className="section-heading"><div><h2>{planStates[plan.state]}</h2><p>计划版本 {plan.revision} · {context.analysis.model_version === 'demo-agent-v1'
         ? '模拟来源标记保留' : plan.simulated ? '本机协议桩来源标记保留' : '协议来源标记保留'}</p></div>
-        <button className="button button--plain" disabled={!idle} onClick={() => { void refresh() }}>刷新审核快照</button></div>
-      {(!sourceCurrent || plan.outdated_reasons.length > 0) && <div className="plan-warning">
-        <strong>来源或日历已变化，不能沿用旧确认</strong>
-        <ul>{plan.outdated_reasons.map((reason, index) => <li key={index}>{planProblem(reason)}</li>)}</ul>
-        {!sourceCurrent && <p>需重新分析并建立新草稿。不会自动把旧引用改为当前版本。</p>}
+        <button className="button button--plain" disabled={!idle} onClick={() => { void refresh() }}>{isSubmitted ? '刷新历史计划' : '刷新审核快照'}</button></div>
+      {isSubmitted && <p>这是提交时的历史计划；是否完成写入以可读取的原提交回执为准。当前变化不要求重新确认或再次执行。</p>}
+      {(!sourceCurrent || plan.outdated_reasons.length > 0) && <div className={isSubmitted ? 'plan-section' : 'plan-warning'}>
+        <strong>{isSubmitted ? '当前来源或日历与历史绑定不同' : '来源或日历已变化，不能沿用旧确认'}</strong>
+        <ul>{plan.outdated_reasons.map((reason, index) => <li key={index}>{isSubmitted ? submittedPlanChange(reason) : planProblem(reason)}</li>)}</ul>
+        {!sourceCurrent && <p>{isSubmitted ? '当前分析状态或来源已变化；历史绑定不会自动替换。'
+          : '需重新分析并建立新草稿。不会自动把旧引用改为当前版本。'}</p>}
       </div>}
       <PlanError error={calendar.error} retry={() => { void calendar.refetch() }} />
       {calendar.isSuccess && <p>计划绑定日历版本 {plan.binding.calendar_revision} · 当前读取版本 {calendar.data.revision} · {calendar.data.time_zone}
         {!calendar.data.time_zone_confirmed ? '（尚未确认时区）' : ''}</p>}
       <div className="form-actions"><Link className="back-link" to="/calendar">核对可用时间与固定日程</Link>
-        <Link className="back-link" to={`/applications/${scope.application}/interviews/${scope.interview}/analyses/new`}>重新选择输入并分析</Link>
+        <Link className="back-link" to={`/applications/${scope.application}/interviews/${scope.interview}/analyses/${isSubmitted ? scope.analysis : 'new'}`}>
+          {isSubmitted ? '查看关联分析记录' : '重新选择输入并分析'}</Link>
         {plan.state === 'DRAFT' && <button className="button button--plain" disabled={!current || !idle || editing || hasSubmissionIntent}
           onClick={() => { setEditing(true); setReviewed(null); setExecutionConsent(false) }}>编辑任务与安排</button>}</div>
     </section>

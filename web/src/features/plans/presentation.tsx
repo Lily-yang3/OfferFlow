@@ -4,11 +4,12 @@ import type { Analysis, AnalysisInputSnapshot } from '../../api/analyses'
 import { snapshotInput } from '../../api/analyses'
 import type { Plan, PlanBinding } from '../../api/plans'
 import { ErrorNotice } from '../../components/Feedback'
+import { reasonText } from '../analyses/presentation'
 import { validZone } from '../calendar/time'
 import type { PlanScope } from './state'
 
 export const planStates: Record<Plan['state'], string> = {
-  DRAFT: '待审核草稿', REJECTED: '已拒绝 · 未执行', SUBMITTED: '已提交 · 请核对原结果', SOURCE_UNAVAILABLE: '来源已不可读',
+  DRAFT: '待审核草稿', REJECTED: '已拒绝 · 未执行', SUBMITTED: '已提交 · 历史计划', SOURCE_UNAVAILABLE: '来源已不可读',
 }
 const problems: Record<string, string> = {
   PLAN_REVISION_CONFLICT: '计划版本已变化；保留当前输入，请核对后明确载入新版本。',
@@ -28,6 +29,12 @@ const problems: Record<string, string> = {
   DEMO_AGENT_DISABLED: '当前部署未开启模拟能力；不会切换真实服务。',
 }
 export const planProblem = (code: string) => problems[code] ?? code
+const submittedChanges: Record<string, string> = {
+  PLAN_INPUT_CHANGED: '当前分析输入与原计划绑定不同。',
+  PLAN_SOURCE_CHANGED: '当前来源版本与原计划绑定不同。',
+  CALENDAR_REVISION_CONFLICT: '当前日历版本与原计划绑定不同；提交本身也会推进日历版本。',
+}
+export const submittedPlanChange = (code: string) => submittedChanges[code] ?? reasonText(code)
 export function PlanError({ error, retry }: { error: unknown; retry?: () => void }) {
   return <>
     <ErrorNotice error={error} onRetry={retry} />
@@ -65,7 +72,8 @@ export function PlanContents({ plan, scope, input, zone }: {
   plan: Plan; scope: PlanScope; input: AnalysisInputSnapshot; zone: string
 }) {
   const selected = snapshotInput(input)
-  return <section className="plan-section" aria-label="待审核的计划内容">
+  const isSubmitted = plan.state === 'SUBMITTED'
+  return <section className="plan-section" aria-label={isSubmitted ? '已提交的历史计划内容' : '待审核的计划内容'}>
     <div className="panel plan-section"><h2>来源与假设</h2>
       <p>绑定分析输入第 {input.revision} 版，不会把历史来源替换为当前版本。</p>
       <p className="preserve-lines">{selected?.goal}</p>
@@ -74,7 +82,7 @@ export function PlanContents({ plan, scope, input, zone }: {
       <BindingDetails value={plan.binding} />
     </div>
     {plan.items.map((item, index) => <article className="panel plan-item" key={`${item.id}:${index}`} aria-label={`计划项 ${index + 1}`}>
-      <span className="section-label">拟新增任务与准备日程 · {index + 1}</span><h2>{item.title}</h2>
+      <span className="section-label">{isSubmitted ? '历史计划项' : '拟新增任务与准备日程'} · {index + 1}</span><h2>{item.title}</h2>
       <p className="preserve-lines">{item.reason}</p>
       {item.notes && <p className="preserve-lines">备注：{item.notes}</p>}
       <p>{item.recommendation_index == null ? '人工填写理由，不声明来自报告建议。' : `引用绑定报告的第 ${item.recommendation_index + 1} 项建议；不是真实质量证明。`}</p>
@@ -91,7 +99,9 @@ export function PlanContents({ plan, scope, input, zone }: {
           })}`}>证据 {reference.evidence_id} · 绑定版本 {reference.revision_id}</Link>
           : <PlanError error={new Error('引用未绑定到该输入版本，未生成导航链接。')} />}</li>
       })}</ul>
-      {plan.assessments[index].issues.length > 0 && <div className="plan-warning"><strong>服务端逐项问题 · 尚不能确认</strong>
+      {plan.assessments[index].issues.length > 0 && <div className={isSubmitted ? 'plan-section' : 'plan-warning'}>
+        <strong>{isSubmitted ? '当前条件下的校验信息 · 非原提交结果' : '服务端逐项问题 · 尚不能确认'}</strong>
+        {isSubmitted && <p>以下是按当前条件重新校验的信息，可能包含本次提交已创建的日程；不是原提交回执，也不是再次执行的要求。</p>}
         <ul>{plan.assessments[index].issues.map((issue, at) => <li key={at}>{issue.message} <small>({issue.code})</small></li>)}</ul></div>}
     </article>)}
   </section>

@@ -179,8 +179,9 @@ function PlanList({ context }: { context: PlanContext }) {
         <h3><Link to={`${context.base}/${plan.id}`}>{plan.items[0].title}</Link></h3>
         <p>{planStates[plan.state]} · 版本 {plan.revision} · {plan.items.length} 项 · {analysis.model_version === 'demo-agent-v1'
           ? '模拟来源' : plan.simulated ? '本机协议桩来源' : '协议响应来源'}</p>
-        {!!plan.outdated_reasons.length && <p className="plan-warning">来源或日历已变化，需重新核对。</p>}
-        <Link className="back-link" to={`${context.base}/${plan.id}`}>查看来源、编辑与版本审核 →</Link>
+        {!!plan.outdated_reasons.length && <p className={plan.state === 'SUBMITTED' ? 'field-hint' : 'plan-warning'}>
+          {plan.state === 'SUBMITTED' ? '当前来源或日历与历史绑定不同；请核对历史计划及原提交回执。' : '来源或日历已变化，需重新核对。'}</p>}
+        <Link className="back-link" to={`${context.base}/${plan.id}`}>{plan.state === 'SUBMITTED' ? '查看历史计划 →' : '查看来源、编辑与版本审核 →'}</Link>
       </article>)}
       {!records.isError && records.hasNextPage && <button className="button button--plain" disabled={records.isFetchingNextPage}
         onClick={() => { void records.fetchNextPage() }}>加载更早的计划</button>}
