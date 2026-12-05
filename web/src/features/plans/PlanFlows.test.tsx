@@ -86,6 +86,18 @@ function confirmations(path: string, init?: RequestInit) {
   return null
 }
 
+function reassessedPlan(state: 'DRAFT' | 'SUBMITTED') {
+  const value = fixturePlan({ state, can_confirm: false, outdated_reasons: ['CALENDAR_REVISION_CONFLICT'] })
+  if (state === 'SUBMITTED') {
+    value.revision = 1
+    value.binding.plan_revision = 1
+  }
+  value.assessments[0].issues = [{
+    item_id: value.items[0].id, code: 'CALENDAR_CONFLICT', message: '安排与固定事件或本草稿的另一任务重叠。',
+  }]
+  return value
+}
+
 function protocolWithRestoredAccounting(provider: 'OPENAI' | 'DMXAPI' = 'OPENAI') {
   const original = fixtureRun()
   const version = provider === 'OPENAI' ? 'openai-review-v1' : 'dmxapi-review-v1'
@@ -102,6 +114,78 @@ function protocolWithRestoredAccounting(provider: 'OPENAI' | 'DMXAPI' = 'OPENAI'
 }
 
 describe('plan review, confirmation and owned request boundaries', () => {
+  it('shows submitted calendar reassessments as history in the list and completed receipt', async () => {
+    plan = reassessedPlan('SUBMITTED')
+    calendar = { ...calendar, revision: 5 }
+    confirmation = { ...confirmation, state: 'CONSUMED' }
+    submission = completedSubmission()
+    fetcher()
+    const events = userEvent.setup()
+    mount(plansBase, `${plansBase}/${planId}?confirmation=${confirmationId}&submission=${submissionId}`)
+    const listed = await screen.findByRole('article')
+    expect(within(listed).queryByText('来源或日历已变化，需重新核对。')).not.toBeInTheDocument()
+    expect(within(listed).getByText(/当前来源或日历与历史绑定不同/)).toBeVisible()
+    expect(within(listed).queryByRole('link', { name: /编辑与版本审核/ })).not.toBeInTheDocument()
+    await events.click(within(listed).getByRole('link', { name: '查看历史计划 →' }))
+    await screen.findByRole('region', { name: '已提交的历史计划内容' })
+    expect(screen.queryByRole('link', { name: '查看已创建学习任务' })).not.toBeInTheDocument()
+    await events.click(screen.getByRole('link', { name: '进入另一个计划上下文' }))
+    await screen.findByText('正式资源已创建 · 原提交结果')
+    expect(screen.getByText(/当前读取版本 5/)).toBeVisible()
+    expect(screen.getByText(/当前日历版本与原计划绑定不同/)).toBeVisible()
+    expect(screen.getByText(/CALENDAR_CONFLICT/)).toBeVisible()
+    expect(screen.getByText('当前条件下的校验信息 · 非原提交结果')).toBeVisible()
+    expect(screen.queryByText('来源或日历已变化，不能沿用旧确认')).not.toBeInTheDocument()
+    expect(screen.queryByText(/编辑时需明确采用当前日历版本并重新审核/)).not.toBeInTheDocument()
+    expect(screen.queryByText('服务端逐项问题 · 尚不能确认')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '获取服务端确认（尚不执行）' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '提交正式计划' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '查看已创建学习任务' })).toHaveAttribute('href', `/learning/tasks/${taskId}`)
+    expect(screen.getByRole('link', { name: '查看已创建准备日程' })).toHaveAttribute('href', `/calendar?event=${eventId}`)
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('keeps submitted source changes visible without fabricating an unreadable original receipt', async () => {
+    plan = reassessedPlan('SUBMITTED')
+    plan.outdated_reasons.push('PLAN_SOURCE_CHANGED')
+    analysis = fixtureRun({ outdated: true, outdated_reasons: ['CASE_CONTEXT_CHANGED'] })
+    calendar = { ...calendar, revision: 5 }
+    confirmation = { ...confirmation, state: 'CONSUMED' }
+    fetcher(path => path === `/api/plan-submissions/${submissionId}`
+      ? apiError(503, 'DEPENDENCY_UNAVAILABLE', '合成原提交回执暂不可读。') : null)
+    mount(`${plansBase}/${planId}?confirmation=${confirmationId}&submission=${submissionId}`)
+    await screen.findByText('合成原提交回执暂不可读。')
+    expect(screen.getByRole('region', { name: '已提交的历史计划内容' })).toBeVisible()
+    expect(screen.getByText(/当前来源版本与原计划绑定不同/)).toBeVisible()
+    expect(screen.getByText(/CALENDAR_CONFLICT/)).toBeVisible()
+    expect(screen.queryByText(/需重新分析并建立新草稿/)).not.toBeInTheDocument()
+    expect(screen.queryByText('服务端逐项问题 · 尚不能确认')).not.toBeInTheDocument()
+    expect(screen.queryByText('正式资源已创建 · 原提交结果')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '查看已创建学习任务' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '提交正式计划' })).not.toBeInTheDocument()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it.each([false, true])('keeps draft reassessment warnings and confirmation guards (source changed: %s)', async sourceChanged => {
+    plan = reassessedPlan('DRAFT')
+    if (sourceChanged) plan.outdated_reasons.push('PLAN_SOURCE_CHANGED')
+    calendar = { ...calendar, revision: 5 }
+    fetcher(); mount()
+    await screen.findByText(/CALENDAR_CONFLICT/)
+    expect(screen.getByText('来源或日历已变化，不能沿用旧确认')).toBeVisible()
+    expect(screen.getByText('服务端逐项问题 · 尚不能确认')).toBeVisible()
+    expect(screen.getByText(/编辑时需明确采用当前日历版本并重新审核/)).toBeVisible()
+    expect(screen.getByRole('button', { name: '获取服务端确认（尚不执行）' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '提交正式计划' })).toBeDisabled()
+    if (sourceChanged) {
+      expect(screen.getByText('需重新分析并建立新草稿。不会自动把旧引用改为当前版本。')).toBeVisible()
+      expect(screen.getByRole('button', { name: '编辑任务与安排' })).toBeDisabled()
+    } else {
+      await waitFor(() => expect(screen.getByRole('button', { name: '编辑任务与安排' })).toBeEnabled())
+    }
+    expect(writes()).toHaveLength(0)
+  })
+
   it.each(['OPENAI', 'DMXAPI'] as const)('edits, confirms and submits an existing %s plan despite the fee gate, replaying only the original uncertain commit', async provider => {
     protocolWithRestoredAccounting(provider)
     fetcher((path, init) => {
