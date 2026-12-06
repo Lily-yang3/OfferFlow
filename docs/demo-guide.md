@@ -1,6 +1,8 @@
-# 本机演示指南
+# 维护者本机演示记录
 
-当前入口：[首页](http://localhost:4218/) · [免登录样例](http://localhost:4218/demo) · [登录](http://localhost:4218/login)。2026-12-06 同候选进程恢复及本指南已获协调者直接交接复核，原数据保留；前端来源 `25d90c0`，API/Worker 来源 `1c50210`。这是本机合成演示，不是受管数据恢复、真实 AI、公网或完整系统验收。
+**本文只适用于维护者保留的特定本机候选，不是新克隆教程。** 固定记录、私有配置和 `.cache/` 助手不随 Git 分发；新环境请阅读 [本地开发与运行](local-development.md)。下面的 `localhost` 链接不是公网演示地址，也不保证当前仍在运行。
+
+记录入口：[首页](http://localhost:4218/) · [免登录样例](http://localhost:4218/demo) · [登录](http://localhost:4218/login)。2026-12-06 同候选进程恢复及本指南已获协调者直接交接复核，原数据保留；前端来源 `25d90c0`，API/Worker 来源 `1c50210`。这是本机合成演示，不是受管数据恢复、真实 AI、公网或完整系统验收。
 
 ## 先说清三种能力
 
@@ -30,7 +32,7 @@
 
 这些是**当前机器保留的本机产物入口**，`.cache/` 不随 Git 分发。已有 Node 24、JDK 25、Docker Desktop 和固定镜像是前置条件；文件、配置、容器或数据卷缺失/归属不符时立即停止核查，不执行初始化、种子、拉取或重新建库。旧共享 `4187/8087` 不在本指南操作范围。
 
-当前服务已运行，不要重复启动。在仓库根目录用现有 Node 查看新运行身份：
+记录时服务保留运行；使用前先查状态，不要重复启动。在仓库根目录用现有 Node 查看运行身份：
 
 ```bash
 node .cache/verification/demo-recovery-2026-12-06/runtime.mjs status
@@ -92,4 +94,4 @@ node .cache/verification/demo-recovery-2026-12-06/runtime.mjs status
 | 用量和未知费用 | [UsageBudgetService](../server/src/main/java/dev/offerflow/parsing/UsageBudgetService.java) 区分预留、结算和未知用量；未知不记零，估算不当账单。真实价格与首次收费前条件仍未具备。 |
 | 删除与受管恢复 | [AgentCleanup](../server/src/main/java/dev/offerflow/agents/AgentCleanup.java) 使来源失效并清理派生内容；[RecoveryReplay](../server/src/main/java/dev/offerflow/recovery/RecoveryReplay.java) 在受管恢复中重放删除，未完成时不开放恢复门禁。本候选是未受管合成开发库，本轮只恢复进程，没有重做该恢复实验，也不承诺删除供应商副本。 |
 
-更完整的机制与既有验证直接参阅 [design.md](../design.md)、[task.md](../task.md) §43–44；不重复造一套需求或性能报告。真实调用、原受阻认证专项、完整 80/40 评测、GitHub 写权限和公网发布仍分别保留关卡。
+更完整的机制与既有验证直接参阅 [design.md](../design.md)、[task.md](../task.md) §43–44；不重复造一套需求或性能报告。代码已同步到 GitHub，但不等于公网应用部署；真实调用、原受阻认证专项、完整 80/40 评测和公网发布仍未完成。

@@ -1,0 +1,232 @@
+# 本地开发与运行
+
+本文面向新取得代码的开发者。已有维护者候选的固定端口、记录编号和恢复助手见 [本机演示记录](demo-guide.md)，不适用于新克隆。
+
+## 先选择体验范围
+
+| 路线 | 需要什么 | 能体验什么 |
+|---|---|---|
+| 前端样例 | Node.js、npm、前端依赖 | `/` 和 `/demo`，只在页面内存交互，不调用后端或模型 |
+| 基础工作台 | 再加 Java 25、MySQL、私有配置和构建产物 | 登录、投递、面试、日历、问题与学习任务等持久业务 |
+| 异步与素材流程 | 再加 RabbitMQ、独立 Worker；素材另需 S3 与媒体核验镜像 | 站内提醒、素材核验与删除，以及明确标注的模拟解析/复盘/计划 |
+
+所有 `127.0.0.1` / `localhost` 地址都指运行者自己的机器，不是公开演示站点。完整媒体环境的首次准备仍有下文所述限制；基础工作台不依赖模型 Key。
+
+## 前端样例
+
+前置：Node.js ≥ 22.22.0、npm。在仓库根目录执行：
+
+```bash
+npm --prefix web ci
+npm --prefix web run dev -- --port 5173 --strictPort
+```
+
+打开 `http://127.0.0.1:5173/demo`。样例不会保存到浏览器存储或账号，刷新或重新进入后重置；页面上的固定日程、预生成报告不是实时业务结果。
+
+`npm ci` 会下载依赖。本文的下载/安装命令由操作者按自己的网络与磁盘条件执行；项目的启停脚本不会代为安装依赖或拉取镜像。
+
+## 基础工作台
+
+### 环境与依赖
+
+后端要求 **JDK 25**，不是仅设置 Java 21 编译目标；构建与运行应使用同一代 JDK。选好本机 JDK 后设置 `JAVA_HOME`，并将其 `bin` 放在 `PATH` 前面。
+
+现有资源管理脚本以 **macOS / Apple Silicon、Docker Desktop 的 `desktop-linux` context** 为参考环境。RabbitMQ、RustFS 和媒体核验环境固定为 `linux/arm64`；其他架构或 Docker context 尚无现成的一键适配，不能把本机验证等同于跨平台保证。前端样例不受这些后端脚本限制。
+
+MySQL 使用 [compose.yaml](../compose.yaml) 中固定摘要的官方镜像。首次需要由操作者准备该镜像，下面的命令会下载：
+
+```bash
+docker --context desktop-linux pull \
+  mysql:8.4@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902
+```
+
+不要用浮动版本替代脚本要求的摘要。后续脚本使用 `--pull never`，缺镜像直接报错；不要绕过归属检查、直接套用 Compose 的默认项目名启动服务。
+
+### 私有配置
+
+在仓库根目录执行一次：
+
+```bash
+node scripts/init-local.mjs
+```
+
+它生成权限为 `0600` 的 `.env` 和 `.env.app`，随机创建数据库及本地演示密码，不打印密码。任一文件已存在就拒绝，不覆盖旧凭据；已有数据库不能靠删配置重新初始化来重置登录。
+
+| 文件 | 用途 |
+|---|---|
+| `.env` | 数据库容器凭据，以及数据库/API/网页端口 |
+| `.env.app` | JDBC、应用数据库密码、本地账号密码和应用开关 |
+| `.env.jobs` | 后续 `jobs.mjs init` 生成的队列连接配置 |
+| `.env.assets` | 完整素材环境准备好后由 `assets.mjs init` 生成 |
+| `.env.recovery` | 受管恢复采用独立 journal 后的管理配置 |
+
+这些文件和 `.cache/` 不随 Git 分发。配置使用单行 `KEY=value`，不是 shell 脚本；不要加 `export`、执行 `source` 或创建重复键。不要放入 `VITE_*`、提交、日志、截图或前端包，也不要把原件或备份当成普通测试附件上传。
+
+仅体验基础手动业务时，可在 `.env.app` 中明确保持以下开关；编辑已有键，不重复追加：
+
+```properties
+OFFERFLOW_ASSETS_ENABLED=false
+OFFERFLOW_PARSING_DEMO_ENABLED=false
+OFFERFLOW_AGENTS_DEMO_ENABLED=false
+OFFERFLOW_OPENAI_MODE=DISABLED
+OFFERFLOW_DMXAPI_MODE=DISABLED
+```
+
+`local` profile 的模拟解析默认开启，模拟复盘默认关闭；这里显式关闭可选处理能力，避免把缺少 Worker/素材环境误认为完整链路已就绪。配置变化需要重启对应进程，API 与 Worker 必须使用一致配置。
+
+默认端口为 MySQL `33077`、API `8087`、网页 `4187`。若被占用，在首次启动前选择其他空闲端口；修改数据库端口时，也要同步 `.env.app` 中业务与测试 JDBC URL。脚本拒绝使用 `33067/8080/4173`，不会抢占端口或停止无关服务。
+
+### 构建与启动
+
+前端安装完成后构建：
+
+```bash
+npm --prefix web run build
+```
+
+后端 Wrapper 的分发包和依赖来自 Maven Central；首次执行可能下载 Maven 与 Java 依赖：
+
+```bash
+cd server
+export MAVEN_USER_HOME="$PWD/../.cache/maven"
+./mvnw --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
+  -Dmaven.repo.local="$PWD/../.cache/m2" -DskipTests package
+cd ..
+```
+
+这是打包命令，不是测试通过声明。缓存完整后可以加 `--offline`；该选项不阻止 Wrapper 在缺少 Maven 分发包时首次下载。不要在 API 或 Worker 仍使用同一个 JAR 时覆盖构建产物，先停止自有运行实例。
+
+在仓库根目录启动：
+
+```bash
+node scripts/local.mjs database
+node scripts/local.mjs start
+```
+
+`start` 检查 JDK、已构建的 `server/target/offerflow-server-0.1.0-SNAPSHOT.jar`、Vite 与 `web/dist`，再验证数据库、API 和网页代理；它不构建、不下载，也不启动独立 Worker。保持该终端打开，没有开机自启或自动重启保证。
+
+默认访问 `http://127.0.0.1:4187/login`。`local` profile 提供 `demo-a`、`demo-b` 两个合成账号，密码取自自己生成的 `.env.app` 中 `OFFERFLOW_DEMO_PASSWORD`，由操作者私下输入。它们不是线上账号，也不应存入前端代码。Flyway 管理数据库迁移，已应用的迁移不要回写。
+
+如需热更新开发，可保留 API，在另一个空闲端口启动前端：
+
+```bash
+BACKEND_URL=http://127.0.0.1:8087 npm --prefix web run dev -- --port 4217 --strictPort
+```
+
+修改过 API 端口时同步 `BACKEND_URL`。Vite 默认代理目标为 `8080`，不是本地管理脚本的 `8087`；仅看到网页打开不能证明代理已接通。
+
+登录使用 Cookie 与 CSRF，敏感写入还校验当前用户；`X-Expected-User` 只防旧标签页误写，不授予身份。当前会话保存在单个 API JVM 内存中，重启后需重新登录；local profile 的普通 HTTP 配置不能直接用于公网。
+
+## 独立 Worker 与提醒
+
+先有健康的自有 MySQL 和已构建 JAR。按 [compose.jobs.yaml](../compose.jobs.yaml) 准备固定 RabbitMQ 镜像；首次 pull 会下载：
+
+```bash
+docker --context desktop-linux pull --platform linux/arm64 \
+  rabbitmq@sha256:50df801ac16185a0610c69959ca5f311b391eea6f04a65214f56f585cb1d4515
+node scripts/jobs.mjs init
+node scripts/jobs.mjs broker
+```
+
+`init` 只在 `.env.jobs` 不存在时生成配置，默认回环端口 `56777`。在独立终端中，从仓库根目录、使用相同 JDK 和配置启动：
+
+```bash
+node scripts/jobs.mjs worker
+```
+
+Worker 是同一 JAR 的独立非 Web JVM。查看本次启动的 `job_runtime_ready`；面试提醒还需要 `reminder_scheduler_ready`。`jobs.mjs status` 只检查 broker，不证明 Worker 或提醒调度器在线；断连失败退出后需要排查并显式重启。
+
+提醒仅为站内通知，不是系统推送或邮件。任务和 Outbox 持久化在 MySQL，RabbitMQ 采用至少一次投递；消息确认、租约和幂等共同处理重复，不提供外部副作用“恰好一次”保证。
+
+## 素材、私有存储与模拟复盘
+
+这条路线需要 [compose.assets.yaml](../compose.assets.yaml) 的固定 RustFS 镜像，以及 [media-verifier.Dockerfile](../ops/media-verifier.Dockerfile) 对应的 FFmpeg/Poppler 核验镜像。核验容器禁用网络、只读且受资源限制；API 与 Worker 都必须有一致的素材配置。
+
+**新克隆的已知限制：** [assets.mjs](../scripts/assets.mjs) 的 `build-inspector` 校验特定工作区的离线依赖清单与文件摘要，该清单和安装包未纳入 Git。当前没有仅凭仓库即可跨机器重建这一环境的通用准备入口。不要伪造清单、去掉摘要检查或把空配置当成环境就绪；可以先运行基础工作台。
+
+下面只适用于已经正确准备了固定镜像、匹配清单与本地依赖的工作区，不是新克隆的安装步骤：
+
+```bash
+node scripts/assets.mjs build-inspector
+node scripts/assets.mjs init
+node scripts/assets.mjs storage
+node scripts/assets.mjs status
+```
+
+`init` 要求归属匹配的核验镜像，且不覆盖已有 `.env.assets`；存储默认回环端口 `9007`，不开放控制台。未授权访问 S3 根路径返回 `403 AccessDenied` 是预期的私有存储行为，不是账号登录错误。
+
+准备齐全后，在 `.env.app` 中开启 `OFFERFLOW_PARSING_DEMO_ENABLED=true` 与 `OFFERFLOW_AGENTS_DEMO_ENABLED=true`，由 `.env.assets` 提供启用的素材配置；API 与 Worker 一起重启。继续保持 OpenAI/DMX 为 `DISABLED`。
+
+模拟解析与复盘用确定性本地实现，不能当成语音/图片识别或模型质量证明；`DEMO_CREDIT` 不是人民币账单。Spring AI 标志只表示受控文本适配代码接线，不能代表实际外联成功。DMX 的 `EXTERNAL` 当前仍被代码禁用；OpenAI 外联要求显式端点、费率/预算和策略确认，尚未完成真实验收。本指南保持两者关闭，本地演示不需要真实 Key。
+
+真实协议的估算、预留、未知用量和供应商账单含义不同；超时或用量未知不能按零费用重试。相关实现见 [UsageBudgetService](../server/src/main/java/dev/offerflow/parsing/UsageBudgetService.java) 和 [providers/](../server/src/main/java/dev/offerflow/providers/)。
+
+## 状态、停止与排查
+
+从仓库根目录分别检查已经配置的组件：
+
+```bash
+node scripts/local.mjs status
+node scripts/jobs.mjs status
+node scripts/assets.mjs status
+```
+
+只运行自己已配置的组件命令。`local status` 的数据库/API/代理健康，不等于 Worker、存储、解析或模型健康。工作区路径决定资源归属；不要移动目录后用新归属接管旧容器，也不要手改运行身份记录。
+
+停止顺序：先在 Worker 终端按 Ctrl+C，再停止 API/网页/数据库，最后停止自己启动的 broker 与存储：
+
+```bash
+node scripts/local.mjs stop
+node scripts/jobs.mjs stop-broker
+node scripts/assets.mjs stop-storage
+```
+
+这些入口检查自有资源并保留数据卷；未启用的组件不用执行。`local stop` 不管理 Worker、RabbitMQ 或 S3。不要使用按进程名批量杀进程、`docker compose down -v` 或删除私有配置来处理普通启动失败。
+
+| 现象 | 先检查 |
+|---|---|
+| 网页可开，但登录显示服务不可用 | 数据库/API 是否健康、Vite 的 `BACKEND_URL` 是否匹配；不要把 `503` 当密码错误 |
+| 任务一直等待 | broker 状态、本次 Worker 日志、租约和派发状态；不要靠重复提交生成新任务 |
+| 提示版本或排期冲突 | 刷新读取当前记录后重新审核；不要覆盖别人的变更或重复执行已完成提交 |
+| 素材不可用或解析按钮不可用 | 核验镜像、S3、API/Worker 的一致开关；不要用真实模型调用测试基础设施 |
+
+本地管理日志位于 `.cache/local/`，Worker 输出在启动终端。排查时只分享脱敏错误与必要状态，不上传完整私有配置、原件或备份。
+
+## 受管备份与恢复
+
+这是维护操作，不是普通启动步骤，也不是进程重启。入口为 [recovery.mjs](../scripts/recovery.mjs)；先阅读 [设计文档](../design.md) 和 [既有验收记录](../task.md)，确认目标数据库、原件存储、归属和备份范围。
+
+修改型恢复命令要求目标 API、Worker 及其他数据库客户端停止，管理侧确认零业务连接；MySQL 和自有存储本身仍须就绪。若通过 `local stop` 停了数据库，可用 `local.mjs database` 只恢复数据库，勿同时启动应用。
+
+| 命令 | 作用 |
+|---|---|
+| `node scripts/recovery.mjs initialize` | 首次纳入受管恢复，建立独立管理配置与 journal；不是日常初始化按钮 |
+| `node scripts/recovery.mjs status` | 读取恢复门禁状态 |
+| `node scripts/recovery.mjs backup` | 创建有摘要绑定的应用库备份与同私有存储内的原件副本 |
+| `node scripts/recovery.mjs restore BACKUP_UUID` | 用指定备份恢复应用库，先隔离，再重放删除及清理；会改写目标数据 |
+| `node scripts/recovery.mjs resume` | 继续已隔离、未完成的恢复 |
+| `node scripts/recovery.mjs retry-cleanup` | 对当前恢复中失败的清理做受控重试 |
+
+`BACKUP_UUID` 必须替换为本工作区实际备份编号。可在动作前指定 `--config FILE` 和 `--jar JAR`，仅使用归属明确、权限受限的本地配置与已核对的包。`abort-backup UUID` 处理未完成备份；`unlock` 只清除确认失效的命令锁，不开放恢复门禁。
+
+**不要回滚独立 journal、手动删门禁或跳过删除重放。** 清理未完成时不得开放服务；恢复后仍需显式启动 API/Worker。费用账本可能回退时，新的付费协议调用继续被阻止，不能清零解锁。原件副本仍在同一私有存储，不是离站容灾，也不承诺删除供应商侧副本。
+
+## 开发验证与 API 契约
+
+变更流程是实现与测试编写、固定版本、自审与修正，再运行相关单元和联调验证。历史结果只对应记录中的代码与环境。
+
+```bash
+npm --prefix web run typecheck
+npm --prefix web run test:unit
+node --test scripts/local.test.mjs scripts/jobs.test.mjs
+```
+
+后端使用 POM 中的 Surefire/Failsafe；在准备好的 Maven 环境中按改动选择 `-Dtest=类名 test`。真实数据库集成用例读取独立的 `OFFERFLOW_TEST_DB_URL`，可用 `node scripts/local.mjs test-database` 在自有容器内准备测试库权限；它们会写测试数据，不能指向日常或演示数据。
+
+`verify` 默认排除了若干队列、素材、恢复与 Agent 专项 IT，不能将它的成功等同于完整系统验收。精确命令及环境见 [task.md](../task.md)，评测数据、来源绑定与覆盖边界见 [evals/README.md](../evals/README.md)。
+
+API 契约在 [openapi.yaml](../api/openapi.yaml)。修改后同步生成前端类型，并检查调用方：
+
+```bash
+npm --prefix web run generate:api
+```
