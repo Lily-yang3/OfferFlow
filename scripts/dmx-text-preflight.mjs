@@ -45,7 +45,7 @@ export function describe() {
     endpoint: ENDPOINT, method: 'POST', request: JSON.parse(REQUEST_JSON),
     request_bytes: Buffer.byteLength(REQUEST_JSON), request_sha256: REQUEST_SHA256,
     timeout_ms: TIMEOUT_MS, max_response_bytes: MAX_RESPONSE_BYTES,
-    budget: BUDGET, approval_present: false, account_charge_cny: null,
+    budget: BUDGET, execution_authorized_by_describe: false, account_charge_cny: null,
     execution_gate: 'A separately reviewed per-attempt approval and account-specific billing bound are required.',
   }
 }

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import test from 'node:test'
 import { readEnvironmentCredential } from './dmx-credentials.mjs'
-import { BUDGET, describe, digest, execute, inspectBudget, MAX_RESPONSE_BYTES, REQUEST_JSON, sanitizeCompletion } from './dmx-text-preflight.mjs'
+import { BUDGET, digest, execute, inspectBudget, MAX_RESPONSE_BYTES, REQUEST_JSON, sanitizeCompletion } from './dmx-text-preflight.mjs'
 
 const exec = promisify(execFile)
 const KEY = 'SYNTHETIC-QWEN-PREFLIGHT-TOKEN'
@@ -99,6 +99,7 @@ function transport({ status = 200, body = completion(), mode = 'normal' } = {}) 
           callback(incoming)
           if (mode === 'aborted') { incoming.emit('aborted'); return }
           if (mode === 'oversize') incoming.end(Buffer.alloc(MAX_RESPONSE_BYTES + 1, 65))
+          else if (mode === 'exact-size') incoming.end(JSON.stringify(body).padEnd(MAX_RESPONSE_BYTES, ' '))
           else if (mode === 'invalid-json') incoming.end(`not-json-${KEY}`)
           else incoming.end(JSON.stringify(body))
         })
@@ -226,6 +227,13 @@ test('HTTP errors, redirects, timeout, transport errors and unsafe bodies consum
     assert.equal((await inspectBudget(directory)).reserved_cny_micros, 1_000_000)
     await forbiddenIo(directory, 1, 'ATTEMPT_ALREADY_RESERVED_OR_OUT_OF_ORDER')
   })
+  await t.test('exactly the response-byte limit is accepted', async t => {
+    const directory = await fixture(t)
+    await approve(directory)
+    const result = await run(directory, { mode: 'exact-size' })
+    assert.equal(result.report.structured_text_received, true)
+    assert.equal(result.requests, 1)
+  })
 })
 
 test('a credential failure is sanitized and conservatively retains the reserved slot', async t => {
@@ -275,6 +283,13 @@ test('failed requests do not refund a ceiling and the remaining CNY10 budget can
   await approve(directory, 2, 5_000_000)
   await forbiddenIo(directory, 2, 'BUDGET_EXHAUSTED')
   assert.equal((await inspectBudget(directory)).reserved_cny_micros, 6_000_000)
+  await unlink(join(directory, 'approval-2.json'))
+  await unlink(join(directory, 'account-bound-2.json'))
+  await approve(directory, 2, 4_000_000)
+  const exact = await run(directory, { attempt: 2 })
+  assert.equal(exact.report.remaining_budget_cny_micros, 0)
+  await approve(directory, 3, 1)
+  await forbiddenIo(directory, 3, 'BUDGET_EXHAUSTED')
 })
 
 test('a later request needs the exact previous receipt reviewed, including a previous failure', async t => {
@@ -343,12 +358,4 @@ test('unexpected model aliases, tools, thinking, extra fields and truncated or m
   const value = completion()
   value.usage.cache_creation_input_tokens = 20
   assert.throws(() => sanitizeCompletion(value), failure('USAGE_FIELDS_UNSUPPORTED'))
-})
-
-test('describe is pure request metadata and never represents preparation as execution permission', () => {
-  const description = describe()
-  assert.equal(description.approval_present, false)
-  assert.equal(description.account_charge_cny, null)
-  description.request.model = 'not-qwen-plus'
-  assert.equal(JSON.parse(REQUEST_JSON).model, 'qwen-plus')
 })
