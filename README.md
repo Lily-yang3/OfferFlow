@@ -276,6 +276,8 @@ ENV 源码 `fddf679` 的最小实际启停已在自有隔离 MySQL/RabbitMQ 与�
 
 文字候选 `gpt-4.1-mini` 已在一次认证模型列表查询中列出；这不证明生成权限、上游路由、适用费率或质量。音频候选 `gpt-4o-transcribe` 仍未验证。**本版本 EXTERNAL 始终不具备发送准入**：缺少精确模型的真实费率、收费上界及音频用量契约，设置模式、模型、预算、读取许可或勾选页面同意均不能解锁。不会调用 DMX 的免费计数接口，不假设它存在或免费。
 
+2026-12-06 另完成固定 `qwen-plus` 的有限文字预检准备，不修改应用模型默认值或启用生产通道。`node scripts/dmx-text-preflight.mjs describe` 只显示两条合成消息及固定参数，不读 Key、不外发；只允许固定 Chat Completions 端点、单候选、非流式、最多128输出 tokens，显式关闭 thinking/search。离线控制检查已通过，记录见 task.md §45。实际执行仍须逐次审查源码、请求、前次回执和账号收费硬界；原总3次/CNY10台账缺失时拒绝运行，不自动重建、重试或退还失败名额。**当前没有真实执行批准，生成仍为0；公示价卡或密钥总额度都不等于账号适用费率和硬收费上界。**
+
 | 非敏感环境变量 | 当前用途 |
 |---|---|
 | `OFFERFLOW_DMXAPI_MODE`、`OFFERFLOW_DMXAPI_ENDPOINT` | 默认 `DISABLED` / `https://www.dmxapi.cn/v1`；仅明确的 `http://127.0.0.1:非特权端口/v1` 可用于 LOOPBACK 合成验证，拒绝任意端点和重定向 |
