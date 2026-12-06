@@ -6,7 +6,7 @@
 
 该候选的独立运行根为 `.cache/verification/latest-demo-2026-12-05/workspace`，只使用其中新生成的合成私有配置；持久工作台登录也使用该目录的演示密码，而不是仓库根目录现有私有配置。免登录样例不需要密码。DMX/OpenAI 均为 `DISABLED`，不读取真实 Key，不发起真实生成，不替换旧共享展示、JAR、dist 或数据。
 
-**2026-12-06 已恢复同一独立候选及原数据，恢复批次待协调者交接复核。** 简短的 [本机演示指南](docs/demo-guide.md) 区分免登录内存样例、登录后的持久 DEMO 与尚未启用的真实 AI，提供原记录只读讲解路线及当前启停方式。状态入口为 `node .cache/verification/demo-recovery-2026-12-06/runtime.mjs status`；确需停止时将 `status` 换成 `stop`，入口核对新进程、原容器和卷身份，只停本候选且保留数据。
+**2026-12-06 同候选进程恢复及短演示指南已获协调者直接交接复核，原数据保留。** 简短的 [本机演示指南](docs/demo-guide.md) 区分免登录内存样例、登录后的持久 DEMO 与尚未启用的真实 AI，提供原记录只读讲解路线及当前启停方式；接受边界见 task.md §44.4。状态入口为 `node .cache/verification/demo-recovery-2026-12-06/runtime.mjs status`；确需停止时将 `status` 换成 `stop`，入口核对新进程、原容器和卷身份，只停本候选且保留数据。
 
 12 月 5 日的 `candidate.json`、`processes.json`、`stop.mjs` 及前端修正原件保持历史身份，不将旧 PID 用于新服务。新的运行记录、两次只读浏览器结果与失败说明在 `.cache/verification/demo-recovery-2026-12-06/`，摘要见 task.md §44。此次没有业务源码修改、重建、重种或真实模型调用，也没有执行新停机分支；预览保留运行，不承诺关机后仍在线或自动重启。
 
