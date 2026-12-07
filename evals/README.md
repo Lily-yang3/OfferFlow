@@ -12,6 +12,10 @@ The separate [business API performance baseline](performance.md) provides bounde
 local synthetic load measurement and its actual results; it is not an 80-design
 or model-quality run.
 
+The [offline quality scorer](quality.md) adds `score` for supplied observations
+and evaluator-only annotations. It does not run providers or supply the missing
+40-scene dataset, and reports missing records/labels/costs explicitly.
+
 ## Preserved inputs
 
 - `protocol.md`: unchanged, unfrozen handoff protocol and annotation/split guidance.
