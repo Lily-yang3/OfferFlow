@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { assertPortFree, checkedPort, parseConfig } from './local.mjs'
+import { importMediaTree, loadMediaManifest, MEDIA_BASE_IMAGE, MEDIA_MANIFEST_SHA256, mediaCacheDirectory, verifyMediaTree } from './media-inputs.mjs'
 
 const exec = promisify(execFile)
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)))
@@ -13,7 +14,6 @@ const workspace = createHash('sha256').update(root).digest('hex').slice(0, 12)
 const project = `offerflow-${workspace}-assets`
 const container = `${project}-storage-1`
 const image = 'rustfs/rustfs@sha256:cbe0f3db10595b7b5a9020f80b31430e9d92f69db7914e2d11fc5c14add0c25d'
-const base = 'debian@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b'
 const inspectorTag = `offerflow-inspector-${workspace}:v1`
 const docker = (args, options = {}) => exec('docker', ['--context', 'desktop-linux', ...args],
   { cwd: root, timeout: 15_000, maxBuffer: 1024 * 1024, ...options })
@@ -62,31 +62,30 @@ async function ready(info, port) {
   }
 }
 
-async function main(command) {
+async function main(command, args) {
+  if (['prepare-inspector', 'verify-inspector-inputs'].includes(command)) {
+    if (command === 'prepare-inspector' ? args.length !== 2 || args[0] !== '--from' || !args[1] : args.length !== 0) {
+      throw new Error('Use prepare-inspector --from EXISTING_LOCAL_DIRECTORY or verify-inspector-inputs; neither command downloads files.')
+    }
+    const manifest = await loadMediaManifest(root)
+    const target = command === 'prepare-inspector' ? await mediaCacheDirectory(root) : join(root, '.cache/media-verifier')
+    const result = command === 'prepare-inspector' ? await importMediaTree(args[1], target, manifest) : await verifyMediaTree(target, manifest)
+    console.log(JSON.stringify({ ...result, manifest_sha256: MEDIA_MANIFEST_SHA256, downloaded: false }))
+    return
+  }
   if (command === 'build-inspector') {
-    await inspectedImage(base, base)
-    const manifestPath = join(root, '.cache/verification/materials-2026-12-02/t10-download-request.json')
-    const manifestBytes = await readFile(manifestPath)
-    if (createHash('sha256').update(manifestBytes).digest('hex') !== '309cb45c428cc2f5aefc359c7e2e07350c5791d67c2a6c2a5cd9894c93a0b478') {
-      throw new Error('Fixed media artifact manifest does not match; this command never downloads replacements.')
-    }
-    const manifest = JSON.parse(manifestBytes)
-    for (const file of [...manifest.media_verifier.packages, ...manifest.media_verifier.metadata_files]) {
-      const expected = join(root, '.cache/media-verifier/')
-      if (!file.destination.startsWith(expected)) throw new Error('Artifact destination is outside this workspace cache.')
-      const bytes = await readFile(file.destination)
-      if (bytes.length !== file.size || createHash('sha256').update(bytes).digest('hex') !== file.sha256) {
-        throw new Error(`Media artifact checksum mismatch: ${file.path}`)
-      }
-    }
-    const result = await docker(['build', '--pull=false', '--network=none', '--platform=linux/arm64',
+    if (args.length !== 0) throw new Error('build-inspector takes no arguments')
+    const manifest = await loadMediaManifest(root)
+    await verifyMediaTree(join(root, '.cache/media-verifier'), manifest)
+    await inspectedImage(MEDIA_BASE_IMAGE, MEDIA_BASE_IMAGE)
+    const result = await docker(['build', '--pull=false', '--network=none', '--platform=linux/arm64', '--no-cache', '--force-rm',
       '--label', `dev.offerflow.workspace=${workspace}`, '--tag', inspectorTag,
       '--file', join(root, 'ops/media-verifier.Dockerfile'), join(root, '.cache/media-verifier')],
     { timeout: 600_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, DOCKER_BUILDKIT: '0' } })
     process.stdout.write(result.stdout)
     process.stderr.write(result.stderr)
     const built = await inspectedImage(inspectorTag)
-    console.log(JSON.stringify({ inspector_image: built.Id, size: built.Size, downloaded_by_build: false }))
+    console.log(JSON.stringify({ inspector_image: built.Id, size: built.Size, manifest_sha256: MEDIA_MANIFEST_SHA256, downloaded_by_build: false }))
     return
   }
   if (command === 'init') {
@@ -102,7 +101,7 @@ async function main(command) {
     console.log('Created private .env.assets; no existing credentials, data or services changed.')
     return
   }
-  if (!['storage', 'status', 'stop-storage'].includes(command)) throw new Error('Usage: node scripts/assets.mjs build-inspector|init|storage|status|stop-storage')
+  if (!['storage', 'status', 'stop-storage'].includes(command)) throw new Error('Usage: node scripts/assets.mjs prepare-inspector --from DIRECTORY | verify-inspector-inputs | build-inspector | init | storage | status | stop-storage')
   const settings = await privateConfig()
   const current = await owned('container', container)
   if (command === 'status') {
@@ -132,4 +131,4 @@ async function main(command) {
   throw new Error('Owned storage readiness timed out; inspect its logs. No automatic restart was started.')
 }
 
-main(process.argv[2]).catch((error) => { console.error(error.message); process.exitCode = 1 })
+main(process.argv[2], process.argv.slice(3)).catch((error) => { console.error(error.message); process.exitCode = 1 })

@@ -142,16 +142,59 @@ Worker 是同一 JAR 的独立非 Web JVM。查看本次启动的 `job_runtime_r
 
 这条路线需要 [compose.assets.yaml](../compose.assets.yaml) 的固定 RustFS 镜像，以及 [media-verifier.Dockerfile](../ops/media-verifier.Dockerfile) 对应的 FFmpeg/Poppler 核验镜像。核验容器禁用网络、只读且受资源限制；API 与 Worker 都必须有一致的素材配置。
 
-**新克隆的已知限制：** [assets.mjs](../scripts/assets.mjs) 的 `build-inspector` 校验特定工作区的离线依赖清单与文件摘要，该清单和安装包未纳入 Git。当前没有仅凭仓库即可跨机器重建这一环境的通用准备入口。不要伪造清单、去掉摘要检查或把空配置当成环境就绪；可以先运行基础工作台。
+仓库现在提供受版本控制的 [离线包清单](../ops/media-verifier.manifest.json) 与
+[校验/本地导入实现](../scripts/media-inputs.mjs)，不再依赖旧工作区的绝对路径或
+未跟踪验收清单。**安装包和 Docker 镜像仍不随 Git 分发，也不会被脚本自动下载。**
+只有基础工作台需求时，不必准备这些可选组件。
 
-下面只适用于已经正确准备了固定镜像、匹配清单与本地依赖的工作区，不是新克隆的安装步骤：
+准备媒体环境需要已安装的固定 arm64 Debian 基础镜像
+`debian@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b`，
+以及清单中的 282 个 `.deb`、6 个签名索引文件，共 155,079,313 字节（约 148 MiB）。
+清单逐项给出 Debian 官方来源 URL、包版本、相对路径、精确大小和 SHA256；根包固定为
+FFmpeg `7:7.1.5-0+deb13u1`、Poppler `25.03.0-5+deb13u4`。
+需要首次下载时由操作者另行准备所需文件/镜像；导入命令不联网，也不从其他工作区读取配置。
+
+现有离线包目录须按清单相对路径摆放，例如：
+
+```text
+offline-media/
+  trixie/dists/trixie/InRelease
+  trixie/dists/trixie/main/binary-arm64/Packages.xz
+  trixie/pool/...
+  trixie-updates/dists/...
+  trixie-security/dists/...
+  trixie-security/pool/...
+```
+
+使用自己已准备好的离线包，在新工作区导入、校验和构建：
 
 ```bash
+node scripts/assets.mjs prepare-inspector --from /path/to/offline-media
+node scripts/assets.mjs verify-inspector-inputs
 node scripts/assets.mjs build-inspector
 node scripts/assets.mjs init
 node scripts/assets.mjs storage
 node scripts/assets.mjs status
 ```
+
+`prepare-inspector` 只复制清单内的原字节到当前工作区 `.cache/media-verifier/`；
+源目录不改写，目标已存在即拒绝覆盖。已准备过的工作区直接运行
+`verify-inspector-inputs`，不必再导入。多余文件/目录、软链接、缺件、大小或摘要不符
+均失败，避免把私有文件带入 Docker 上下文；不要通过删检查来“修好”输入。
+
+清单自身及 Dockerfile 也有固定摘要。`build-inspector` 在每次构建前重新校验，
+并确认基础镜像已在本地，然后使用 `--pull=false --network=none --platform=linux/arm64`。
+构建使用 `--no-cache`，让 APT 每次实际重新验证索引，而非复用以前的成功层；
+`--force-rm` 只清理本次构建的中间容器，不清理现有服务或数据卷。
+APT 只访问复制进镜像的 `file:` 仓库，保留 Debian keyring 的签名校验、
+固定根包版本和 `Valid-Until` 检查；校验文件摘要不等于已完成 APT 签名验证。
+构建日志中的本地 `file:` 索引读取不是网络下载。
+
+**快照会过期：** 此包组的 `trixie-security` 索引有效至
+2026-12-08 19:40:01 UTC，`trixie-updates` 有效至 2026-12-09 08:14:59 UTC。
+过期、签名错误或官方旧文件已不可取得时会失败；需要维护者审查更新后的整套
+清单、Dockerfile 摘要及对应离线包，不能禁用日期/签名检查、修改时钟或自动换版本。
+这不是跨平台或永久可重建保证；目前适用范围仍是 macOS/arm64 Docker Desktop。
 
 `init` 要求归属匹配的核验镜像，且不覆盖已有 `.env.assets`；存储默认回环端口 `9007`，不开放控制台。未授权访问 S3 根路径返回 `403 AccessDenied` 是预期的私有存储行为，不是账号登录错误。
 
