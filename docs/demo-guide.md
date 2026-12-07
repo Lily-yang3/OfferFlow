@@ -2,7 +2,7 @@
 
 **本文只适用于维护者保留的特定本机候选，不是新克隆教程。** 固定记录、私有配置和 `.cache/` 助手不随 Git 分发；新环境请阅读 [本地开发与运行](local-development.md)。下面的 `localhost` 链接不是公网演示地址，也不保证当前仍在运行。
 
-记录入口：[首页](http://localhost:4218/) · [免登录样例](http://localhost:4218/demo) · [登录](http://localhost:4218/login)。2026-12-06 同候选进程恢复及本指南已获协调者直接交接复核，原数据保留；前端来源 `25d90c0`，API/Worker 来源 `1c50210`。这是本机合成演示，不是受管数据恢复、真实 AI、公网或完整系统验收。
+记录入口：[首页](http://localhost:4218/) · [免登录样例](http://localhost:4218/demo) · [登录](http://localhost:4218/login)。2026-12-06 的恢复与指南已获直接交接复核；2026-12-07 UTC 再次恢复同一候选，原记录、包与数据卷保留，页面及 API/代理重新可用。前端仍来自 `25d90c0`，API/Worker 仍来自 `1c50210`。这是本机合成演示，不是受管数据恢复、真实 AI、公网或完整系统验收。
 
 ## 先说清三种能力
 
@@ -32,7 +32,7 @@
 
 这些是**当前机器保留的本机产物入口**，`.cache/` 不随 Git 分发。已有 Node 24、JDK 25、Docker Desktop 和固定镜像是前置条件；文件、配置、容器或数据卷缺失/归属不符时立即停止核查，不执行初始化、种子、拉取或重新建库。旧共享 `4187/8087` 不在本指南操作范围。
 
-记录时服务保留运行；使用前先查状态，不要重复启动。在仓库根目录用现有 Node 查看运行身份：
+本次恢复后服务以两个 detached 入口保留运行；使用前先查状态，不要重复启动。最新身份为 `processes-1796659067222.json`，由原助手的 `current.json` 指向；不要继续使用12月6日的旧 PID。在仓库根目录用现有 Node 查看运行身份：
 
 ```bash
 node .cache/verification/demo-recovery-2026-12-06/runtime.mjs status
@@ -46,9 +46,11 @@ node .cache/verification/demo-recovery-2026-12-06/runtime.mjs status
 node .cache/verification/demo-recovery-2026-12-06/runtime.mjs stop
 ```
 
-该入口先核对新进程指纹、运行归属、原容器 ID 与卷身份，再停止本候选，保留数据卷和合成配置。PID 复用或归属不符会拒绝，不要手工改记录或按进程名杀进程。12 月 5 日的 `stop.mjs` 和 `processes.json` 只作历史记录，不用于当前运行。此次为保留预览没有执行新 `stop` 分支；只读身份/状态分支已实际运行。
+该入口先核对当前进程指纹、运行归属、原容器 ID 与卷身份，再停止本候选，保留数据卷和合成配置。PID 复用或归属不符会拒绝，不要手工改记录或按进程名杀进程。12 月 5 日的 `stop.mjs` 和 `processes.json` 只作历史记录，不用于当前运行。此次为保留预览没有执行此全栈 `stop` 分支；只读身份/状态分支已实际运行。
 
-**正常停止后的恢复：** 先用上述入口检查；若只有失效的本候选运行记录，使用上述 `stop` 清理后再启动。任何资源缺失或不符都不是重建许可。在两个独立终端中，各自从仓库根先设置以下变量：
+12月7日本轮发现的是 API/前端/Worker 已退出、原 MySQL 正常退出但留有失效运行记录；停机发起者未知，不能归因于某个实验或应用缺陷。恢复时只清理原失效记录、启动原 MySQL 容器，在只读事务中确认原账号/投递/轮次存在后才启动 Java；仍健康的 RabbitMQ/S3 没有重启。部分停止不等于需要重建或停掉全部依赖。新诊断、当前指纹副本、只读浏览器结果和截图保存在 `.cache/verification/demo-recovery-2026-12-07/`；旧证据保留。
+
+**完整正常停止后的恢复：** 先用上述入口核对身份；若本候选进程和基础服务都已停止、只留失效记录，可用上述 `stop` 清理后再启动。部分服务仍运行时先诊断，不为清理记录而停掉健康依赖。任何原资源或数据缺失、不符都不是重建许可。在两个独立终端中，各自从仓库根先设置以下变量：
 
 ```bash
 DEMO="$PWD/.cache/verification/latest-demo-2026-12-05/workspace"
@@ -94,4 +96,4 @@ node .cache/verification/demo-recovery-2026-12-06/runtime.mjs status
 | 用量和未知费用 | [UsageBudgetService](../server/src/main/java/dev/offerflow/parsing/UsageBudgetService.java) 区分预留、结算和未知用量；未知不记零，估算不当账单。真实价格与首次收费前条件仍未具备。 |
 | 删除与受管恢复 | [AgentCleanup](../server/src/main/java/dev/offerflow/agents/AgentCleanup.java) 使来源失效并清理派生内容；[RecoveryReplay](../server/src/main/java/dev/offerflow/recovery/RecoveryReplay.java) 在受管恢复中重放删除，未完成时不开放恢复门禁。本候选是未受管合成开发库，本轮只恢复进程，没有重做该恢复实验，也不承诺删除供应商副本。 |
 
-更完整的机制与既有验证直接参阅 [design.md](../design.md)、[task.md](../task.md) §43–44；不重复造一套需求或性能报告。代码已同步到 GitHub，但不等于公网应用部署；真实调用、原受阻认证专项、完整 80/40 评测和公网发布仍未完成。
+更完整的机制与既有验证直接参阅 [design.md](../design.md)、[task.md](../task.md) §43–44、47；不重复造一套需求或性能报告。此前版本已发布到 GitHub，本轮仅作本地恢复与记录，不代表本轮文档已推送或已公网部署；真实调用、原受阻认证专项、完整 80/40 评测和公网发布仍未完成。
