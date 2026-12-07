@@ -121,7 +121,6 @@ test('cancellation records inflight requests and stops issuing work', async () =
   let received = 0
   await fixture((request, response) => {
     if (++received === 2) controller.abort('synthetic stop')
-    request.on('close', () => response.destroy())
   }, async origin => {
     const result = await measureStage({ ...settings(origin), concurrency: 2, signal: controller.signal })
     assert.equal(received, 2)

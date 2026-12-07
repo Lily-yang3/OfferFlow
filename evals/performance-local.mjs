@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { copyFile, mkdir, open, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { arch, cpus, homedir, loadavg, platform, release, totalmem } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -18,7 +18,7 @@ const save = (path, value) => writeFile(path, `${JSON.stringify(value, null, 2)}
 const sequence = value => String(value).padStart(3, '0')
 const expectedPaths = ['evals/performance.mjs', 'evals/performance-local.mjs', 'evals/performance.test.mjs',
   'evals/local-resources.mjs', 'evals/process.mjs', 'evals/JdbcReady.java']
-const limits = Object.freeze({ total_ms: 600000, concurrency: [1, 5, 10],
+const limits = Object.freeze({ work_deadline_ms: 600000, api_stop_deadline_ms: 15000, concurrency: [1, 5, 10],
   warmup_ms: 3000, warmup_requests: 500, sample_ms: 12000, sample_requests: 2400, timeout_ms: 2500 })
 const scale = Object.freeze({ applications: 120, tasks: 120, events: 28, availability: 7 })
 
@@ -59,11 +59,11 @@ async function startApi({ java, jar, port, cwd, env, output }) {
     child.once('error', error => { exit = { error: error.code ?? 'SPAWN_ERROR' } })
     child.once('close', (code, signal) => { exit = { ...exit, code, signal }; resolve(exit) })
   })
-  await save(join(output, 'api-process.json'), { executable: java, args, pid: child.pid ?? null,
-    started_at: new Date().toISOString(), cwd, cpu_limit: 'ActiveProcessorCount is a JVM hint, not an OS CPU quota',
-    memory_limit: '512 MiB heap + 128 MiB direct memory; total RSS is not hard-capped' })
   return {
     pid: child.pid,
+    metadata: { executable: java, args, pid: child.pid ?? null, started_at: new Date().toISOString(), cwd,
+      cpu_limit: 'ActiveProcessorCount is a JVM hint, not an OS CPU quota',
+      memory_limit: '512 MiB heap + 128 MiB direct memory; total RSS is not hard-capped' },
     alive: () => !exit && child.pid !== undefined,
     async stop() {
       if (!exit) child.kill('SIGTERM')
@@ -237,7 +237,7 @@ async function main(args) {
   const controller = new AbortController()
   const interrupt = () => controller.abort('experiment interrupted')
   process.once('SIGINT', interrupt); process.once('SIGTERM', interrupt)
-  const deadline = setTimeout(() => controller.abort('experiment total time limit'), limits.total_ms)
+  const deadline = setTimeout(() => controller.abort('experiment work time limit'), limits.work_deadline_ms)
   const resources = new LocalResources({ output, config: { infrastructure },
     toolchain: { env, javaHome, java: join(javaHome, 'bin/java'), repository }, runId,
     sourceDigest: digest(JSON.stringify(production)), recipe: { resources: { mysql: true, rabbit: false, storage: false } },
@@ -254,13 +254,13 @@ async function main(args) {
   const samplerStop = new AbortController(), fixtureRecords = [], resourceSamples = [], stages = []
   const raw = await open(join(output, 'requests.jsonl'), 'wx', 0o600)
   const metric = async () => {
-    const at = performance.now()
+    const at = performance.now(), stage = activeStage
     try {
       const result = await exec('/bin/ps', ['-p', String(api.pid), '-o', 'pid=,time=,rss='], { env, timeout: 2000 })
-      return { at_ms: at, observed_at: new Date().toISOString(), stage: activeStage,
+      return { at_ms: at, observed_at: new Date().toISOString(), stage,
         api: parseProcessSample(result.stdout, api.pid), load_generator: { ...process.cpuUsage(), rss_bytes: process.memoryUsage().rss } }
     } catch (error) {
-      return { at_ms: at, observed_at: new Date().toISOString(), stage: activeStage,
+      return { at_ms: at, observed_at: new Date().toISOString(), stage,
         api: null, error: `PS_METRICS_UNAVAILABLE:${error.code ?? error.name}` }
     }
   }
@@ -272,6 +272,7 @@ async function main(args) {
       OFFERFLOW_ASSETS_ENABLED: 'false', OFFERFLOW_OPENAI_MODE: 'DISABLED', OFFERFLOW_DMXAPI_MODE: 'DISABLED',
       OFFERFLOW_DMXAPI_KEYCHAIN_READ_APPROVED: 'false' })
     api = await startApi({ java: join(javaHome, 'bin/java'), jar, port, cwd: join(output, 'project/server'), env: app, output })
+    await save(join(output, 'api-process.json'), api.metadata)
     const readiness = []
     let ready = false
     for (let attempt = 0; attempt < 180; attempt++) {
