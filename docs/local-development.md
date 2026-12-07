@@ -198,6 +198,12 @@ APT 只访问复制进镜像的 `file:` 仓库，保留 Debian keyring 的签名
 清单、Dockerfile 摘要及对应离线包，不能禁用日期/签名检查、修改时钟或自动换版本。
 这不是跨平台或永久可重建保证；目前适用范围仍是 macOS/arm64 Docker Desktop。
 
+2026-12-07 已在另一处干净源码副本实际验证本路线：288 个文件导入/校验、无缓存的
+离线 APT 构建，以及非 root 容器中的合成 WAV 探测/解码、单页 PDF 信息/文本提取均通过；
+7 项定向测试通过。首次重建暴露的 `_apt` 读取权限问题已按上述方式修复。
+失败、自审和执行来源保留于 [任务记录 §46](../task.md#46-媒体离线输入可移植性与真实重建2026-12-07)；
+这些结果不替代真实语音识别、模型质量或其他平台验证。
+
 `init` 要求归属匹配的核验镜像，且不覆盖已有 `.env.assets`；存储默认回环端口 `9007`，不开放控制台。未授权访问 S3 根路径返回 `403 AccessDenied` 是预期的私有存储行为，不是账号登录错误。
 
 准备齐全后，在 `.env.app` 中开启 `OFFERFLOW_PARSING_DEMO_ENABLED=true` 与 `OFFERFLOW_AGENTS_DEMO_ENABLED=true`，由 `.env.assets` 提供启用的素材配置；API 与 Worker 一起重启。继续保持 OpenAI/DMX 为 `DISABLED`。
