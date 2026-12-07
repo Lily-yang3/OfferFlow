@@ -1,3 +1,4 @@
+import { constants } from 'node:fs'
 import { mkdir, open, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { ContractError, location, parseJsonl, sha256 } from './contracts.mjs'
@@ -385,8 +386,9 @@ export function scoreQuality(manifest, observations, gold) {
 }
 
 async function boundedText(file) {
-  const path = resolve(file), handle = await open(path, 'r')
+  const path = resolve(file), handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK)
   try {
+    check((await handle.stat()).isFile(), path, 'expected a regular input file')
     const content = Buffer.alloc(2 * 1024 * 1024 + 1)
     let length = 0
     while (length < content.length) {
@@ -396,7 +398,7 @@ async function boundedText(file) {
     }
     check(length < content.length, path, 'input exceeds 2 MiB')
     const bytes = content.subarray(0, length)
-    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+    return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
       identity: { file: path, bytes: length, sha256: sha256(bytes) } }
   } finally { await handle.close() }
 }

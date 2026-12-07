@@ -119,7 +119,8 @@ cataloged claim/point must be annotated before a complete metric is reported.
 The scorer does not check whether an omitted claim ought to be in the catalog.
 No new human annotations or real media are supplied by this implementation.
 
-Files are each capped at 2 MiB. There are at most 80 observations, 80 claim/point
+Inputs must be regular UTF-8 files, without a BOM, each capped at 2 MiB.
+There are at most 80 observations, 80 claim/point
 IDs or terms per list, 40 plan checks and 1,000 tasks per plan. Text is capped at
 8,000 UTF-16 units before normalization and 2,000 Unicode code points afterwards.
 This intentionally bounded profile is for short transcript scoring, not long
