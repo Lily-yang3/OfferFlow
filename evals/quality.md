@@ -185,3 +185,34 @@ targets remain unfrozen. Collected material, human annotation, model outputs,
 fee reconciliation and the actual 40-scene evaluation are still separate work.
 The historical eight smoke fixtures, 80-design registry and previous results
 are not rewritten or counted as model-quality evidence.
+
+## Recorded tool verification
+
+Source `405cef4cb4554a7223677fe71cae5f937768ce4e` was directly self-reviewed
+before execution on Node 24.14.0 / macOS arm64. The review corrected the default
+UTF-8 decoder's BOM removal to preserve the existing strict JSONL rule and
+restricted bounded reads to regular files. This is self-review, not independent
+quality annotation or review.
+
+The combined command above passed **11 scorer + 14 affected foundation tests**,
+25 total, with zero failures/skips. It covers distinct micro/macro denominators,
+Unicode/empty/over-100% CER, repeated terminology, unknown/missing labels and
+money, all unsuccessful statuses, empty plans, stale output annotations,
+comparison mismatches, private source-bound output and invalid/oversized inputs.
+No application, AUTH, provider or original 80-design recipe was executed.
+
+A separate retained CLI check used **one explicitly synthetic vector**, not a
+real quality scene. Its actual exits were 0 (scored), 2 (missing observations and
+gold), 1 (malformed JSONL), 1 (existing output). The malformed run created no
+output; the overwrite attempt left the original report unchanged. All input,
+scorer and output hashes and 0700/0600 output modes were checked; temporary unit
+fixtures were removed.
+
+Local ignored evidence is in `.cache/verification/quality-scoring-2026-12-07/`:
+`review-v1.json`, `unit-v1*`, and `execution-v1/` with separate control/gold,
+stdout/stderr, command receipts and both reports. It is not included in a new
+clone. The synthetic scored report SHA256 is
+`a8a4099012cc3052727c1d19b38e38b2ac7f1a82f6688c659d56910a956576ca`;
+the incomplete report SHA256 is
+`dd5e3a4ab0e1269cdf65f494ddb999fa53011d3500c08635737b1c34b1ed2426`.
+These identify tool verification artifacts, **not real model-quality results**.
