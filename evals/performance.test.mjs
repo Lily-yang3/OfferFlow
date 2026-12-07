@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
-import { boundedRequest, digest, localOrigin, measureStage, parseProcessSample, summarize } from './performance.mjs'
+import { awaitSyntheticAccounts, boundedRequest, digest, localOrigin, measureStage, parseProcessSample, summarize } from './performance.mjs'
 
 const payload = '{"items":[{"id":"synthetic"}],"next_cursor":null}'
 async function fixture(handler, action) {
@@ -136,4 +136,14 @@ test('CPU time and RSS parsing preserves units and rejects another PID', () => {
   assert.equal(parseProcessSample('123 2-01:02:03 1', 123).cpu_seconds, 176523)
   assert.throws(() => parseProcessSample('124 1:00.00 1', 123))
   assert.throws(() => parseProcessSample('123 unknown 1', 123))
+})
+
+test('fixture login waits for committed accounts instead of treating web health as seed readiness', async () => {
+  const counts = [0, 0, 2]
+  const observations = await awaitSyntheticAccounts(async () => counts.shift(), { attempts: 4, intervalMs: 0 })
+  assert.deepEqual(observations.map(row => row.committed_accounts), [0, 0, 2])
+  let probes = 0
+  await assert.rejects(() => awaitSyntheticAccounts(async () => { probes++; return 0 }, { attempts: 3, intervalMs: 0 }),
+    /no login was attempted/)
+  assert.equal(probes, 3)
 })

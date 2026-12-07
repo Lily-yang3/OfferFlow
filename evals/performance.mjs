@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Agent, request } from 'node:http'
+import { setTimeout as delay } from 'node:timers/promises'
 
 export const READ_APIS = Object.freeze({
   applications: '/api/applications?limit=50',
@@ -150,4 +151,19 @@ export function parseProcessSample(text, expectedPid) {
   const seconds = parts.map(Number).reduce((total, value) => total * 60 + value, 0)
     + (time.length === 2 ? Number(time[0]) * 86400 : 0)
   return { pid: expectedPid, cpu_seconds: seconds, rss_bytes: Number(fields[2]) * 1024 }
+}
+
+export async function awaitSyntheticAccounts(readCount, { signal, attempts = 60, intervalMs = 250 } = {}) {
+  requireThat(Number.isInteger(attempts) && attempts >= 1 && attempts <= 60
+    && Number.isInteger(intervalMs) && intervalMs >= 0 && intervalMs <= 1000, 'Invalid fixture readiness bounds')
+  const observations = []
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    signal?.throwIfAborted()
+    const count = await readCount()
+    requireThat(Number.isInteger(count) && count >= 0 && count <= 2, 'Unexpected synthetic account count')
+    observations.push({ attempt, committed_accounts: count })
+    if (count === 2) return observations
+    if (attempt + 1 < attempts) await delay(intervalMs, undefined, { signal })
+  }
+  throw new Error('Both synthetic fixture accounts did not commit within the readiness bound; no login was attempted')
 }

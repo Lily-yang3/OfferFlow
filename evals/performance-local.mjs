@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { LocalResources } from './local-resources.mjs'
-import { boundedRequest, digest, localOrigin, measureStage, parseProcessSample, READ_APIS } from './performance.mjs'
+import { awaitSyntheticAccounts, boundedRequest, digest, localOrigin, measureStage, parseProcessSample, READ_APIS } from './performance.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const exec = promisify(execFile)
@@ -288,6 +288,17 @@ async function main(args) {
     }
     await save(join(output, 'api-readiness.json'), { origin, observations: readiness })
     assert.equal(ready, true, 'API did not become ready')
+    const mysql = resources.receipts[0], schema = `offerflow_eval_${resources.nonce}`
+    assert.match(schema, /^offerflow_eval_[a-f0-9]{12}$/)
+    const accountReadiness = await awaitSyntheticAccounts(async () => {
+      const { stdout } = await resources.command(['exec', mysql.id, 'sh', '-c',
+        'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --protocol=socket -uroot --batch --skip-column-names --raw -e "$1"',
+        'performance-fixture-readiness', `SELECT COUNT(*) FROM ${schema}.users WHERE username IN ('demo-a','demo-b');`],
+      { timeoutMs: 5000 })
+      assert.match(stdout.trim(), /^[0-2]$/)
+      return Number(stdout.trim())
+    }, { signal: controller.signal })
+    await save(join(output, 'synthetic-users-ready.json'), accountReadiness)
     const fixture = await seedAndRead(origin, password, controller.signal, fixtureRecords)
     await save(join(output, 'fixture.json'), { scale, ids: fixture.ids, response_hashes: fixture.responses,
       before_snapshot_sha256: fixture.before, synthetic_only: true, ordinary_logins: 1 })
