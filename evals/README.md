@@ -8,6 +8,10 @@ evaluation. A bounded, runnable **T-25** slice is described under
 retroactively turn the foundation checks into application results.
 T-31 through T-35 remain conditional enhancements, not prerequisites.
 
+The separate [business API performance baseline](performance.md) provides bounded
+local synthetic load measurement and its actual results; it is not an 80-design
+or model-quality run.
+
 ## Preserved inputs
 
 - `protocol.md`: unchanged, unfrozen handoff protocol and annotation/split guidance.
