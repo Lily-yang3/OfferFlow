@@ -78,10 +78,16 @@ async function main(command, args) {
     const manifest = await loadMediaManifest(root)
     await verifyMediaTree(join(root, '.cache/media-verifier'), manifest)
     await inspectedImage(MEDIA_BASE_IMAGE, MEDIA_BASE_IMAGE)
-    const result = await docker(['build', '--pull=false', '--network=none', '--platform=linux/arm64', '--no-cache', '--force-rm',
-      '--label', `dev.offerflow.workspace=${workspace}`, '--tag', inspectorTag,
-      '--file', join(root, 'ops/media-verifier.Dockerfile'), join(root, '.cache/media-verifier')],
-    { timeout: 600_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, DOCKER_BUILDKIT: '0' } })
+    let result
+    try {
+      result = await docker(['build', '--pull=false', '--network=none', '--platform=linux/arm64', '--no-cache', '--force-rm',
+        '--label', `dev.offerflow.workspace=${workspace}`, '--tag', inspectorTag,
+        '--file', join(root, 'ops/media-verifier.Dockerfile'), join(root, '.cache/media-verifier')],
+      { timeout: 600_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, DOCKER_BUILDKIT: '0' } })
+    } catch (error) {
+      if (typeof error.stdout === 'string') process.stdout.write(error.stdout)
+      throw error
+    }
     process.stdout.write(result.stdout)
     process.stderr.write(result.stderr)
     const built = await inspectedImage(inspectorTag)

@@ -4,7 +4,7 @@ import { lstat, mkdir, open, readdir, realpath, rm, writeFile } from 'node:fs/pr
 import { basename, dirname, join, resolve, sep } from 'node:path'
 
 export const MEDIA_BASE_IMAGE = 'debian@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b'
-export const MEDIA_MANIFEST_SHA256 = 'a9bf60693a3928f2eb036a2a4e9af9b0eb70a1287f13df583157d165701e9142'
+export const MEDIA_MANIFEST_SHA256 = 'b1a0166ab06432c1a920618296c121ba567faaa62ad47dc5dbc19328bcd8b14d'
 const suites = ['trixie', 'trixie-updates', 'trixie-security']
 const roots = [{ name: 'ffmpeg', version: '7:7.1.5-0+deb13u1' }, { name: 'poppler-utils', version: '25.03.0-5+deb13u4' }]
 const digest = value => createHash('sha256').update(value).digest('hex')

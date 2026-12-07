@@ -2,7 +2,8 @@ FROM debian@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc
 COPY trixie /opt/offerflow-packages/trixie
 COPY trixie-updates /opt/offerflow-packages/trixie-updates
 COPY trixie-security /opt/offerflow-packages/trixie-security
-RUN rm -f /etc/apt/sources.list.d/debian.sources \
+RUN chmod -R a+rX /opt/offerflow-packages \
+    && rm -f /etc/apt/sources.list.d/debian.sources \
     && printf '%s\n' \
        'deb [arch=arm64 signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] file:/opt/offerflow-packages/trixie trixie main' \
        'deb [arch=arm64 signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] file:/opt/offerflow-packages/trixie-updates trixie-updates main' \

@@ -186,6 +186,8 @@ node scripts/assets.mjs status
 并确认基础镜像已在本地，然后使用 `--pull=false --network=none --platform=linux/arm64`。
 构建使用 `--no-cache`，让 APT 每次实际重新验证索引，而非复用以前的成功层；
 `--force-rm` 只清理本次构建的中间容器，不清理现有服务或数据卷。
+本地导入仍使用私有目录/文件权限；Dockerfile 仅在镜像内部为这些已核验的公开包
+补足读取/目录遍历权限，让 APT 的低权限 `_apt` 用户正常读取索引，不关闭其沙箱。
 APT 只访问复制进镜像的 `file:` 仓库，保留 Debian keyring 的签名校验、
 固定根包版本和 `Valid-Until` 检查；校验文件摘要不等于已完成 APT 签名验证。
 构建日志中的本地 `file:` 索引读取不是网络下载。

@@ -2,7 +2,7 @@
   "schema_version": "offerflow-media-bundle/1",
   "platform": "linux/arm64",
   "base_image": "debian@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b",
-  "dockerfile_sha256": "62d77b2fa244ea1af0d39f285dd1d9dba8c375deb83e1c6da82cbada8dd3a1b1",
+  "dockerfile_sha256": "a5d209521729ed1cdf795a7a4561a2b96e85d941fc5ad9e8fe60498c63f6fa26",
   "root_packages": [
     {
       "name": "ffmpeg",
