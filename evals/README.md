@@ -15,6 +15,11 @@ or model-quality run.
 The [offline quality scorer](quality.md) adds `score` for supplied observations
 and evaluator-only annotations. It does not run providers or supply the missing
 40-scene dataset, and reports missing records/labels/costs explicitly.
+Its versioned v2 profile adds bounded long Unicode CER, binary-bound image
+catalogs with independent human judgments, imported citation-legality checks
+and group/split/modality/source/audio strata. Version 1 remains supported.
+The [bounded long-text measurement command](quality.md#long-transcript-bounds)
+measures the scorer itself, not real recording quality or application capacity.
 
 ## Preserved inputs
 

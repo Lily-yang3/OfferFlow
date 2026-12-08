@@ -2,9 +2,19 @@ import { constants } from 'node:fs'
 import { mkdir, open, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { ContractError, location, parseJsonl, sha256 } from './contracts.mjs'
+import { alignmentBounds, LONG_TRANSCRIPT_LIMITS, longCharacterErrors, normalizeLongTranscript } from './quality-text.mjs'
+import { boundQualityImages, IMAGE_LIMITS, loadQualityImages } from './quality-images.mjs'
 
 export const QUALITY_VERSION = 'offerflow-quality/1'
+export const QUALITY_VERSION_V2 = 'offerflow-quality/2'
+export const QUALITY_GROUPS = Object.freeze(['standard_review', 'image_decisive', 'time_preparation',
+  'missing_conflicting_recognition', 'injection_isolation'])
 const metrics = ['cer', 'terms', 'support', 'coverage', 'plan']
+const extendedMetrics = [...metrics, 'citation_legality', 'image_entities', 'image_relations', 'image_answers']
+const families = { cer: 'asr', terms: 'asr', support: 'review', coverage: 'review', plan: 'plan',
+  citation_legality: 'citations', image_entities: 'image', image_relations: 'image', image_answers: 'image' }
+const citationChecks = ['resource_valid', 'position_valid', 'version_valid', 'permission_valid']
+const modalities = ['synthetic_text', 'text', 'audio', 'image', 'multimodal']
 const statuses = ['success', 'failed', 'refused', 'timeout', 'cancelled', 'not_run']
 const tokenFields = ['input_tokens', 'output_tokens', 'cached_input_tokens', 'reasoning_tokens', 'other_tokens']
 const timeFields = ['queue_ms', 'parse_ms', 'agent_ms', 'human_wait_ms', 'total_ms']
@@ -61,9 +71,122 @@ export function characterErrors(reference, hypothesis) {
     empty_hypothesis: actual.length === 0 }
 }
 
+function validateSceneV2(scene, synthetic) {
+  choice(scene.group, QUALITY_GROUPS, 'scene.group')
+  if (scene.audio !== null) {
+    object(scene.audio, ['sha256', 'duration_ms', 'clarity'], 'scene.audio')
+    nullable(scene.audio.sha256, hash, 'scene.audio.sha256')
+    nullable(scene.audio.duration_ms, value => {
+      integer(value, 'scene.audio.duration_ms', 86400000)
+      check(value > 0, 'scene.audio.duration_ms', 'duration must be positive or unknown')
+    })
+    choice(scene.audio.clarity, ['clear', 'noisy', 'unknown'], 'scene.audio.clarity')
+    check(['audio', 'multimodal'].includes(scene.modality), 'scene.audio', 'audio metadata requires an audio modality')
+  }
+  if (!synthetic && scene.metrics.includes('asr')) {
+    check(['audio', 'multimodal'].includes(scene.modality), 'scene.modality', 'observed ASR requires audio, not a text placeholder')
+  }
+  list(scene.images, 'scene.images', 4)
+  for (const image of scene.images) {
+    object(image, ['id', 'sha256', 'media_type'], 'scene.image')
+    alias(image.id, 'image.id'); nullable(image.sha256, hash, 'image.sha256')
+    choice(image.media_type, ['image/png', 'image/jpeg'], 'image.media_type')
+  }
+  unique(scene.images.map(image => image.id), 'scene.images')
+  unique(scene.images.map(image => image.sha256).filter(value => value !== null), 'scene.image hashes')
+  if (scene.images.length || scene.metrics.includes('image')) {
+    check(['image', 'multimodal'].includes(scene.modality), 'scene.modality', 'image metrics require image material, not text placeholders')
+  }
+  if (scene.metrics.includes('image')) check(scene.images.length > 0, 'scene.images', 'declare the required image material')
+  if (scene.group === 'image_decisive') check(scene.metrics.includes('image'), 'scene.group', 'image-decisive scenes require image metrics')
+}
+
+function validateRunV2(row) {
+  if (row.image !== null) {
+    object(row.image, ['entity_ids', 'relation_ids', 'answer_ids'], 'observation.image')
+    for (const field of ['entity_ids', 'relation_ids', 'answer_ids']) ids(row.image[field], `image.${field}`)
+  }
+  nullable(row.citation_context_sha256, hash, 'citation_context_sha256')
+  if (row.citations !== null) {
+    list(row.citations, 'citations', 80)
+    for (const item of row.citations) {
+      object(item, ['id', 'reference_sha256'], 'citation')
+      alias(item.id, 'citation.id'); hash(item.reference_sha256, 'citation.reference_sha256')
+    }
+    unique(row.citations.map(item => item.id), 'citations')
+  }
+}
+
+function validateImageGold(entry, scene) {
+  if (entry.image === null) return
+  object(entry.image, ['images', 'entity_ids', 'relation_ids', 'question_ids'], 'gold.image')
+  list(entry.image.images, 'gold.image.images', 4)
+  for (const image of entry.image.images) {
+    object(image, ['id', 'sha256'], 'gold.image material')
+    check(scene.images.some(expected => expected.id === image.id && expected.sha256 === image.sha256),
+      'gold.image material', 'image annotation must bind the declared image bytes')
+  }
+  unique(entry.image.images.map(image => image.id), 'gold.image.images')
+  check(entry.image.images.length === scene.images.length, 'gold.image.images', 'missing image annotation binding')
+  for (const field of ['entity_ids', 'relation_ids', 'question_ids']) nullable(entry.image[field], ids, `gold.image.${field}`)
+}
+
+function validateJudgmentV2(judgment, run, entry) {
+  if (judgment.image !== null) {
+    check(run.image !== null && entry.image !== null, 'judgment.image', 'image output and gold catalogs are required')
+    object(judgment.image, ['entities', 'relations', 'answers'], 'judgment.image')
+    for (const [field, catalog] of [['entities', 'entity_ids'], ['relations', 'relation_ids']]) {
+      const matches = judgment.image[field]
+      if (matches === null) continue
+      list(matches, `image.${field}`, 80)
+      for (const item of matches) {
+        object(item, ['output_id', 'reference_id'], `image.${field}`)
+        check(run.image[catalog].includes(item.output_id), 'image.output_id', 'item absent from output catalog')
+        check(item.reference_id === null || entry.image[catalog]?.includes(item.reference_id), 'image.reference_id', 'item absent from gold catalog')
+      }
+      unique(matches.map(item => item.output_id), `image.${field}`)
+      unique(matches.map(item => item.reference_id).filter(value => value !== null), `image.${field} one-to-one matches`)
+    }
+    if (judgment.image.answers !== null) {
+      list(judgment.image.answers, 'image.answers', 80)
+      for (const item of judgment.image.answers) {
+        object(item, ['question_id', 'answer_id', 'correct'], 'image.answer')
+        check(entry.image.question_ids?.includes(item.question_id), 'image.question_id', 'question absent from gold catalog')
+        check(item.answer_id === null || run.image.answer_ids.includes(item.answer_id), 'image.answer_id', 'answer absent from output catalog')
+        boolean(item.correct, 'image.answer.correct')
+        check(!item.correct || item.answer_id !== null, 'image.answer', 'a missing answer cannot be marked correct')
+      }
+      unique(judgment.image.answers.map(item => item.question_id), 'image.answers')
+      unique(judgment.image.answers.map(item => item.answer_id).filter(value => value !== null), 'image.answer binding')
+    }
+  }
+  if (judgment.citation_legality !== null) {
+    const legal = judgment.citation_legality
+    object(legal, ['context_sha256', 'evidence_sha256', 'checks'], 'citation_legality')
+    nullable(legal.context_sha256, hash, 'citation_legality.context_sha256')
+    nullable(legal.evidence_sha256, hash, 'citation_legality.evidence_sha256')
+    list(legal.checks, 'citation_legality.checks', 80)
+    for (const item of legal.checks) {
+      object(item, ['citation_id', 'reference_sha256', ...citationChecks], 'citation_legality.check')
+      check(run.citations?.some(reference => reference.id === item.citation_id && reference.reference_sha256 === item.reference_sha256),
+        'citation_legality.check', 'check must bind a reference in the observed output')
+      citationChecks.forEach(field => nullable(item[field], boolean, `citation_legality.${field}`))
+    }
+    unique(legal.checks.map(item => item.citation_id), 'citation_legality.checks')
+    if (legal.context_sha256 !== null) check(legal.context_sha256 === run.citation_context_sha256,
+      'citation_legality.context_sha256', 'permission/validation context mismatch')
+    if (legal.checks.some(item => citationChecks.some(field => item[field] !== null))) {
+      hash(legal.context_sha256, 'citation_legality.context_sha256')
+      hash(legal.evidence_sha256, 'citation_legality.evidence_sha256')
+    }
+  }
+}
+
 function validate(manifest, observations, gold) {
   object(manifest, ['schema_version', 'experiment_id', 'protocol', 'dataset', 'variants', 'scenes'], 'manifest')
-  choice(manifest.schema_version, [QUALITY_VERSION], 'manifest.schema_version')
+  choice(manifest.schema_version, [QUALITY_VERSION, QUALITY_VERSION_V2], 'manifest.schema_version')
+  const extended = manifest.schema_version === QUALITY_VERSION_V2
+  const normalize = extended ? normalizeLongTranscript : normalizeTranscript
   alias(manifest.experiment_id, 'experiment_id')
   object(manifest.protocol, ['id', 'sha256', 'frozen'], 'protocol')
   alias(manifest.protocol.id, 'protocol.id'); hash(manifest.protocol.sha256, 'protocol.sha256'); boolean(manifest.protocol.frozen, 'protocol.frozen')
@@ -80,25 +203,41 @@ function validate(manifest, observations, gold) {
   unique(manifest.variants.map(item => item.id), 'variants')
   list(manifest.scenes, 'scenes', 40, 1)
   for (const scene of manifest.scenes) {
-    object(scene, ['id', 'input_sha256', 'source_group', 'split', 'modality', 'metrics'], 'scene')
+    object(scene, ['id', 'input_sha256', 'source_group', 'split', 'modality', 'metrics',
+      ...(extended ? ['group', 'audio', 'images'] : [])], 'scene')
     alias(scene.id, 'scene.id'); alias(scene.source_group, 'scene.source_group')
     nullable(scene.input_sha256, hash, 'scene.input_sha256')
     choice(scene.split, ['development', 'test'], 'scene.split')
-    choice(scene.modality, ['synthetic_text', 'text', 'audio', 'image', 'multimodal'], 'scene.modality')
-    check((manifest.dataset.kind === 'synthetic_vectors') === (scene.modality === 'synthetic_text'), 'scene.modality', 'synthetic vectors and observed modalities must not be conflated')
-    list(scene.metrics, 'scene.metrics', 3, 1)
-    scene.metrics.forEach(item => choice(item, ['asr', 'review', 'plan'], 'scene.metrics'))
+    choice(scene.modality, modalities, 'scene.modality')
+    check(extended ? manifest.dataset.kind === 'synthetic_vectors' || scene.modality !== 'synthetic_text'
+      : (manifest.dataset.kind === 'synthetic_vectors') === (scene.modality === 'synthetic_text'),
+    'scene.modality', 'synthetic vectors and observed modalities must not be conflated')
+    list(scene.metrics, 'scene.metrics', extended ? 5 : 3, 1)
+    scene.metrics.forEach(item => choice(item, extended ? ['asr', 'review', 'plan', 'image', 'citations'] : ['asr', 'review', 'plan'], 'scene.metrics'))
     unique(scene.metrics, 'scene.metrics')
+    if (extended) validateSceneV2(scene, manifest.dataset.kind === 'synthetic_vectors')
   }
   unique(manifest.scenes.map(item => item.id), 'scenes')
+  if (extended) {
+    const splits = new Map()
+    for (const scene of manifest.scenes) {
+      const identities = [`source:${scene.source_group}`, ...[scene.input_sha256, scene.audio?.sha256,
+        ...scene.images.map(image => image.sha256)].filter(Boolean).map(digest => `material:${digest}`)]
+      for (const identity of identities) {
+        check(!splits.has(identity) || splits.get(identity) === scene.split, 'scene.split', 'source/material identity crosses development and test')
+        splits.set(identity, scene.split)
+      }
+    }
+  }
   const scenes = new Map(manifest.scenes.map(item => [item.id, item]))
   const variants = new Set(manifest.variants.map(item => item.id))
   list(observations, 'observations', 80)
   unique(observations.map(item => key(item?.scene_id, item?.variant)), 'observations')
   for (const row of observations) {
     object(row, ['schema_version', 'scene_id', 'variant', 'input_sha256', 'condition_sha256', 'output_sha256',
-      'status', 'error_code', 'provider_attempts', 'transcript', 'factual_claim_ids', 'plan', 'usage', 'cost', 'latency'], 'observation')
-    choice(row.schema_version, [QUALITY_VERSION], 'observation.schema_version')
+      'status', 'error_code', 'provider_attempts', 'transcript', 'factual_claim_ids', 'plan', 'usage', 'cost', 'latency',
+      ...(extended ? ['image', 'citations', 'citation_context_sha256'] : [])], 'observation')
+    choice(row.schema_version, [manifest.schema_version], 'observation.schema_version')
     check(scenes.has(row.scene_id) && variants.has(row.variant), 'observation', 'scene or variant outside manifest')
     check(row.input_sha256 === scenes.get(row.scene_id).input_sha256, 'observation.input_sha256', 'input identity mismatch')
     nullable(row.condition_sha256, hash, 'condition_sha256'); nullable(row.output_sha256, hash, 'output_sha256')
@@ -108,8 +247,9 @@ function validate(manifest, observations, gold) {
     else check(typeof row.error_code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(row.error_code), 'error_code', 'failure status requires an error code')
     if (row.status !== 'not_run') check(row.input_sha256 !== null, 'input_sha256', 'executed observations require material identity')
     if (row.status === 'success') hash(row.output_sha256, 'output_sha256')
-    nullable(row.transcript, normalizeTranscript, 'transcript')
+    nullable(row.transcript, normalize, 'transcript')
     nullable(row.factual_claim_ids, ids, 'factual_claim_ids')
+    if (extended) validateRunV2(row)
     if (row.plan !== null) {
       object(row.plan, ['task_count', 'checks'], 'plan')
       integer(row.plan.task_count, 'plan.task_count', 1000)
@@ -138,6 +278,7 @@ function validate(manifest, observations, gold) {
     }
     if (row.status === 'not_run') {
       check(row.provider_attempts === 0 && ['condition_sha256', 'output_sha256', 'transcript', 'factual_claim_ids', 'plan', 'usage', 'cost', 'latency']
+        .concat(extended ? ['image', 'citations', 'citation_context_sha256'] : [])
         .every(field => row[field] === null), 'not_run', 'unexecuted records cannot carry output or measured resources')
     }
   }
@@ -146,27 +287,34 @@ function validate(manifest, observations, gold) {
   unique(gold.map(item => item?.scene_id), 'gold')
   for (const entry of gold) {
     object(entry, ['schema_version', 'scene_id', 'input_sha256', 'annotation_id', 'annotation_version', 'provenance',
-      'reference_text', 'terms', 'key_point_ids', 'plan_criterion_ids', 'judgments'], 'gold')
-    choice(entry.schema_version, [QUALITY_VERSION], 'gold.schema_version')
+      'reference_text', 'terms', 'key_point_ids', 'plan_criterion_ids', 'judgments', ...(extended ? ['image'] : [])], 'gold')
+    choice(entry.schema_version, [manifest.schema_version], 'gold.schema_version')
     check(scenes.has(entry.scene_id) && entry.input_sha256 === scenes.get(entry.scene_id).input_sha256, 'gold.input_sha256', 'unknown scene or mismatched input')
     alias(entry.annotation_id, 'annotation_id'); alias(entry.annotation_version, 'annotation_version')
-    choice(entry.provenance, manifest.dataset.kind === 'synthetic_vectors' ? ['synthetic_test_vector'] : ['human'], 'gold.provenance')
-    nullable(entry.reference_text, normalizeTranscript, 'reference_text')
+    choice(entry.provenance, manifest.dataset.kind === 'synthetic_vectors' ? ['synthetic_test_vector']
+      : [extended ? 'independent_human' : 'human'], 'gold.provenance')
+    nullable(entry.reference_text, normalize, 'reference_text')
+    if (extended) validateImageGold(entry, scenes.get(entry.scene_id))
     if (entry.terms !== null) {
       list(entry.terms, 'terms', 80)
-      const terms = entry.terms.map(normalizeTranscript)
+      if (extended) entry.terms.forEach(term => check(typeof term === 'string' && term.length <= 512, 'terms', 'term exceeds 512 UTF-16 units'))
+      const terms = entry.terms.map(normalize)
       check(terms.every(term => term.length > 0 && [...term].length <= 128), 'terms', 'empty or oversized normalized term')
       unique(terms, 'terms')
-      if (entry.reference_text !== null) check(terms.every(term => normalizeTranscript(entry.reference_text).includes(term)), 'terms', 'term absent from reference')
+      if (entry.reference_text !== null) {
+        const reference = normalize(entry.reference_text)
+        check(terms.every(term => reference.includes(term)), 'terms', 'term absent from reference')
+      }
     }
     nullable(entry.key_point_ids, ids, 'key_point_ids')
     nullable(entry.plan_criterion_ids, (value, at) => ids(value, at, 40), 'plan_criterion_ids')
     list(entry.judgments, 'judgments', 2)
     unique(entry.judgments.map(item => item?.variant), 'judgments')
     for (const judgment of entry.judgments) {
-      object(judgment, ['variant', 'output_sha256', 'support', 'coverage'], 'judgment')
+      object(judgment, ['variant', 'output_sha256', 'support', 'coverage', ...(extended ? ['image', 'citation_legality'] : [])], 'judgment')
       const run = runs.get(key(entry.scene_id, judgment.variant))
       check(run && run.output_sha256 !== null && judgment.output_sha256 === run.output_sha256, 'judgment.output_sha256', 'annotation must bind an observed output')
+      if (extended) validateJudgmentV2(judgment, run, entry)
       if (judgment.support !== null) {
         list(judgment.support, 'support', 80)
         for (const item of judgment.support) {
@@ -201,19 +349,54 @@ const scored = (numerator, denominator, details = {}) => denominator === 0
   : { state: 'scored', numerator, denominator, value: numerator / denominator, ...details }
 const countTerm = (text, term) => text.split(term).length - 1
 
-function sceneMetrics(scene, run, gold) {
+function imageMatches(predictions, references, labels) {
+  if (references === null || labels == null) return unscored('incomplete', 'missing independent image reference/match annotations')
+  const matched = labels.filter(item => item.reference_id !== null).length
+  const missing = predictions.length - labels.length
+  const details = { matched, predictions: predictions.length, reference_items: references.length, missing_items: missing,
+    precision: !missing && predictions.length ? matched / predictions.length : null,
+    recall: !missing && references.length ? matched / references.length : null }
+  if (missing) return unscored('incomplete', 'unannotated image predictions',
+    { numerator: 2 * matched, denominator: predictions.length + references.length, ...details })
+  if (predictions.length + references.length === 0) return unscored('not_applicable', 'explicitly empty image reference and output catalogs', details)
+  return scored(2 * matched, predictions.length + references.length, details)
+}
+
+function citationLegality(run, judgment) {
+  const labels = judgment?.citation_legality
+  if (run.citations === null || labels == null) return unscored('incomplete', 'missing citation catalog or independently imported legality checks')
+  const counts = Object.fromEntries(citationChecks.map(field => [field, {
+    passed: labels.checks.filter(item => item[field] === true).length,
+    failed: labels.checks.filter(item => item[field] === false).length,
+    unknown: run.citations.length - labels.checks.filter(item => item[field] !== null).length,
+  }]))
+  const valid = labels.checks.filter(item => citationChecks.every(field => item[field] === true)).length
+  const details = { checks: counts, references: run.citations, context_sha256: labels.context_sha256,
+    evidence_sha256: labels.evidence_sha256, execution: 'imported_checks_not_executed_by_scorer' }
+  if (labels.context_sha256 === null || labels.evidence_sha256 === null || Object.values(counts).some(item => item.unknown > 0)) {
+    return unscored('incomplete', 'missing citation checks or validation-context/evidence binding',
+      { numerator: valid, denominator: run.citations.length, ...details })
+  }
+  return scored(valid, run.citations.length, details)
+}
+
+function sceneMetrics(scene, run, gold, { extended, images, synthetic }) {
   const result = {}
-  for (const name of metrics) {
-    const family = ['cer', 'terms'].includes(name) ? 'asr' : ['support', 'coverage'].includes(name) ? 'review' : 'plan'
+  const normalize = extended ? normalizeLongTranscript : normalizeTranscript
+  for (const name of extended ? extendedMetrics : metrics) {
+    const family = families[name]
     if (!scene.metrics.includes(family)) result[name] = unscored('not_applicable', 'not declared for this scene')
     else if (!run || run.status === 'not_run') result[name] = unscored('not_run', 'scene/variant not executed')
     else if (run.status !== 'success') result[name] = unscored('execution_failed', run.status)
     else if (!gold) result[name] = unscored('incomplete', 'missing gold/annotation')
+    else if (extended && !synthetic && family === 'asr' && scene.audio?.sha256 == null) {
+      result[name] = unscored('incomplete', 'missing original audio identity; transcript text is not audio material')
+    }
   }
   if (!result.cer) {
     if (run.transcript === null || gold.reference_text === null) result.cer = unscored('incomplete', 'missing hypothesis or reference')
     else {
-      const errors = characterErrors(gold.reference_text, run.transcript)
+      const errors = (extended ? longCharacterErrors : characterErrors)(gold.reference_text, run.transcript)
       result.cer = scored(errors.errors, errors.reference_characters, errors)
     }
   }
@@ -221,9 +404,9 @@ function sceneMetrics(scene, run, gold) {
     if (run.transcript === null || gold.reference_text === null || gold.terms === null) result.terms = unscored('incomplete', 'missing hypothesis, reference or terminology annotation')
     else if (gold.terms.length === 0) result.terms = unscored('not_applicable', 'explicitly no annotated terms')
     else {
-      const reference = normalizeTranscript(gold.reference_text), hypothesis = normalizeTranscript(run.transcript)
+      const reference = normalize(gold.reference_text), hypothesis = normalize(run.transcript)
       const terms = gold.terms.map((term, index) => {
-        const normalized = normalizeTranscript(term)
+        const normalized = normalize(term)
         const expected = countTerm(reference, normalized), actual = countTerm(hypothesis, normalized)
         return { index, reference_occurrences: expected, hypothesis_occurrences: actual, matched_occurrences: Math.min(expected, actual) }
       })
@@ -263,11 +446,38 @@ function sceneMetrics(scene, run, gold) {
         : scored(run.plan.task_count > 0 && known.every(item => item.passed) ? 1 : 0, 1, details)
     }
   }
+  if (extended) {
+    if (!result.citation_legality) result.citation_legality = citationLegality(run, judgment)
+    for (const name of ['image_entities', 'image_relations', 'image_answers']) {
+      if (result[name]) continue
+      const missing = scene.images.filter(image => image.sha256 === null || !images.has(image.sha256)).map(image => image.id)
+      if (missing.length) result[name] = unscored('incomplete', 'missing bound binary image bytes', { missing_images: missing })
+      else if (run.image === null || gold.image === null || judgment?.image == null) {
+        result[name] = unscored('incomplete', 'missing independent image catalogs or judgments')
+      } else if (name === 'image_entities') {
+        result[name] = imageMatches(run.image.entity_ids, gold.image.entity_ids, judgment.image.entities)
+      } else if (name === 'image_relations') {
+        result[name] = imageMatches(run.image.relation_ids, gold.image.relation_ids, judgment.image.relations)
+      } else if (gold.image.question_ids === null || judgment.image.answers === null) {
+        result[name] = unscored('incomplete', 'missing image questions or independent human answer labels')
+      } else {
+        const correct = judgment.image.answers.filter(item => item.correct).length
+        const missing = gold.image.question_ids.length - judgment.image.answers.length
+        const details = { missing_items: missing, output_answers: run.image.answer_ids.length,
+          unmapped_output_answers: run.image.answer_ids.length - judgment.image.answers.filter(item => item.answer_id !== null).length }
+        result[name] = missing ? unscored('incomplete', 'unannotated image questions',
+          { numerator: correct, denominator: gold.image.question_ids.length, ...details })
+          : gold.image.question_ids.length + run.image.answer_ids.length === 0
+            ? unscored('not_applicable', 'explicitly no image questions or answers', details)
+            : scored(correct, gold.image.question_ids.length, details)
+      }
+    }
+  }
   return result
 }
 
-function summarizeMetrics(rows) {
-  return Object.fromEntries(metrics.map(name => {
+function summarizeMetrics(rows, names) {
+  return Object.fromEntries(names.map(name => {
     const values = rows.map(row => row.metrics[name]), assessed = values.filter(item => item.state === 'scored')
     const states = Object.fromEntries(['scored', 'incomplete', 'undefined', 'not_run', 'execution_failed', 'not_applicable']
       .map(state => [state, values.filter(item => item.state === state).length]))
@@ -324,39 +534,32 @@ function ledgerComplete(value) {
     && Object.values(value.cost.by_currency).every(fields => Object.values(fields).every(item => item.unknown_records === 0))
 }
 
-export function scoreQuality(manifest, observations, gold) {
-  validate(manifest, observations, gold)
-  const runs = new Map(observations.map(row => [key(row.scene_id, row.variant), row]))
-  const answers = new Map(gold.map(row => [row.scene_id, row]))
-  const rows = manifest.variants.flatMap(variant => manifest.scenes.map(scene => {
-    const run = runs.get(key(scene.id, variant.id))
-    const annotation = answers.get(scene.id)
-    return { scene_id: scene.id, variant: variant.id, source_group: scene.source_group, split: scene.split, modality: scene.modality,
-      input_sha256: scene.input_sha256, condition_sha256: run?.condition_sha256 ?? null, output_sha256: run?.output_sha256 ?? null,
-      annotation: annotation ? { id: annotation.annotation_id, version: annotation.annotation_version, provenance: annotation.provenance } : null,
-      input_missing: scene.input_sha256 === null, status: run?.status ?? 'not_run',
-      metrics: sceneMetrics(scene, run, answers.get(scene.id)) }
-  }))
-  const summaries = Object.fromEntries(manifest.variants.map(variant => {
+function summarizeRows(rows, observations, variants, names) {
+  return Object.fromEntries(variants.map(variant => {
     const selected = rows.filter(row => row.variant === variant.id), imported = observations.filter(row => row.variant === variant.id)
-    return [variant.id, { expected_records: manifest.scenes.length,
+    return [variant.id, { expected_records: selected.length,
       statuses: Object.fromEntries(statuses.map(status => [status, selected.filter(row => row.status === status).length])),
-      metrics: summarizeMetrics(selected), ledger: ledger(imported),
+      metrics: summarizeMetrics(selected, names), ledger: ledger(imported),
       ledger_by_status: Object.fromEntries(statuses.filter(status => status !== 'not_run').map(status => [status, ledger(imported.filter(row => row.status === status))])) }]
   }))
+}
+
+function compareVariants(scenes, variants, observations, summaries, names) {
+  const runs = new Map(observations.map(row => [key(row.scene_id, row.variant), row]))
   const reasons = []
   if (!summaries.B0 || !summaries.B1) reasons.push('both B0 and B1 must be declared')
-  if (summaries.B0 && summaries.B1 && manifest.variants[0].model !== manifest.variants[1].model) reasons.push('model identities differ')
+  if (summaries.B0 && summaries.B1 && variants[0].model !== variants[1].model) reasons.push('model identities differ')
+  if (!scenes.length) reasons.push('no scenes in this stratum')
   let alignedPairs = 0
-  for (const scene of manifest.scenes) {
+  for (const scene of scenes) {
     const b0 = runs.get(key(scene.id, 'B0')), b1 = runs.get(key(scene.id, 'B1'))
     if (!b0 || !b1 || b0.status !== 'success' || b1.status !== 'success') reasons.push(`${scene.id}: missing or unsuccessful pair`)
     else if (b0.condition_sha256 === null || b0.condition_sha256 !== b1.condition_sha256) reasons.push(`${scene.id}: missing or unequal condition identity`)
     else alignedPairs++
   }
-  const comparison = { status: reasons.length ? 'not_comparable' : 'aligned', expected_pairs: manifest.scenes.length,
+  const comparison = { status: !scenes.length ? 'not_applicable' : reasons.length ? 'not_comparable' : 'aligned', expected_pairs: scenes.length,
     matching_scene_condition_pairs: alignedPairs, reasons, metrics: {} }
-  for (const name of metrics) {
+  for (const name of names) {
     const before = summaries.B0?.metrics[name], after = summaries.B1?.metrics[name]
     const comparable = reasons.length === 0 && before.status === 'scored' && after.status === 'scored'
     comparison.metrics[name] = { status: comparable ? 'compared' : 'unavailable',
@@ -365,11 +568,82 @@ export function scoreQuality(manifest, observations, gold) {
       delta_b1_minus_b0: comparable ? after.micro - before.micro : null,
       macro_delta_b1_minus_b0: comparable ? after.macro - before.macro : null }
   }
+  return comparison
+}
+
+function audioLength(scene) {
+  if (scene.audio === null && !scene.metrics.includes('asr')) return 'not_audio'
+  if (scene.audio === null && !['audio', 'multimodal'].includes(scene.modality)) return 'not_audio'
+  const duration = scene.audio?.duration_ms
+  if (duration == null) return 'unknown'
+  if (duration >= 60000 && duration <= 300000) return 'short_1_to_5_minutes'
+  if (duration >= 900000 && duration <= 1800000) return 'long_15_to_30_minutes'
+  return 'outside_target_ranges'
+}
+
+function stratify(manifest, observations, rows, names) {
+  const axes = {
+    group: { values: QUALITY_GROUPS, select: scene => scene.group },
+    split: { values: ['development', 'test'], select: scene => scene.split },
+    modality: { values: modalities, select: scene => scene.modality },
+    source_group: { values: [...new Set(manifest.scenes.map(scene => scene.source_group))].sort(), select: scene => scene.source_group },
+    audio_length: { values: ['short_1_to_5_minutes', 'long_15_to_30_minutes', 'outside_target_ranges', 'unknown', 'not_audio'], select: audioLength },
+    audio_clarity: { values: ['clear', 'noisy', 'unknown', 'not_audio'],
+      select: scene => audioLength(scene) === 'not_audio' ? 'not_audio' : scene.audio?.clarity ?? 'unknown' },
+  }
+  return Object.fromEntries(Object.entries(axes).map(([axis, { values, select }]) => [axis, Object.fromEntries(values.map(value => {
+    const scenes = manifest.scenes.filter(scene => select(scene) === value), ids = new Set(scenes.map(scene => scene.id))
+    const imported = observations.filter(row => ids.has(row.scene_id)), selected = rows.filter(row => ids.has(row.scene_id))
+    const summaries = summarizeRows(selected, imported, manifest.variants, names)
+    return [value, { independent_scene_records: scenes.length, summaries,
+      comparison: compareVariants(scenes, manifest.variants, imported, summaries, names) }]
+  }))]))
+}
+
+export function scoreQuality(manifest, observations, gold, imageBinding) {
+  validate(manifest, observations, gold)
+  const extended = manifest.schema_version === QUALITY_VERSION_V2, names = extended ? extendedMetrics : metrics
+  check(extended || imageBinding === undefined, 'images', 'binary image bindings require schema version 2')
+  const imageRecords = boundQualityImages(imageBinding), images = new Map(imageRecords.map(image => [image.sha256, image]))
+  if (extended) {
+    for (const bound of imageRecords) check(manifest.scenes.some(scene => scene.images.some(image =>
+      image.sha256 === bound.sha256 && image.media_type === bound.media_type)), 'images', 'bound image not declared in manifest')
+    for (const image of manifest.scenes.flatMap(scene => scene.images)) {
+      if (images.has(image.sha256)) check(images.get(image.sha256).media_type === image.media_type, 'images', 'image type mismatch')
+    }
+  }
+  const runs = new Map(observations.map(row => [key(row.scene_id, row.variant), row]))
+  const answers = new Map(gold.map(row => [row.scene_id, row]))
+  let alignmentWork = 0
+  if (extended) {
+    for (const run of observations) {
+      const scene = manifest.scenes.find(scene => scene.id === run.scene_id), answer = answers.get(run.scene_id)
+      if (run.status !== 'success' || !scene.metrics.includes('asr') || run.transcript === null || answer?.reference_text == null) continue
+      if (manifest.dataset.kind !== 'synthetic_vectors' && scene.audio?.sha256 == null) continue
+      alignmentWork += alignmentBounds([...normalizeLongTranscript(answer.reference_text)].length,
+        [...normalizeLongTranscript(run.transcript)].length).alignment_word_work
+    }
+    check(alignmentWork <= LONG_TRANSCRIPT_LIMITS.batch_alignment_word_work, 'transcript batch',
+      'CER alignment work exceeds 536870912 bounded word-work units; no text was truncated or scored')
+  }
+  const rows = manifest.variants.flatMap(variant => manifest.scenes.map(scene => {
+    const run = runs.get(key(scene.id, variant.id)), annotation = answers.get(scene.id)
+    return { scene_id: scene.id, variant: variant.id, source_group: scene.source_group, split: scene.split, modality: scene.modality,
+      input_sha256: scene.input_sha256, condition_sha256: run?.condition_sha256 ?? null, output_sha256: run?.output_sha256 ?? null,
+      annotation: annotation ? { id: annotation.annotation_id, version: annotation.annotation_version, provenance: annotation.provenance } : null,
+      input_missing: scene.input_sha256 === null, status: run?.status ?? 'not_run',
+      metrics: sceneMetrics(scene, run, annotation, { extended, images, synthetic: manifest.dataset.kind === 'synthetic_vectors' }),
+      ...(extended ? { group: scene.group, audio: structuredClone(scene.audio),
+        image_materials: scene.images.map(image => ({ ...image, state: image.sha256 === null ? 'missing_identity'
+          : images.has(image.sha256) ? 'bound_binary' : 'missing_bytes' })) } : {}) }
+  }))
+  const summaries = summarizeRows(rows, observations, manifest.variants, names)
+  const comparison = compareVariants(manifest.scenes, manifest.variants, observations, summaries, names)
   const complete = Object.values(summaries).every(summary => Object.values(summary.metrics).every(metric => metric.status !== 'incomplete')
     && summary.statuses.success === summary.expected_records && ledgerComplete(summary.ledger))
     && rows.every(row => row.condition_sha256 !== null)
   return {
-    schema_version: QUALITY_VERSION, purpose: 'offline_scoring_of_supplied_observations',
+    schema_version: manifest.schema_version, purpose: 'offline_scoring_of_supplied_observations',
     outcome: complete ? 'scored' : 'incomplete', formal_acceptance: 'not_evaluated',
     executions_by_this_scorer: { quality_scenes: 0, provider_calls: 0 },
     identity: structuredClone({ experiment_id: manifest.experiment_id, protocol: manifest.protocol, dataset: manifest.dataset, variants: manifest.variants }),
@@ -381,7 +655,20 @@ export function scoreQuality(manifest, observations, gold) {
       'Plan checks are supplied deterministic evidence; this scorer neither executes nor authorizes a plan',
       'Unknown values remain null; reserved/settled/pending currencies and token categories are not added together',
       'Subset metrics are labeled; strict micro/macro remain null if any applicable scene is unscored',
-      'Source hashes bind input bytes, not proof of material consent, truth of annotations, model execution or protocol freezing'],
+      'Source hashes bind input bytes, not proof of material consent, truth of annotations, model execution or protocol freezing',
+      ...(extended ? [
+        'Image scores require bound binary PNG/JPEG and declared independent human labels; envelope checks are not pixel decoding or semantic grading',
+        'Citation checks are imported decisions bound to output reference digests, validation context and evidence; no permission/resource validator is executed',
+        'Audio duration/clarity are supplied metadata, never inferred from transcript length or measured by this scorer',
+        'Strata retain their declared scene populations, failed/missing records and unknown resource accounting; strata are not additional independent scenes',
+        'One observation per scene/variant; repeated runs need separate experiment identities and are not pooled or counted as new scenes',
+      ] : [])],
+    ...(extended ? { independent_scene_records: manifest.scenes.length, expected_observation_records: rows.length,
+      provided_observation_records: observations.length,
+      missing_image_scene_records: manifest.scenes.filter(scene => scene.metrics.includes('image')
+        && scene.images.some(image => image.sha256 === null || !images.has(image.sha256))).length,
+      resource_bounds: { text: LONG_TRANSCRIPT_LIMITS, images: IMAGE_LIMITS, admitted_alignment_word_work: alignmentWork },
+      bound_images: imageRecords, strata: stratify(manifest, observations, rows, names) } : {}),
   }
 }
 
@@ -403,7 +690,7 @@ async function boundedText(file) {
   } finally { await handle.close() }
 }
 
-export async function scoreQualityFiles({ manifestFile, runsFile, goldFile, output }) {
+export async function scoreQualityFiles({ manifestFile, runsFile, goldFile, output, imagesDirectory }) {
   const [manifest, runs, gold] = await Promise.all([manifestFile, runsFile, goldFile].map(boundedText))
   let metadata
   try { metadata = JSON.parse(manifest.text) }
@@ -412,8 +699,14 @@ export async function scoreQualityFiles({ manifestFile, runsFile, goldFile, outp
     throw new ContractError(location(manifestFile), 'malformed manifest JSON')
   }
   const entries = (source, name) => source === '' ? [] : parseJsonl(source, name).map(entry => entry.value)
-  const result = scoreQuality(metadata, entries(runs.text, runsFile), entries(gold.text, goldFile))
-  const sources = await Promise.all(['quality.mjs', 'contracts.mjs', 'cli.mjs'].map(async name =>
+  const observations = entries(runs.text, runsFile), annotations = entries(gold.text, goldFile)
+  validate(metadata, observations, annotations)
+  check(imagesDirectory === undefined || metadata.schema_version === QUALITY_VERSION_V2, 'images', '--images requires schema version 2')
+  const imageBinding = metadata.schema_version === QUALITY_VERSION_V2
+    ? await loadQualityImages(metadata.scenes.filter(scene => scene.metrics.includes('image')).flatMap(scene => scene.images), imagesDirectory)
+    : undefined
+  const result = scoreQuality(metadata, observations, annotations, imageBinding)
+  const sources = await Promise.all(['quality.mjs', 'quality-text.mjs', 'quality-images.mjs', 'contracts.mjs', 'cli.mjs'].map(async name =>
     ({ file: `evals/${name}`, sha256: sha256(await readFile(new URL(name, import.meta.url))) })))
   const report = { ...result, source_binding: 'parsed immutable file snapshot; no caller-edited metadata',
     input_files: [manifest.identity, runs.identity, gold.identity], scorer_sources: sources,

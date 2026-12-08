@@ -8,7 +8,7 @@ const usage = [
   'Usage: node evals/cli.mjs validate|prepare [--registry FILE] [--fixtures FILE] [--links FILE] [--out NEW_DIRECTORY (prepare only)]',
   '       node evals/cli.mjs run --config FILE --out NEW_DIRECTORY [--recipe TRUSTED_RECIPE_ID] [--mapping FILE]',
   '       node evals/cli.mjs verify-run --out RUN_DIRECTORY --seal ORIGINAL_RESULT_SHA256',
-  '       node evals/cli.mjs score --manifest FILE --runs FILE --gold FILE --out NEW_DIRECTORY',
+  '       node evals/cli.mjs score --manifest FILE --runs FILE --gold FILE --out NEW_DIRECTORY [--images DIRECTORY (quality v2 only)]',
 ].join('\n')
 const startedAt = new Date().toISOString()
 
@@ -20,15 +20,15 @@ try {
     const options = {}
     for (let index = 0; index < args.length; index += 2) {
       const flag = args[index], value = args[index + 1]
-      if (!['--manifest', '--runs', '--gold', '--out'].includes(flag) || Object.hasOwn(options, flag) || !value || value.startsWith('--')) {
+      if (!['--manifest', '--runs', '--gold', '--out', '--images'].includes(flag) || Object.hasOwn(options, flag) || !value || value.startsWith('--')) {
         throw new Error(`Invalid or repeated option. ${usage}`)
       }
       options[flag] = value
     }
-    if (Object.keys(options).length !== 4) throw new Error(usage)
+    if (!['--manifest', '--runs', '--gold', '--out'].every(flag => options[flag])) throw new Error(usage)
     const { scoreQualityFiles } = await import('./quality.mjs')
     const result = await scoreQualityFiles({ manifestFile: options['--manifest'], runsFile: options['--runs'],
-      goldFile: options['--gold'], output: resolve(options['--out']) })
+      goldFile: options['--gold'], output: resolve(options['--out']), imagesDirectory: options['--images'] })
     console.log(JSON.stringify(result, null, 2))
     process.exitCode = result.exit_code
   } else if (command === 'run' || command === 'verify-run') {

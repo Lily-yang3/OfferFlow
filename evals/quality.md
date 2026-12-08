@@ -12,7 +12,7 @@ Use the installed Node runtime (verified commands and results are recorded below
 No dependency install, model, network or application service is involved.
 
 ```sh
-node --test --test-timeout=15000 --test-reporter=tap evals/quality.test.mjs evals/foundation.test.mjs
+node --test --test-timeout=15000 --test-reporter=tap evals/quality.test.mjs evals/quality-v2.test.mjs evals/foundation.test.mjs
 node evals/cli.mjs score \
   --manifest /path/to/private-batch/control/quality-manifest.json \
   --runs /path/to/private-batch/control/observations.jsonl \
@@ -40,7 +40,8 @@ Existing output is never overwritten. The CLI prints the report path and SHA256:
 `scoreQuality(manifest, observations, gold)` is the pure in-memory scorer.
 `scoreQualityFiles({manifestFile, runsFile, goldFile, output})` reads bounded,
 immutable byte snapshots, validates them and writes the source-bound report.
-The report includes hashes of all three input files and the scorer/CLI/contracts,
+The report includes hashes of all three input files and the scorer/CLI/contracts
+(including the long-text and image-binding modules),
 runtime, protocol/dataset/variant identities and per-scene output/annotation
 bindings. These hashes identify supplied bytes, not proof that their declarations
 are true. Raw source files must be retained separately for reproduction.
@@ -126,6 +127,182 @@ IDs or terms per list, 40 plan checks and 1,000 tasks per plan. Text is capped a
 This intentionally bounded profile is for short transcript scoring, not long
 recordings; it does not silently truncate or segment text.
 
+## Version 2 additions
+
+Use `schema_version: "offerflow-quality/2"` consistently in all three files.
+Version 1 retains its input fields, short-text algorithm, limits and result
+semantics; old artifacts are not converted or rewritten. A new run binds the
+current sources, including imported modules, even when scoring version 1.
+The [v2 test vectors](quality-v2.test.mjs) are synthetic, not a collected dataset.
+
+Version 2 retains the fields above and requires these additions:
+
+| Location | Added fields |
+|---|---|
+| Scene | `group`, `audio`, `images` |
+| Observation | `image`, `citations`, `citation_context_sha256`; all null for `not_run` |
+| Gold | `image`; observed data requires provenance `independent_human`, not `human` or a model grade |
+| Judgment | `image`, `citation_legality`; explicit null when missing/not applicable |
+
+`metrics` may now also include `image` and `citations`. `group` is one of
+`standard_review`, `image_decisive`, `time_preparation`,
+`missing_conflicting_recognition`, `injection_isolation`, matching DES-10.1.
+Image-decisive scenes must declare image metrics. The manifest still has at most
+40 scenes and two variants, not a required or fabricated 40-scene dataset.
+
+`audio` is null or `{sha256, duration_ms, clarity}`. Hash and duration can be
+null; known duration is a positive integer in milliseconds, at most 86,400,000.
+Clarity is `clear`, `noisy` or `unknown`. Observed ASR requires an audio or
+multimodal scene and an original-audio hash; missing audio identity makes its
+CER/terms incomplete. The scorer does **not** load or decode audio, verify a
+recording's duration, or infer minutes from transcript length.
+
+Observed scenes cannot be `synthetic_text`. Explicit synthetic tool vectors may
+use media metadata, but never become real quality scenes. A repeated known
+input/audio/image hash or `source_group` across development and test is rejected.
+This catches declared leakage, not undeclared slices, participants or provenance.
+
+### Long transcript bounds
+
+Version 2 permits 131,072 raw UTF-16 units and 32,768 normalized Unicode code
+points per reference/hypothesis. Normalization is unchanged: NFC, remove Unicode
+White_Space, preserve punctuation/case. Terms remain at most 128 normalized code
+points, with a 512 raw UTF-16-unit bound. JSON/JSONL files remain capped at 2 MiB.
+Exceeding a bound fails explicitly; no truncation or arbitrary chunk alignment.
+
+`quality-text.mjs` computes **exact global unit-cost Levenshtein distance** with
+the Myers BigInt recurrence. It uses the shorter side as the bit pattern; the
+CER denominator still uses the original reference. Each iteration operates on
+at most `P + 1` bits, where `P` is the shorter normalized length, and masks live
+state to `P` bits. For longer length `T`, reported word-work units are
+`ceil((P + 1) / 64) * (P + T)` (zero for an empty pattern). This is a conservative
+width-weighted iteration budget, not an instruction count or a wall-time promise.
+The whole batch is rejected **before any CER calculation** if its eligible
+comparisons exceed 536,870,912 units; failing or missing observations are not
+silently discarded to fit. All individual texts must fit even in unsuccessful
+observations.
+
+At most `P` character masks are retained. The upper bound for their numeric
+payload is `sum(8 * ceil(k / 64), k = 1..P)`; at 32,768 it is 67,239,936 bytes.
+This excludes Map/string/array/object overhead, temporary BigInts and GC:
+**it is not a process RSS limit**. At the maximum equal lengths the word-work
+bound is 33,619,968 per comparison. Normalization, parsing and annotation
+aggregation are separate bounded work, not charged as fictitious edit cells.
+No promise is made that every 15–30-minute recording fits this character limit.
+
+The independent [measurement entry](quality-benchmark.mjs) runs two synthetic
+maximum-length cases with simple exact oracles: disjoint alphabets (all
+substitutions), and one insertion in the middle of the complete reference.
+
+```sh
+node evals/quality-benchmark.mjs --out .cache/quality-long-measurement-next
+```
+
+Its new-only private directory retains start/source identity, raw child streams
+and a report. Two sequential child processes each have a 30-second hard timeout,
+1 MiB output bound and `--max-old-space-size=256`. That flag limits V8 old space,
+not total RSS. Generation/scoring wall time, process CPU, sampled process peak
+RSS and memory snapshots are measured, not estimated from test-suite duration.
+There is no warmup or statistical/worst-case-latency claim; neither case is a
+real audio transcript. Timeout/crash/incorrect output remains a failed measurement.
+
+### Binary image inputs and human judgments
+
+Each scene's `images` is a list of up to four `{id, sha256, media_type}` objects;
+IDs and known hashes are unique in the scene. Hash may be null for missing
+material. Supported types are `image/png` and `image/jpeg`. Image metrics require
+nonempty declared image material and an `image`/`multimodal` modality, not text.
+
+For file scoring, optionally add `--images /path/to/private-batch/images`.
+The real, non-symlink directory contains content-addressed `<sha256>.png` or
+`<sha256>.jpg` files, not paths supplied by annotations. Final-file symlinks and
+non-regular files are rejected. Limits are 8 MiB per file, 32 MiB for unique
+images in the batch, and 16,777,216 pixels. Reads are bounded even if a file grows.
+Digests, binary PNG/JPEG envelope, dimensions and declared type must agree.
+This is **not a pixel decoder**: PNG CRC/deflate and JPEG entropy are not decoded.
+An accepted envelope is not a claim that image content, provenance or labels
+are correct; the retained material must still be inspected by the annotator.
+An omitted directory or missing declared file gives incomplete image metrics;
+malformed bytes, wrong digest/type or other I/O errors fail, with no report.
+There is no downloader or text-to-image fallback.
+
+The pure API accepts a fourth argument only for v2: the opaque handle returned
+by `bindQualityImages([Uint8Array, ...])` from `quality-images.mjs`.
+It verifies/copies actual bytes, privately binds their metadata, rejects duplicate
+images and cannot be replaced with a caller-provided `verified: true` object.
+`scoreQualityFiles` accepts `imagesDirectory`; raw images are not copied into
+reports. `bound_images` records their hashes, sizes, envelope/dimensions and
+file locations (null for the in-memory API), not their pixels.
+
+The following catalogs and labels must be exhaustive, independently supplied,
+and retained with the original output and annotation evidence:
+
+| Location | Shape |
+|---|---|
+| Observation `image` | Null or `{entity_ids, relation_ids, answer_ids}`; each catalog has up to 80 unique IDs |
+| Gold `image` | Null or `{images, entity_ids, relation_ids, question_ids}`; `images` binds every scene image as `{id, sha256}`; the three ID lists can be null |
+| Judgment `image` | Null or `{entities, relations, answers}`; each list can be null |
+| `entities` / `relations` | `{output_id, reference_id}` per prediction; null reference means unmatched; non-null reference matches are one-to-one |
+| `answers` | `{question_id, answer_id, correct}` per reference question; null answer cannot be correct; question and non-null answer IDs are unique |
+
+Entity/relation scores are micro/macro **F1**: numerator `2 * matched`,
+denominator `predictions + reference_items`. Per-scene precision and recall
+are separate. Missing labels make the metric incomplete, not an implicit
+non-match. Explicitly empty predictions with known nonempty references score
+zero; both catalogs empty are not applicable. Question accuracy is independently
+human-marked correct answers / all reference questions. Missing answers may be
+explicitly marked incorrect; missing judgments remain incomplete. Unmapped output
+answers are counted, not silently mapped to favorable references. Empty question
+denominators do not yield a perfect score.
+
+### Citation legality, separate from semantic support
+
+Observation `citations` is null or up to 80 unique `{id, reference_sha256}`
+records. The hash identifies the retained complete raw reference, including its
+resource, location and version; `citation_context_sha256` identifies the retained
+permission/validation snapshot or is null.
+
+Judgment `citation_legality` is null or
+`{context_sha256, evidence_sha256, checks}`. Each check has `citation_id`,
+`reference_sha256`, and four boolean-or-null decisions: `resource_valid`,
+`position_valid`, `version_valid`, `permission_valid`. IDs/hashes must match the
+observed output, the context must match the observation, and any known decision
+requires both context and independent validation-evidence hashes. Raw output,
+input and judgment identities retain the same binding as version 1.
+
+All four decisions must be true for a reference to count as legal. The denominator
+is **all** cataloged citations. Missing/unknown checks or evidence are incomplete,
+and zero references are undefined rather than 100%. Per-rule passed/failed/unknown
+counts remain visible. Legality does not imply semantic support; support/coverage
+still depend only on separate human labels. These are **imported checks**:
+the scorer never calls an owner/permission/resource API or claims it did so.
+Declaring `independent_human` and recording digests cannot prove that the declared
+human work or validation actually occurred.
+
+### Stratification and repeated runs
+
+Version 2 reports the full population and each declared scene's group, split,
+modality, source group, audio-length band and clarity. Length bands are 1–5
+minutes, 15–30 minutes, outside those ranges, unknown, and not-audio, based only
+on supplied duration metadata. No duration is inferred from CER input length.
+All five groups, both splits and all supported modality categories are retained;
+absent categories have zero records and not-applicable metrics/comparisons.
+
+Each stratum uses the same strict denominators, status counts, per-status
+resource ledgers and B0/B1 comparison gates as the whole report. Unsuccessful,
+missing and incompletely annotated records are not removed from their stratum.
+A comparable local subset does not make the entire experiment comparable.
+Different stratification axes overlap; do not sum them as independent scenes.
+`independent_scene_records` counts declared unique scenes, not proof of actual
+independence or recordings collected. `expected_observation_records` includes
+missing scene/variant pairs.
+
+One observation per scene/variant remains the rule; duplicates fail. Repeats
+require separate experiment identities and are not pooled by this small scorer.
+It does not calculate repeat variance, invent extra independent scenes, freeze
+the planned 24/16 split or silently equate zero-cost synthetic vectors with
+provider billing.
+
 ## Scoring and denominators
 
 | Metric | Numerator / denominator and limits |
@@ -186,7 +363,7 @@ fee reconciliation and the actual 40-scene evaluation are still separate work.
 The historical eight smoke fixtures, 80-design registry and previous results
 are not rewritten or counted as model-quality evidence.
 
-## Recorded tool verification
+## Recorded version 1 tool verification
 
 Source `405cef4cb4554a7223677fe71cae5f937768ce4e` was directly self-reviewed
 before execution on Node 24.14.0 / macOS arm64. The review corrected the default
@@ -194,7 +371,7 @@ UTF-8 decoder's BOM removal to preserve the existing strict JSONL rule and
 restricted bounded reads to regular files. This is self-review, not independent
 quality annotation or review.
 
-The combined command above passed **11 scorer + 14 affected foundation tests**,
+The original combined command (without `quality-v2.test.mjs`) passed **11 scorer + 14 affected foundation tests**,
 25 total, with zero failures/skips. It covers distinct micro/macro denominators,
 Unicode/empty/over-100% CER, repeated terminology, unknown/missing labels and
 money, all unsuccessful statuses, empty plans, stale output annotations,
