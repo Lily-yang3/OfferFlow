@@ -1,0 +1,185 @@
+{
+  "schema_version": "offerflow-bounded-reexecution/1",
+  "scope": "Only the 19 designs previously retained as historical rebindings in the V17 index were executed on the product bytes below. This is not a current-version 60/80 pass.",
+  "execution_source": "86aeeb8496f843ab1e0c489c7d319ff1c931ecd2",
+  "product_source": "d15d43602b784c8c78c771995cde018900d1ca5f",
+  "execution_review": "Coordinator directly accepted the bounded 19-design execution, source bindings, raw results, screenshots and owned cleanup.",
+  "final_index_review": "PENDING",
+  "registry": {
+    "file": "evals/deterministic-cases.v1.jsonl",
+    "sha256": "e5c281960fff29cdfd079fc32b9d7fee99d0c2e47d0038c14fe74172b6e16d48",
+    "mutated": false,
+    "designs": 80
+  },
+  "protocol": {
+    "file": "evals/protocol.md",
+    "sha256": "4b781824e832182ecc0ab8f59faaec1ed304b05e1585e9bda27f7d40d10bdef5",
+    "mutated": false
+  },
+  "new_execution_counts": {
+    "unique_designs": 19,
+    "java_designs": 17,
+    "java_recipes": 5,
+    "raw_junit_instances": 39,
+    "unit_instances": 18,
+    "integration_instances": 21,
+    "java_failed_or_skipped_instances": 0,
+    "browser_designs": 2,
+    "browser_case_assertions": 17,
+    "browser_common_checks": 2,
+    "quality_scenes": 0,
+    "external_model_calls": 0,
+    "model_calls": null
+  },
+  "java_runs": [
+    {
+      "recipe": "calendar-rules-unit",
+      "case_ids": ["CONF-001", "CONF-005"],
+      "raw_instances": 8,
+      "status": "passed",
+      "result": {
+        "file": ".cache/verification/remaining-19-2026-12-08/calendar-rules-unit-v1/result.json",
+        "sha256": "4a6fd14745500e657b721578c864ee270f7b5c65c0ff93a2085c1d9c55ddca8a"
+      }
+    },
+    {
+      "recipe": "planning-rules-unit",
+      "case_ids": ["CONF-002", "CONF-003", "CONF-006"],
+      "raw_instances": 10,
+      "status": "passed",
+      "result": {
+        "file": ".cache/verification/remaining-19-2026-12-08/planning-rules-unit-v1/result.json",
+        "sha256": "9bdbf1b73ac00b80c06bb0de114fe7f99d03b33fb092fd92bd7a0669ca41fcfa"
+      }
+    },
+    {
+      "recipe": "calendar-http-integration",
+      "case_ids": ["CONF-004", "CONF-007", "CONF-010", "CONF-011"],
+      "raw_instances": 10,
+      "status": "passed",
+      "result": {
+        "file": ".cache/verification/remaining-19-2026-12-08/calendar-http-integration-v1/result.json",
+        "sha256": "3dbee8aa3bb9d2b048b7f4e57fd2e77496b5f012a441c05d7efc1a7bc1ee937a"
+      }
+    },
+    {
+      "recipe": "jobs-database-integration",
+      "case_ids": ["JOB-001", "JOB-012"],
+      "raw_instances": 3,
+      "status": "passed",
+      "result": {
+        "file": ".cache/verification/remaining-19-2026-12-08/jobs-database-integration-v1/result.json",
+        "sha256": "6c7610aede927e5264c509ffcbef53b71895de2abcc5d643ae725d94355ade12"
+      }
+    },
+    {
+      "recipe": "jobs-rabbit-integration",
+      "case_ids": ["JOB-002", "JOB-003", "JOB-004", "JOB-005", "JOB-006", "JOB-007"],
+      "raw_instances": 8,
+      "status": "passed",
+      "result": {
+        "file": ".cache/verification/remaining-19-2026-12-08/jobs-rabbit-integration-v1/result.json",
+        "sha256": "bc5a63a2a5d80466dc1ce898c32f414fcf7af960ef5e95e1eb0b3c68bcf3965b"
+      }
+    }
+  ],
+  "browser_run": {
+    "case_ids": ["CONF-009", "JOB-009"],
+    "status": "passed",
+    "result": {
+      "file": ".cache/verification/remaining-19-2026-12-08/browser-run-v2/result.json",
+      "sha256": "0f9a88d0d835fcd4b55bfc73d177161e05c12d7e92fea69446f496ce9a973ee8"
+    },
+    "browser_receipt": {
+      "file": ".cache/verification/remaining-19-2026-12-08/browser-run-v2/browser-result.json",
+      "sha256": "a54828c214487aef279e9081ebfdf7311eb7484b3f451bdc49490fccf1ec7fe9"
+    },
+    "direct_review": {
+      "file": ".cache/verification/remaining-19-2026-12-08/browser-review-v2.json",
+      "sha256": "00fc8434b8a2d8b176b81de9e7a0eb4a328244c62a67bcb334455336f3f86e3b"
+    },
+    "package_binding": {
+      "file": ".cache/verification/remaining-19-2026-12-08/browser-package-binding.json",
+      "sha256": "bba5ca17954450f29c692bf53fd7d710175fbf5bec4e50f73321171d0ecbbaa6"
+    },
+    "production_inputs_bound": 271,
+    "reused_dist_files": 35,
+    "loaded_script_responses_bound": 20,
+    "actual_png_screenshots": 5,
+    "viewport_widths": [320, 390, 1280],
+    "database_http_dom_checkpoints": 4,
+    "observed_transport": {
+      "prelogin_401": 1,
+      "expected_stale_version_409": 2,
+      "held_get": "The real older GET was paused at response stage and then cancelled by the client with net::ERR_ABORTED. It was not subsequently delivered and ignored.",
+      "external_browser_requests": 0,
+      "javascript_exceptions": 0,
+      "network_error_free_claim": false
+    },
+    "checkpoint_scope": {
+      "operation": "Production generic cleanup/purge Job",
+      "multi_stage_agent": false,
+      "real_model_chain": false,
+      "fault": "Targeted SQLSTATE 40001 in the fresh owned schema; actual matching job/step log reports CannotAcquireLockException. The SQL trigger text is retained in stdin, not claimed to appear in application logs.",
+      "first_step": "Completed result ID and attempt=1 retained across Worker failure and recovery.",
+      "second_step": "RUNNING with unknown outcome, then RETRY_WAIT/LEASE_EXPIRED, then completed at attempt=2 after explicit fault removal and resume.",
+      "fixture_only": "Ordinary synthetic login, original verification, explicitly simulated DEMO parsing, evidence creation and deletion. No additional DEL-004, JOB-011 or quality-scene pass."
+    },
+    "cleanup": {
+      "file": ".cache/verification/remaining-19-2026-12-08/browser-run-v2/resource-cleanup.json",
+      "sha256": "fdb214f65d2a5d56ab0b922da9f0b8b88d8ef9735554d44299cb67553504add6",
+      "owned_jvms_closed": 4,
+      "chrome_closed": true,
+      "containers_removed": 3,
+      "volumes_removed": 3,
+      "networks_removed": 1,
+      "existing_demo_changed": false
+    }
+  },
+  "preserved_preflight_failures": [
+    {
+      "file": ".cache/verification/remaining-19-2026-12-08/browser-preflight-old-manifest-rejection.json",
+      "sha256": "cae3a3a28c227c95d61a4056c12a953539e7039fcf4cf97093ab4669284b12e6",
+      "scope": "Read-only rejection of an obsolete frontend source manifest; resolved with the later accepted source and exact existing dist, without rebuild or production change."
+    },
+    {
+      "file": ".cache/verification/remaining-19-2026-12-08/browser-run-v1/result.json",
+      "sha256": "7e22517cce22c14b729e3dcf2bd44485c2699226c236d387f090ac0336976152",
+      "exit_code": 1,
+      "browser_designs_executed": 0,
+      "services_created": 0,
+      "scope": "New helper passed TZ=UTC into the unchanged status reader, changing ps timestamp formatting. Only the helper's status environment was corrected and re-reviewed; no identity assertion or original process record was relaxed."
+    }
+  ],
+  "retained_older_execution": {
+    "designs": 41,
+    "source": "78a2335f7a4eec2b35a3be2aba979b51e908aa35",
+    "product_source": "cdb372cadef4337bc96ec1b7b61317e88c130222",
+    "index": {
+      "file": "evals/records/mainline-v17-validation-v1.json",
+      "sha256": "b71dd481746e2c3b3e7704ae5042130cbffba39d8ac54225c0fed23e6363e6ad"
+    },
+    "executed_again_in_this_batch": false,
+    "product_server_web_scripts_all_differ_from_new_source": true,
+    "scope": "Retain the original per-case run and product identities. Do not combine these 41 with the new 19 into a current-version 60-design pass."
+  },
+  "remaining_boundaries": {
+    "authentication_designs_not_admitted": 20,
+    "synthetic_inputs_ready": { "text": 32, "image_png": 8, "audio": 0 },
+    "synthetic_candidate_quality_runs": 0,
+    "ai_reference_labels_independently_human_reviewed": false,
+    "real_audio_and_scene_acceptance": "The real 20 recordings and 40 scenes still require authorized original materials, independent annotations and eligible candidate/provider conditions.",
+    "provider_calls": "Stopped; no new cost permission. Account-specific rate/multiplier and a provable hard bound remain missing. The existing maximum three synthetic-text calls/CNY10 is not expanded.",
+    "other_batches_rerun": false,
+    "production_or_existing_test_sources_changed": false,
+    "new_download_or_pull": false,
+    "github_push_or_pull_request": false,
+    "whole_platform_accepted": false
+  },
+  "private_evidence": {
+    "directory": ".cache/verification/remaining-19-2026-12-08",
+    "index_integrity_receipt": ".cache/verification/remaining-19-2026-12-08/verification.json",
+    "handoff": ".cache/verification/remaining-19-2026-12-08/handoff.json",
+    "boundary": "Local raw evidence is intentionally not committed. A fresh clone lacks these receipts and installed dependencies; this record is not a fresh execution on another machine."
+  }
+}

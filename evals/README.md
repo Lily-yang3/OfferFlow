@@ -535,9 +535,50 @@ seals remain unchanged. JOB-009 keeps its generic cleanup/checkpoint scope;
 no new authentication, model-quality or release acceptance is implied.
 See `task.md` section 40 for raw failures, recovery accounting and packet hashes.
 
+### Historical designs executed on the later product source
+
+[`records/historical-non-auth-validation-v1.json`](records/historical-non-auth-validation-v1.json)
+adds actual execution of the **19 previously historical designs**, without
+rewriting the V17 index or the 80-design registry. Execution source `86aeeb8`
+uses the unchanged product server/web/scripts trees of `d15d436`.
+Five existing Java recipes cover 17 designs with 39 raw instances
+(18 unit, 21 integration); CONF-009 and JOB-009 add two real Chrome scenarios
+with their original 13 + 4 assertions and two shared browser checks.
+The coordinator directly accepted this bounded execution; final index sealing
+is separate.
+
+The **older 41** remain results for product `cdb372c`, not `d15d436`.
+All three product trees differ between those sources. They were not rerun,
+so there is no claim that 60 designs passed on the current product revision.
+The 20 restricted AUTH designs remain unadmitted.
+
+CONF-009 observed real stale-version 409s and preserved drafts. Its paused
+older calendar GET was **cancelled by the client with `net::ERR_ABORTED`**,
+not delivered later and ignored. One pre-login 401 and two expected 409s
+remain in the receipts; zero external browser requests and JavaScript
+exceptions do not mean an error-free network trace.
+JOB-009 is the real generic cleanup/purge Job, **not** a multi-stage Agent:
+four raw SQL/HTTP/DOM checkpoints retain the first result and attempt while
+the second stage recovers at attempt 2. The matched structured failure is
+`CannotAcquireLockException`; the injected SQL message is in the recorded
+stdin, not asserted to appear in application logs. Login, simulated parsing
+and deletion are fixtures, not extra design or model-quality passes.
+
+The new private evidence root is
+`.cache/verification/remaining-19-2026-12-08/`. Its five native run directories
+retain original commands, Surefire XML and seals; `browser-run-v2/` contains
+the real network/body hashes, four SQL checkpoints, five 320/390/1280 PNGs,
+process exits and owned-only cleanup. The failed `browser-run-v1/` stopped
+before creating any service because the new helper's UTC environment changed
+the existing status reader's `ps` time formatting. Only that helper environment
+was fixed, frozen and reviewed again; the old reader and identity assertions
+were not changed. The earlier stale-build-manifest rejection is also retained.
+The existing demonstration, old evidence, supplier restrictions and all quality
+dataset labels remain unchanged. See `task.md` section 50 for commands and limits.
+
 ### Artifact layout and trust boundary
 
-Each new private run contains `started.json`, source/config/mapping/review bytes
+Each native recipe run contains `started.json`, source/config/mapping/review bytes
 under `control/` and `project/`, a source manifest and Git dirty-state evidence,
 preexisting-report inventory, exact commands/environment, version-probe logs,
 runtime/dependency hashes before/after, original `test.stdout`/`test.stderr`,
