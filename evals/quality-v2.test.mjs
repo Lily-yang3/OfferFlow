@@ -10,7 +10,7 @@ import { alignmentBounds, LONG_TRANSCRIPT_LIMITS, longCharacterErrors, normalize
 import { bindQualityImages, boundQualityImages, IMAGE_LIMITS } from './quality-images.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=', 'base64')
+const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==', 'base64')
 const image = { id: 'synthetic-pixel', sha256: sha256(pixel), media_type: 'image/png' }
 const context = sha256('synthetic permission-check context')
 
@@ -98,6 +98,10 @@ test('long global Unicode distance agrees with an independent DP oracle and neve
   assert.equal(longCharacterErrors('e\u0301 \t🙂', 'é🙃').errors, 1)
   const boundary = 'a'.repeat(65) + '🙂'.repeat(63) + 'b'.repeat(65)
   assert.equal(longCharacterErrors(boundary, 'x' + boundary).errors, 1)
+  const asymmetric = vectors()
+  asymmetric.gold[0].reference_text = 'a'.repeat(2051); asymmetric.gold[0].terms = []
+  asymmetric.observations[0].transcript = 'a'
+  assert.equal(score(asymmetric).scenes[0].metrics.cer.value, 2050 / 2051)
   assert.equal([...normalizeLongTranscript('🙂'.repeat(32768))].length, 32768)
   assert.throws(() => normalizeLongTranscript('🙂'.repeat(32769)), /32768 Unicode/)
   assert.throws(() => normalizeLongTranscript(' '.repeat(131073)), /131072 UTF-16/)
