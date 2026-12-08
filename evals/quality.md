@@ -462,3 +462,20 @@ accepted experiment, dependency download, push or deployment was performed.
 Real materials, independent annotations, model outputs and fee conditions for
 the 40-scene evaluation remain separate prerequisites. Tool verification does
 not close that evaluation or freeze the 90%/80%/15% targets.
+
+### Audio metadata classification correction
+
+Coordinator review found that an audio-only review scene with no audio metadata
+was incorrectly assigned to `not_audio` on both audio axes. The one-line fix
+and regression were frozen and author-reviewed at
+`0a0ba81d51157533c284110f3d7da33b07e2bc5f`. The new regression failed against
+the unchanged `8a160c2` production modules (`audio_length`: 0 unknown scenes,
+expected 1), then the affected v1/v2 scorer suites passed **20/20** on the fix.
+The regression also retains success/timeout/missing states, review denominators,
+unknown costs and comparison populations, while text/image and multimodal
+without ASR or audio metadata stay non-audio.
+
+Separate source-bound evidence is retained in
+`.cache/verification/quality-audio-metadata-2026-12-08/`. The initial index and
+its 54 evidence files remained unchanged. The three long-benchmark source
+digests were unchanged, so that measurement was not rerun or relabeled.

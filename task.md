@@ -2794,3 +2794,11 @@ v2 以全局 Unicode Myers 编辑距离处理最多32,768规范化码点，NFC/�
 本批私有原件位于 `.cache/verification/quality-metrics-2026-12-08/`：`review-v1.json`、`verify-v1.mjs`、`execution-v1/started.json` / `result.json`、原始TAP、v1兼容性记录、分离的control/gold/images、CLI双流/回执及 `long-measurement/`。旧批次的PENDING/接受记录、协议和结果未重建或覆盖；新克隆不带这些私有原件，版本化命令可创建新结果。
 
 本轮只完成**评分工具及其有界验证**：真实40场景仍缺对应材料、独立标注、真实输出和费用条件，90%/80%/15%目标仍未冻结；也不替代原AUTH/80或最终平台验收。没有下载、pull、读取真实Key、发供应商请求、执行原受阻AUTH、重跑已接受性能/媒体/恢复批次、启停当前演示、推送、PR或公网部署。
+
+### 48.5 复核修订：音频元数据缺失的分层归属
+
+协调者复核发现：`modality=audio`、仅启用review且`audio=null`的合法场景，被`audioLength`首个分支误当作非音频，连带影响清晰度轴。最小修复只在该分支排除明确的audio模态，使两轴保留unknown；text/image无音频及multimodal无ASR/音频元数据仍为not_audio，不凭多模态名称推测音频存在。
+
+修复、一个定向回归和合同说明冻结于 `0a0ba81d51157533c284110f3d7da33b07e2bc5f`，直接自审后执行。新回归配合 `8a160c269738432e07bede28f45e9a02bd712017` 原生产模块，在独立本地副本实际退出1：audio_length的unknown场景数为0而预期1（1项、0通过、1失败）。修复版本的两个相关评分器测试文件实际 **20/20**（9项v2、11项v1），无失败/取消/跳过；回归同时核对两轴的成功/超时/缺失状态、review分母、未知费用与比较人口，及无音频模态边界。
+
+本次新执行源、审查、4份原生产模块与1份新测试副本、两条命令的原始双流/回执和result单独保存在 `.cache/verification/quality-audio-metadata-2026-12-08/`。前后核对初交付索引及54份原件摘要均未变，临时测试目录恢复；不覆盖原PENDING。长文本测量的 `quality-benchmark.mjs` / `quality-text.mjs` / `contracts.mjs` 三个源码摘要未变，未重跑或改标旧测量；基础14项、原80、性能/媒体/恢复、AUTH、供应商和演示均未执行。本修订仍不是整体接受或真实40场景完成。
