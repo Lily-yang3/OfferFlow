@@ -285,6 +285,10 @@ Version 2 reports the full population and each declared scene's group, split,
 modality, source group, audio-length band and clarity. Length bands are 1–5
 minutes, 15–30 minutes, outside those ranges, unknown, and not-audio, based only
 on supplied duration metadata. No duration is inferred from CER input length.
+An explicit `audio` scene with `audio: null` belongs to `unknown` on both audio
+axes, even when it requests only review metrics. Missing metadata does not make
+it non-audio. Text/image scenes without audio remain `not_audio`; a `multimodal`
+label alone also does not establish audio without ASR metrics or audio metadata.
 All five groups, both splits and all supported modality categories are retained;
 absent categories have zero records and not-applicable metrics/comparisons.
 

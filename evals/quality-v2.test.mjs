@@ -205,6 +205,50 @@ test('every stratum retains its population, failures, missing runs and unknown c
   assert.equal(score(batch).strata.audio_length.unknown.independent_scene_records, 1)
 })
 
+test('audio review without metadata remains unknown without losing stratum states or denominators', () => {
+  const batch = vectors(), scene = batch.manifest.scenes[0]
+  scene.metrics = ['review']; scene.audio = null
+  const failed = batch.observations.find(row => row.scene_id === scene.id && row.variant === 'B1')
+  failed.status = 'timeout'; failed.error_code = 'SYNTHETIC_TIMEOUT'; failed.cost = null
+  let result = score(batch)
+  for (const axis of ['audio_length', 'audio_clarity']) {
+    const unknown = result.strata[axis].unknown
+    assert.equal(unknown.independent_scene_records, 1, axis)
+    assert.equal(result.strata[axis].not_audio.independent_scene_records, 1, axis)
+    assert.deepEqual(unknown.summaries, result.strata.modality.audio.summaries)
+    assert.equal(unknown.summaries.B0.expected_records, 1)
+    assert.equal(unknown.summaries.B0.statuses.success, 1)
+    assert.equal(unknown.summaries.B0.metrics.support.scored_subset.denominator, 1)
+    assert.equal(unknown.summaries.B0.metrics.coverage.scored_subset.denominator, 1)
+    assert.equal(unknown.summaries.B1.expected_records, 1)
+    assert.equal(unknown.summaries.B1.statuses.timeout, 1)
+    assert.equal(unknown.summaries.B1.metrics.support.applicable_records, 1)
+    assert.equal(unknown.summaries.B1.metrics.support.states.execution_failed, 1)
+    assert.equal(unknown.summaries.B1.metrics.support.micro, null)
+    assert.equal(unknown.summaries.B1.ledger_by_status.timeout.cost.unknown_currency_records, 1)
+    assert.equal(unknown.comparison.expected_pairs, 1)
+    assert.equal(unknown.comparison.status, 'not_comparable')
+  }
+  batch.observations = batch.observations.filter(row => row.scene_id !== scene.id || row.variant !== 'B0')
+  batch.gold[0].judgments = batch.gold[0].judgments.filter(row => row.variant !== 'B0')
+  result = score(batch)
+  for (const axis of ['audio_length', 'audio_clarity']) {
+    const missing = result.strata[axis].unknown.summaries.B0
+    assert.equal(missing.expected_records, 1)
+    assert.equal(missing.statuses.not_run, 1)
+    assert.equal(missing.metrics.coverage.states.not_run, 1)
+  }
+  for (const modality of ['text', 'image', 'multimodal']) {
+    scene.modality = modality
+    const nonAudio = score(batch)
+    for (const axis of ['audio_length', 'audio_clarity']) {
+      assert.equal(nonAudio.strata[axis].unknown.independent_scene_records, 0, modality)
+      assert.equal(nonAudio.strata[axis].not_audio.independent_scene_records, 2, modality)
+      assert.deepEqual(nonAudio.strata[axis].not_audio.summaries, nonAudio.summaries)
+    }
+  }
+})
+
 test('v2 rejects split leakage, mixed versions and repeated observations; comparisons keep all condition gates', () => {
   let batch = vectors()
   batch.manifest.scenes[1].source_group = batch.manifest.scenes[0].source_group

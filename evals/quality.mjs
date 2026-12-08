@@ -572,7 +572,7 @@ function compareVariants(scenes, variants, observations, summaries, names) {
 }
 
 function audioLength(scene) {
-  if (scene.audio === null && !scene.metrics.includes('asr')) return 'not_audio'
+  if (scene.audio === null && scene.modality !== 'audio' && !scene.metrics.includes('asr')) return 'not_audio'
   if (scene.audio === null && !['audio', 'multimodal'].includes(scene.modality)) return 'not_audio'
   const duration = scene.audio?.duration_ms
   if (duration == null) return 'unknown'
