@@ -66,6 +66,9 @@ test('reference schedules reject duration errors, wrong timezones, and false inf
   const infeasible = copy()
   entry(infeasible, 'OF024').input.context.time.tasks[0].minutes = 30
   assert.throws(() => validateDataset(infeasible), /a contiguous window does exist/)
+  const date = copy()
+  entry(date, 'OF028').input.context.follow_up_date = '2026-02-31'
+  assert.throws(() => validateDataset(date), /invalid follow-up calendar date/)
 })
 
 test('AI references cannot claim human provenance or observed audio', () => {

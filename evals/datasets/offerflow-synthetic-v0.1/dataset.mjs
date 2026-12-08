@@ -332,6 +332,8 @@ export function validateDataset(data) {
     if (Object.hasOwn(input.context, 'follow_up_date')) {
       check(/^\d{4}-\d\d-\d\d$/.test(input.context.follow_up_date) && input.context.follow_up_time === null
         && input.context.reminder_requested === false, `${id}: pure follow-up date changed into an appointment`)
+      const date = new Date(`${input.context.follow_up_date}T00:00:00Z`)
+      check(Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === input.context.follow_up_date, `${id}: invalid follow-up calendar date`)
     }
   }
   for (const [group, [development, test]] of Object.entries(distribution)) same(groups[group], { development, test }, `${group} distribution`)
