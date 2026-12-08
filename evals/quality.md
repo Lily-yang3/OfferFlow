@@ -393,3 +393,68 @@ clone. The synthetic scored report SHA256 is
 the incomplete report SHA256 is
 `dd5e3a4ab0e1269cdf65f494ddb999fa53011d3500c08635737b1c34b1ed2426`.
 These identify tool verification artifacts, **not real model-quality results**.
+
+## Recorded version 2 tool verification
+
+The extension was frozen at `6bb6431b08a39860e2947f3fd588e196f36513fe`,
+directly author-reviewed, and corrected/refrozen at
+`d38c9e7ebc27f66a8eeef555d6b217b6272bb115` before execution. Review replaced
+an unverified PNG literal with a locally generated, CRC-correct 1x1 RGBA image
+and added the asymmetric long-reference CER denominator assertion. The reviewed
+verification helper also preserves any pre-existing temporary files rather than
+assuming it owns them. This is self-review, not independent review/annotation.
+
+On 2026-12-08 UTC, the combined targeted command passed **33 tests**: 8 new v2,
+11 v1 scorer and 14 affected foundation tests, with zero failures, cancellations
+or skips. The v2 groups cover an independent DP cross-check of all 1,600 small
+Unicode string pairs, cross-boundary global edits, text/work limits, image
+matching/missing labels and actual byte binding, separate citation decisions,
+stratum populations and unknown ledgers, split/condition gates, and private CLI
+output. Framework tests are not executions of the original 80 business designs.
+
+The retained v1 input files were scored without writing them; the full pure
+result is exactly equal to the historical v1 report after removing only file
+provenance/runtime fields. Its original report digest above remains unchanged.
+One additional **synthetic** v2 CLI vector retained actual exits **0 / 2 / 1 / 1**:
+scored, missing image bytes, text supplied as an image, and existing output.
+The invalid image produced no report; the existing report was unchanged.
+All current source/input/report bindings and private output modes were checked.
+The local macOS system decoder converted the synthetic PNG to a 1x1 JPEG,
+which the image binder also accepted. This is not a real image-question scene
+or a claim that the scorer itself decodes arbitrary images.
+
+The two sequential maximum-length measurements used Node 24.14.0 / V8
+13.6.233.17-node.41, Darwin 27.0.0 arm64, Apple M4, 10 logical CPUs and 24 GiB
+physical memory. There was no core affinity or machine-wide isolation. Each
+child had the documented 30-second timeout and 256 MiB V8 old-space cap:
+
+| Synthetic input, reference / hypothesis code points | Exact edits | Normalize + distance, ms | Generation + scoring, ms | CPU user / system, ms | Sampled process peak RSS, KiB |
+|---|---:|---:|---:|---:|---:|
+| Disjoint alphabets, 32,768 / 32,768 | 32,768 | 215.940 | 225.437 | 221.425 / 41.583 | 262,192 |
+| One global middle insertion, 32,767 / 32,768 | 1 | 398.020 | 404.976 | 395.414 / 40.472 | 262,416 |
+
+Both children exited 0 with empty stderr and unchanged sources. The peak RSS
+values are approximately **256.047 / 256.266 MiB**, slightly above 256 MiB:
+the old-space flag is **not** a total-memory limit. Process CPU includes runtime/GC
+work and can exceed wall time. These are single cold observations of specified
+synthetic cases, not a distribution, a universal worst case, real ASR quality,
+15–30-minute audio execution or an application performance result.
+
+Private local evidence is in `.cache/verification/quality-metrics-2026-12-08/`:
+`review-v1.json`, the retained `verify-v1.mjs`, and `execution-v1/` with raw TAP,
+separate control/gold/images, CLI streams/receipts, v1 compatibility record and
+`long-measurement/` with raw per-child results and input-generation recipes/hashes.
+The scorer and resource-measurement execution had no unexpected failure;
+expected incomplete/rejected cases remain in the record. A subsequent document
+check had a false negative: unanchored section splitting matched a subheading
+and cut off the measured table. The checker now anchors level-two headings;
+its original stdin source/error and the corrected checker are retained.
+No scorer assertion, code or measurement changed or reran for that correction.
+These ignored artifacts are not included in a new clone.
+The versioned test and benchmark commands above can create new results locally.
+
+No supplier call, real key, application service change, AUTH recipe, previous
+accepted experiment, dependency download, push or deployment was performed.
+Real materials, independent annotations, model outputs and fee conditions for
+the 40-scene evaluation remain separate prerequisites. Tool verification does
+not close that evaluation or freeze the 90%/80%/15% targets.
