@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<rect width="1400" height="900" fill="#f7faf8"/>
+<g font-family="PingFang SC,Helvetica,Arial,sans-serif" fill="#19382e">
+<text x="40" y="52" font-size="30" font-weight="600">日程图：跨泳道时间关系</text>
+<text id="caption" x="40" y="88" font-size="18" fill="#4a6259">2026-12-15 · Asia/Shanghai · 区间[start,end)；绿=端点衔接，红=时间交叠</text>
+<line x1="140" x2="140" y1="160" y2="760" stroke="#d4e4da" stroke-dasharray="5 6"/>
+<text x="140" y="145" font-size="20" text-anchor="middle">9:00</text>
+<line x1="540" x2="540" y1="160" y2="760" stroke="#d4e4da" stroke-dasharray="5 6"/>
+<text x="540" y="145" font-size="20" text-anchor="middle">10:00</text>
+<line x1="940" x2="940" y1="160" y2="760" stroke="#d4e4da" stroke-dasharray="5 6"/>
+<text x="940" y="145" font-size="20" text-anchor="middle">11:00</text>
+<line x1="1340" x2="1340" y1="160" y2="760" stroke="#d4e4da" stroke-dasharray="5 6"/>
+<text x="1340" y="145" font-size="20" text-anchor="middle">12:00</text>
+<polyline id="E1" points="340,270 340,215 740,215 740,270" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="740,270 746,256 734,256" fill="#28725b"/>
+<polyline id="E2" points="340,370 340,450 540,450 540,600" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="540,600 546,586 534,586" fill="#a94a39"/>
+<polyline id="E3" points="740,370 740,500 800,500 800,650 740,650" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="740,650 754,656 754,644" fill="#a94a39"/>
+<polyline id="E4" points="740,270 740,245 1040,245 1040,270" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1040,270 1046,256 1034,256" fill="#28725b"/>
+<rect x="468" y="178" width="144" height="28" rx="4" fill="#f7faf8"/>
+<text x="540" y="200" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E1 10:00相接</text>
+<rect x="240.5" y="408" width="179" height="28" rx="4" fill="#f7faf8"/>
+<text x="330" y="430" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E2 09:30—10:00</text>
+<rect x="785.5" y="458" width="179" height="28" rx="4" fill="#f7faf8"/>
+<text x="875" y="480" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E3 10:00—10:30</text>
+<rect x="998" y="208" width="144" height="28" rx="4" fill="#f7faf8"/>
+<text x="1070" y="230" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E4 11:00相接</text>
+<g id="N1"><rect x="140" y="270" width="400" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="340" y="313" text-anchor="middle" font-size="23" font-weight="600">N1 面试A</text>
+<text x="340" y="343" text-anchor="middle" font-size="19" font-weight="400">09:00 — 10:00</text>
+</g>
+<g id="N2"><rect x="540" y="270" width="400" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="740" y="313" text-anchor="middle" font-size="23" font-weight="600">N2 面试B</text>
+<text x="740" y="343" text-anchor="middle" font-size="19" font-weight="400">10:00 — 11:00</text>
+</g>
+<g id="N3"><rect x="340" y="600" width="400" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="540" y="643" text-anchor="middle" font-size="23" font-weight="600">N3 准备C</text>
+<text x="540" y="673" text-anchor="middle" font-size="19" font-weight="400">09:30 — 10:30</text>
+</g>
+<g id="N4"><rect x="940" y="270" width="200" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1040" y="313" text-anchor="middle" font-size="23" font-weight="600">N4 课程D</text>
+<text x="1040" y="343" text-anchor="middle" font-size="19" font-weight="400">11:00 — 11:30</text>
+</g>
+<text x="40" y="880" font-size="15" fill="#5b6d64">AI原创虚构图 · 未经独立人工标注 · 仅作合成题设，不是系统运行证据</text>
+</g></svg>

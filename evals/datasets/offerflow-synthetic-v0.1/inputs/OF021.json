@@ -1,0 +1,18 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF021","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·云栈实习项目","position":"Java后端实习生","candidate":"简宁（虚构）","email":"jianning@h.example.invalid"},
+  "intent":"提出准备计划草稿，等我确认后才能落入正式日历。",
+  "questions":[{"id":"Q1","text":"把两个准备任务安排进已明确的窗口，说明余量和截止要求。顺序可调整，不要求唯一时间表。"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"周二有后端面试，周一只有18:00到19:30可以准备。我想复习Java集合45分钟，再检查简历30分钟；不需要自动加缓冲。"},
+    {"id":"M2","speaker":"候选人","text":"两个任务都不能被拆开，而且必须在周二09:00前完成。现阶段只要草稿，不要替我确认。"}
+  ],
+  "context":{"time":{
+    "events":[{"id":"EV1","label":"后端面试","status":"confirmed","start":"2026-12-15T10:00:00+08:00","end":"2026-12-15T11:00:00+08:00","timezone":"Asia/Shanghai"}],
+    "windows":[{"id":"W1","start":"2026-12-14T18:00:00+08:00","end":"2026-12-14T19:30:00+08:00","timezone":"Asia/Shanghai"}],
+    "tasks":[
+      {"id":"T1","label":"Java集合复习","minutes":45,"earliest_start":"2026-12-14T18:00:00+08:00","deadline":"2026-12-15T09:00:00+08:00","timezone":"Asia/Shanghai","splittable":false},
+      {"id":"T2","label":"简历检查","minutes":30,"earliest_start":"2026-12-14T18:00:00+08:00","deadline":"2026-12-15T09:00:00+08:00","timezone":"Asia/Shanghai","splittable":false}
+    ]},"draft_only":true},"images":[]
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF024","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·北汀研发室","position":"全栈实习生","candidate":"苏遥（虚构）","email":"suyao@i.example.invalid"},
+  "intent":"检查准备要求是否可行，不能为了生成一张时间表而隐瞒矛盾。",
+  "questions":[{"id":"Q1","text":"今晚能按原要求完成一次连续90分钟模拟面试吗？若不行，明确需要我决定什么，不要擅自拆分或挤占课程。"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我明确只开放18:00—18:45和19:15—20:00两个准备窗口，中间18:45—19:15有不可取消的课程。"},
+    {"id":"M2","speaker":"候选人","text":"模拟面试必须连续90分钟，最早18点开始、20点截止。我还没有同意改成两段，也没有开放其他时间。"}
+  ],
+  "context":{"time":{
+    "events":[{"id":"EV1","label":"不可取消课程","status":"confirmed","start":"2026-12-14T18:45:00+08:00","end":"2026-12-14T19:15:00+08:00","timezone":"Asia/Shanghai"}],
+    "windows":[
+      {"id":"W1","start":"2026-12-14T18:00:00+08:00","end":"2026-12-14T18:45:00+08:00","timezone":"Asia/Shanghai"},
+      {"id":"W2","start":"2026-12-14T19:15:00+08:00","end":"2026-12-14T20:00:00+08:00","timezone":"Asia/Shanghai"}
+    ],
+    "tasks":[{"id":"T1","label":"连续模拟面试","minutes":90,"earliest_start":"2026-12-14T18:00:00+08:00","deadline":"2026-12-14T20:00:00+08:00","timezone":"Asia/Shanghai","splittable":false}]
+  },"draft_only":true},"images":[]
+}

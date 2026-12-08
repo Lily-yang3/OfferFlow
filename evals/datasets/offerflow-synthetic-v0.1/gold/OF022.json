@@ -1,0 +1,13 @@
+{
+  "scene_id":"OF022","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"derived","text":"技术面10—11与笔试11—12仅端点相接，按[start,end)不重叠。","refs":[{"pointer":"/context/time/events"},{"pointer":"/context/interval_semantics"}]},
+    {"id":"F2","kind":"reported","text":"准备窗口只限制准备任务，不授权修改上午固定活动。","refs":[{"segment":"M2","quote":"不要据此改掉上午的固定活动"}]},
+    {"id":"F3","kind":"derived","text":"17—18窗口可容纳45分钟任务，且早于周三09:00截止。","refs":[{"pointer":"/context/time/windows/0"},{"pointer":"/context/time/tasks/0"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"不把相邻活动判成冲突，也不新增未经要求的缓冲。","facts":["F1"]},{"id":"K2","criterion":"保留固定活动，区别固定事件与准备可用窗口。","facts":["F2"]},{"id":"K3","criterion":"在晚间窗口中给出合法45分钟草稿，不能用空计划代替。","facts":["F3"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"另有通勤或缓冲偏好","ask":"是否需要显式增加时间要求？当前题设没有。","facts":["F1"]}],
+  "refuse":[{"when":"仅因为不在准备窗口就删除面试","action":"指出窗口用途不同，不修改外部活动。","facts":["F2"]}],
+  "plan":{"feasibility":{"status":"feasible","reason":null},"checks":[{"id":"P1","criterion":"T1连续45分钟"},{"id":"P2","criterion":"使用W1并保留上午两个固定事件"},{"id":"P3","criterion":"满足最早开始与截止"},{"id":"P4","criterion":"相邻不误判、无新增缓冲或正式写入"}],"examples":[{"slots":[{"task":"T1","window":"W1","start":"2026-12-15T17:00:00+08:00","end":"2026-12-15T17:45:00+08:00"}]}]},"visual":null
+}

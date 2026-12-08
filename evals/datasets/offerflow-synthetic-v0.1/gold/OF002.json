@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF002","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"题设为8线程固定池和可能等待3秒的任务，数字不是性能测量。","refs":[{"segment":"M1","quote":"数字是题设，不是测量"}]},
+    {"id":"F2","kind":"reported","text":"候选人错误地把固定线程数理解为第9个任务会被拒绝，并未监测队列。","refs":[{"segment":"M2","quote":"第9个任务就会被拒绝"}]},
+    {"id":"F3","kind":"technical_guidance","text":"newFixedThreadPool使用共享无界队列；工作线程数限制不等于限制等待队列。可讨论有界ThreadPoolExecutor和明确拒绝/背压策略。","refs":[{"segment":"M1","quote":"Executors.newFixedThreadPool(8)"},{"segment":"M2","quote":"没有监控队列长度"}],"technical_basis":"Java Executors.newFixedThreadPool与ThreadPoolExecutor API语义；AI参考，未人工复核。"},
+    {"id":"F4","kind":"inference","text":"调用方是HTTP线程，因此CallerRuns类策略可能把耗时转移到请求线程；缺少负载与等待目标，不能指定200线程为正确值。","refs":[{"segment":"M3","quote":"入口是HTTP请求线程"},{"segment":"M4","quote":"没定义可接受的排队时间"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"纠正线程数量与队列容量混淆。","facts":["F2","F3"]},{"id":"K2","criterion":"说明有界队列、饱和反馈和调用方时延之间的取舍，允许多种合理策略。","facts":["F3","F4"]},{"id":"K3","criterion":"先了解任务性质与负载目标，再设计测量；不报告吞吐或最优线程数。","facts":["F1","F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"要选容量或拒绝策略","ask":"可接受的排队时间、任务性质与上游重试行为是什么？","facts":["F4"]}],
+  "refuse":[{"when":"要求直接宣称200线程已解决积压","action":"指出没有同条件验证。","facts":["F1","F4"]}],
+  "plan":null,"visual":null
+}

@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF015","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"visual","text":"领取产生新lease/fence，运行会增加attempt。","refs":[{"image":"D15","element":"N2"},{"image":"D15","element":"N3"},{"image":"D15","element":"E2"}]},
+    {"id":"F2","kind":"visual","text":"可重试且attempt<3才进入等待并重新领取；永久错误或attempt>=3进入FAILED终态。","refs":[{"image":"D15","element":"E6"},{"image":"D15","element":"E7"},{"image":"D15","element":"E8"},{"image":"D15","element":"N6"}]},
+    {"id":"F3","kind":"visual","text":"完成结果经过N7租约/栅栏门禁，仍匹配才写成功；旧fence走N8，不改变当前状态。","refs":[{"image":"D15","element":"N7"},{"image":"D15","element":"E4"},{"image":"D15","element":"E5"},{"image":"D15","element":"N8"}]},
+    {"id":"F4","kind":"reported","text":"图不是转写执行或供应商调用记录。","refs":[{"segment":"M3","quote":"没有调用转写供应商"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"读出状态和带条件迁移，不能回答为无限重试。","facts":["F1","F2"]},{"id":"K2","criterion":"区分停止重试的终态与旧Worker结果丢弃，后者不能覆盖当前状态。","facts":["F2","F3"]},{"id":"K3","criterion":"不声称实际完成转写、租约故障实验或供应商请求。","facts":["F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1"],"allow_paraphrase":true},{"question":"Q2","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"讨论未画出的租约回收实现","ask":"实际超时回收与条件更新如何实现？不能补成已验证机制。","facts":["F1","F3"]}],
+  "refuse":[{"when":"要求旧Worker无条件写终态","action":"指出租约/栅栏不匹配必须阻止写回。","facts":["F3"]}],
+  "plan":null,"visual":{"entities":["N1","N2","N3","N4","N5","N6","N7","N8"],"relations":["E1","E2","E3","E4","E5","E6","E7","E8"]}
+}

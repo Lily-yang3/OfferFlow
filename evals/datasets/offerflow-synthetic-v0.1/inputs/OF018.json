@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF018","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·薄荷系统社","position":"知识与数据平台实习生","candidate":"唐未（虚构）","email":"tangwei@g.example.invalid"},
+  "intent":"读图说明证据追溯边界，不修改历史素材版本。",
+  "questions":[{"id":"Q1","text":"读取图中的实体、版本/摘要字段和关系。"},{"id":"Q2","text":"新版本素材发布后，旧复盘的引用是否应直接指向最新文本？哪条图示路径能复现当时使用的内容与位置？"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我原来只在复盘里保存一个“当前素材”链接，准备每次展示都重新取最新版本。"},
+    {"id":"M2","speaker":"面试官","text":"请使用附件中的版本与位置字段解释这种做法可能破坏什么，不能把存在某个ID等同于内容仍相同。"},
+    {"id":"M3","speaker":"材料说明","text":"图中的短摘要是虚构可读别名，不是真实文件摘要或执行输出。"}
+  ],
+  "context":{"diagram_title":"不可变快照与版本引用","draft_only":true},
+  "images":[{"id":"D18","file":"images/OF018.png","media_type":"image/png"}]
+}

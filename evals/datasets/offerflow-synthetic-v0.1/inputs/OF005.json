@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF005","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·折纸服务工作室","position":"Java全栈实习生","candidate":"周禾（虚构）","email":"zhouhe@b.example.invalid"},
+  "intent":"复盘创建接口的重试设计，仅提出方案，不调用真实API。",
+  "questions":[{"id":"Q1","text":"客户端超时后如何安全重试创建投递？同一个幂等键换了请求内容应怎样处理？"}],
+  "segments":[
+    {"id":"M1","speaker":"虚构日志","text":"请求 owner=A、key=K7 创建投递。服务端事务已提交记录APP42，但响应在网络中丢失；客户端只看见超时。"},
+    {"id":"M2","speaker":"候选人","text":"我说超时等于没创建成功，重试时生成新key再发一次即可。"},
+    {"id":"M3","speaker":"面试官","text":"另一个请求仍用K7，却把岗位从后端实习改成测试实习。还要考虑别的用户恰好用了同名key。"},
+    {"id":"M4","speaker":"候选人","text":"我的草稿只在内存缓存key，没有把请求摘要和最终响应与业务提交绑定。"}
+  ],
+  "context":{"tenant":"虚构owner-A","original_application":"APP42","draft_only":true},"images":[]
+}

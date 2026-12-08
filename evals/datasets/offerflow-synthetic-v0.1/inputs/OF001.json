@@ -1,0 +1,16 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF001","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·栖木实验室","position":"Java后端实习生","candidate":"林青（虚构）","email":"linqing@a.example.invalid"},
+  "intent":"生成可编辑面试复盘，区分已知事实、诊断假设和下一步；不执行系统写入。",
+  "questions":[{"id":"Q1","text":"我对内存增长的解释有哪些证据和缺口？给出两步有顺序的排查建议，不替我编造性能成绩。"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我在虚构课程项目里用 static HashMap 缓存每次请求的完整 JSON，key 是随机请求号，没有过期或大小上限。"},
+    {"id":"M2","speaker":"面试官","text":"你观察到的是什么？对象是否仍可达，能从GC日志直接确认吗？"},
+    {"id":"M3","speaker":"候选人","text":"演示机堆使用持续上升，发生几次 Full GC 后仍没明显下降；我当时说换成G1就一定能解决。"},
+    {"id":"M4","speaker":"候选人","text":"我还没有保留堆转储、对象直方图或压测记录；没有真实吞吐或延迟数据。"},
+    {"id":"M5","speaker":"面试官","text":"先说明你如何定位保留对象与引用链，再谈缓存生命周期，不能只换收集器。"}
+  ],
+  "context":{"project":"虚构课程项目：投递记录查询","session_at":"2026-12-13T03:00:00Z","draft_only":true},
+  "images":[]
+}

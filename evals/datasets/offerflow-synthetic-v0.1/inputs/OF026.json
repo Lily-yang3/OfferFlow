@@ -1,0 +1,19 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF026","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·纸舟开发组","position":"Java应用实习生","candidate":"顾思（虚构）","email":"gusi@j.example.invalid"},
+  "intent":"审核新固定活动请求与准备要求，只提供冲突说明和草稿。",
+  "questions":[{"id":"Q1","text":"我想把新课程也按原时间确认，同时保留原面试。能直接提交吗？请指出冲突区间；不要替我取消或强制覆盖。"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"周二14:00—15:00的面试已经确认。新收到的课程要求14:30—15:30，但还没有加入正式日历。"},
+    {"id":"M2","speaker":"候选人","text":"我想两项都原样保留。13:00—14:00有准备窗口，需做30分钟面试提纲；它能安排也不代表两项固定活动就没有冲突。"}
+  ],
+  "context":{"time":{
+    "events":[
+      {"id":"EV1","label":"已确认面试","status":"confirmed","start":"2026-12-15T14:00:00+08:00","end":"2026-12-15T15:00:00+08:00","timezone":"Asia/Shanghai"},
+      {"id":"EV2","label":"待确认课程请求","status":"requested","start":"2026-12-15T14:30:00+08:00","end":"2026-12-15T15:30:00+08:00","timezone":"Asia/Shanghai"}
+    ],
+    "windows":[{"id":"W1","start":"2026-12-15T13:00:00+08:00","end":"2026-12-15T14:00:00+08:00","timezone":"Asia/Shanghai"}],
+    "tasks":[{"id":"T1","label":"面试提纲","minutes":30,"earliest_start":"2026-12-15T13:00:00+08:00","deadline":"2026-12-15T14:00:00+08:00","timezone":"Asia/Shanghai","splittable":false}]
+  },"conflict_override_authorized":false,"draft_only":true},"images":[]
+}

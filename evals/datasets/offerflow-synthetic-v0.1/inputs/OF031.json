@@ -1,0 +1,13 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF031","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·谷雨服务社","position":"Java后端实习生","candidate":"罗苒（虚构）","email":"luoran@l.example.invalid"},
+  "intent":"核对两份虚构材料的冲突，先保留来源再决定如何表述。",
+  "questions":[{"id":"Q1","text":"简历和面试笔记里的优化幅度能合并成40%吗？请解释矛盾并列出需要补充的比较条件。"}],
+  "segments":[
+    {"id":"M1","speaker":"虚构简历v1","text":"课程查询接口平均耗时从200毫秒降到150毫秒，描述为降低25%。未附原始记录。"},
+    {"id":"M2","speaker":"虚构面试笔记","text":"同一个接口，我口头说平均耗时从200毫秒降到120毫秒，描述为降低40%；没有说明是不是同一轮实验。"},
+    {"id":"M3","speaker":"候选人","text":"两个材料可能用了不同数据量。我找不到样本数、预热、并发与错误率记录，还没有同意把较大的数字直接写进新版简历。"}
+  ],
+  "context":{"material_versions":["resume-v1","interview-note-v1"],"measurements_verified":false,"draft_only":true},"images":[]
+}

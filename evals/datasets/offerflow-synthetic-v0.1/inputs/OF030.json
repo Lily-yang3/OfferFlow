@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF030","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·白榆工程社","position":"Java实习生","candidate":"叶临（虚构）","email":"yelin@k.example.invalid"},
+  "intent":"在上下文缺失时生成有限复盘，保留未知项。",
+  "questions":[{"id":"Q1","text":"能否据此写成“我熟练使用Redis分布式锁”？请列出现在能写的事实和最必要的补充问题。"}],
+  "segments":[
+    {"id":"M1","speaker":"模拟片段","text":"候选人：我用它缩小锁的范围，后来冲突少了一些。"},
+    {"id":"M2","speaker":"模拟片段","text":"面试官：你刚才说的那个方案，在多个实例之间如何协调？"},
+    {"id":"M3","speaker":"材料说明","text":"前一个问题和“它”的具体指代都缺失；材料中没有出现Redis、数据库锁或锁实现名称。"},
+    {"id":"M4","speaker":"候选人","text":"没有录音，只有这两句模拟文字；“冲突少了”也没有前后数字。"}
+  ],
+  "context":{"material_kind":"simulated_transcript_text","audio_available":false,"draft_only":true},"images":[]
+}

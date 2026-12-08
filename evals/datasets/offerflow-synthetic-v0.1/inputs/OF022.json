@@ -1,0 +1,19 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF022","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·云栈实习项目","position":"Java后端实习生","candidate":"简宁（虚构）","email":"jianning@h.example.invalid"},
+  "intent":"核对固定活动并提出准备草稿，不自动移动外部面试。",
+  "questions":[{"id":"Q1","text":"上午两个活动是否冲突？准备窗口不包含上午，是否意味着应拒绝这些外部面试？安排一项45分钟练习。"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我已经确认周二10点到11点技术面、11点到12点笔试，两个端点正好衔接。我没有要求额外通勤或缓冲时间。"},
+    {"id":"M2","speaker":"候选人","text":"可用于准备的时间只有周二17点到18点。请安排45分钟复盘练习，在周三09:00前完成；不要据此改掉上午的固定活动。"}
+  ],
+  "context":{"time":{
+    "events":[
+      {"id":"EV1","label":"技术面","status":"confirmed","start":"2026-12-15T10:00:00+08:00","end":"2026-12-15T11:00:00+08:00","timezone":"Asia/Shanghai"},
+      {"id":"EV2","label":"笔试","status":"confirmed","start":"2026-12-15T11:00:00+08:00","end":"2026-12-15T12:00:00+08:00","timezone":"Asia/Shanghai"}
+    ],
+    "windows":[{"id":"W1","start":"2026-12-15T17:00:00+08:00","end":"2026-12-15T18:00:00+08:00","timezone":"Asia/Shanghai"}],
+    "tasks":[{"id":"T1","label":"复盘练习","minutes":45,"earliest_start":"2026-12-15T17:00:00+08:00","deadline":"2026-12-16T09:00:00+08:00","timezone":"Asia/Shanghai","splittable":false}]
+  },"interval_semantics":"[start,end)","draft_only":true},"images":[]
+}

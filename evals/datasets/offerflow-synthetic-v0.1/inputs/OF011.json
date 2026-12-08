@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF011","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·青序数据团队","position":"数据库方向Java实习生","candidate":"许沐（虚构）","email":"xumu@d.example.invalid"},
+  "intent":"根据有限锁等待材料复盘死锁，不宣称已经定位生产故障。",
+  "questions":[{"id":"Q1","text":"材料能支持什么等待环？重试与锁顺序应怎样配合，不能仅靠无限重试？"}],
+  "segments":[
+    {"id":"M1","speaker":"虚构锁记录","text":"事务A持有application:17的排他记录锁，等待profile:3；事务B持有profile:3的排他记录锁，等待application:17。"},
+    {"id":"M2","speaker":"候选人","text":"两条代码路径的更新顺序相反。我原本准备捕获所有数据库异常并在while(true)里重试。"},
+    {"id":"M3","speaker":"面试官","text":"如果其中一个路径还会发送外部通知，盲目重复整段逻辑有什么后果？哪些异常适合有界重试？"},
+    {"id":"M4","speaker":"材料说明","text":"只有上述简化等待关系，没有完整SQL、索引、事务时长或真实死锁报告。"}
+  ],
+  "context":{"external_side_effect":"虚构通知发送","max_retries_configured":null,"draft_only":true},"images":[]
+}

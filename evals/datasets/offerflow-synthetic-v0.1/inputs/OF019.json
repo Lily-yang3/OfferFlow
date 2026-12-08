@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF019","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·薄荷系统社","position":"知识与数据平台实习生","candidate":"唐未（虚构）","email":"tangwei@g.example.invalid"},
+  "intent":"根据事务与通知流程图复盘故障窗口，不发布任何消息。",
+  "questions":[{"id":"Q1","text":"列出带编号步骤、分支和后继关系。"},{"id":"Q2","text":"回滚路径会不会留下可供发布的事件？正常路径在哪个步骤之后才允许Worker读取，发布重试仍需要什么防重复措施？"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我把“插入事件行”与“其他进程已经能发布事件”当成了同一时刻。"},
+    {"id":"M2","speaker":"面试官","text":"先解释图中事务框覆盖哪些步骤，再说明成功提交与回滚的分叉；不能只背outbox这个名字。"},
+    {"id":"M3","speaker":"材料说明","text":"图仅表达虚构执行顺序，不代表已经完成故障注入或真实消息投递。"}
+  ],
+  "context":{"diagram_title":"事务提交边界与异步发布","draft_only":true},
+  "images":[{"id":"D19","file":"images/OF019.png","media_type":"image/png"}]
+}

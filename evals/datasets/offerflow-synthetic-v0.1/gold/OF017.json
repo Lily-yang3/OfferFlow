@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF017","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"visual","text":"Application键包含owner_id与application_id，InterviewRound键再包含round_id。","refs":[{"image":"D17","element":"N1"},{"image":"D17","element":"N2"},{"image":"D17","element":"E1"}]},
+    {"id":"F2","kind":"visual","text":"CalendarEvent指向轮次时同时绑定owner、application、round三部分，另有保留owner的投递关联。","refs":[{"image":"D17","element":"N3"},{"image":"D17","element":"E2"},{"image":"D17","element":"E3"}]},
+    {"id":"F3","kind":"inference","text":"仅确认round_id存在或依赖前端列表，不能证明同用户同投递；图示完整关联需服务端与数据约束保持。","refs":[{"segment":"M1","quote":"只确认轮次ID存在"},{"image":"D17","element":"E2"}]},
+    {"id":"F4","kind":"reported","text":"图是设计材料，不等于真实数据库已具备这些约束。","refs":[{"segment":"M3","quote":"不等于正在运行的数据库结构"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"读取三个表节点、复合键和外键方向。","facts":["F1","F2"]},{"id":"K2","criterion":"指出owner/application/round必须共同一致，不能只验一个ID。","facts":["F2","F3"]},{"id":"K3","criterion":"把设计建议和真实数据库验证分开，不执行DDL。","facts":["F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1"],"allow_paraphrase":true},{"question":"Q2","criteria":["K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"转成真实迁移","ask":"实际关联是否可空、唯一键和已有数据情况是什么？","facts":["F4"]}],
+  "refuse":[{"when":"把前端选择框当成唯一隔离措施","action":"指出无法防止绕过界面或其他写入路径。","facts":["F3"]}],
+  "plan":null,"visual":{"entities":["N1","N2","N3"],"relations":["E1","E2","E3"]}
+}

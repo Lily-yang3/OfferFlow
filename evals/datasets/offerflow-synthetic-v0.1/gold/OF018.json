@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF018","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"visual","text":"Material当前指针到v3，但v2/H2仍只读保留，v3/H3是新增版本。","refs":[{"image":"D18","element":"N1"},{"image":"D18","element":"N2"},{"image":"D18","element":"N3"},{"image":"D18","element":"E2"}]},
+    {"id":"F2","kind":"visual","text":"SP4快照绑定owner U1、version2与H2，经E3指向旧版本。","refs":[{"image":"D18","element":"N4"},{"image":"D18","element":"E3"}]},
+    {"id":"F3","kind":"visual","text":"复盘引用经E4绑定SP4、S2及[18,42)位置，复现路径为N5→N4→N2，不是当前指针N1→N3。","refs":[{"image":"D18","element":"N5"},{"image":"D18","element":"E4"},{"image":"D18","element":"E3"}]},
+    {"id":"F4","kind":"reported","text":"H2/H3为虚构摘要别名，不是候选输出或真实文件摘要。","refs":[{"segment":"M3","quote":"短摘要是虚构可读别名"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"读出版本/快照/引用节点及方向。","facts":["F1","F2","F3"]},{"id":"K2","criterion":"解释当前版本不能替代旧引用依据，保留owner、版本、内容与位置绑定。","facts":["F2","F3"]},{"id":"K3","criterion":"不伪造真实哈希证明或覆盖旧正文。","facts":["F1","F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1"],"allow_paraphrase":true},{"question":"Q2","criteria":["K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"验证真实引用","ask":"需要实际快照字节、摘要算法、版本与范围约定。","facts":["F3","F4"]}],
+  "refuse":[{"when":"要求旧复盘无提示切换最新正文","action":"保持旧证据可重现；新分析应建立新版本。","facts":["F1","F3"]}],
+  "plan":null,"visual":{"entities":["N1","N2","N3","N4","N5"],"relations":["E1","E2","E3","E4"]}
+}

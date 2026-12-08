@@ -1,0 +1,16 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF028","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·纸舟开发组","position":"Java应用实习生","candidate":"顾思（虚构）","email":"gusi@j.example.invalid"},
+  "intent":"草拟一项总结任务并保留跟进日期，不创建未经要求的预约或提醒。",
+  "questions":[{"id":"Q1","text":"安排周四45分钟总结，并记录“周五跟进”这个日期。哪些部分仍不能被转换成固定时间事件？"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"周四19:00—20:00能准备，想用45分钟总结本周技术面，20:00前结束。"},
+    {"id":"M2","speaker":"候选人","text":"这份投递记成周五2026-12-18跟进就行。我没和招聘方约定时刻，也没要求提醒，请不要默认为周五零点的预约。"}
+  ],
+  "context":{"time":{
+    "events":[],
+    "windows":[{"id":"W1","start":"2026-12-17T19:00:00+08:00","end":"2026-12-17T20:00:00+08:00","timezone":"Asia/Shanghai"}],
+    "tasks":[{"id":"T1","label":"技术面总结","minutes":45,"earliest_start":"2026-12-17T19:00:00+08:00","deadline":"2026-12-17T20:00:00+08:00","timezone":"Asia/Shanghai","splittable":false}]
+  },"follow_up_date":"2026-12-18","follow_up_time":null,"reminder_requested":false,"draft_only":true},"images":[]
+}

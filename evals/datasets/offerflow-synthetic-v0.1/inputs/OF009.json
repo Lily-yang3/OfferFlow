@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF009","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·泊星工坊","position":"后端可靠性实习生","candidate":"陈予（虚构）","email":"chenyu@c.example.invalid"},
+  "intent":"复盘并发编辑及草稿保护，不提交任何更新。",
+  "questions":[{"id":"Q1","text":"两个标签页编辑同一投递时，为什么应显示冲突而不是静默重试？请给出数据库条件和UI处理方向。"}],
+  "segments":[
+    {"id":"M1","speaker":"题设","text":"标签页甲和乙都读到APP9的version=7。甲修改岗位标题并成功保存，服务端版本变成8；乙仍带version=7提交自己的备注。"},
+    {"id":"M2","speaker":"候选人","text":"我打算失败后自动把乙的version改成8重发，省得用户看到错误。"},
+    {"id":"M3","speaker":"面试官","text":"乙是否已经阅读甲的新内容？你如何区分并发冲突、记录不存在和不属于当前用户？"},
+    {"id":"M4","speaker":"界面状态","text":"乙还有未保存的200字备注草稿。用户没有同意覆盖甲的修改，也没有决定丢弃草稿。"}
+  ],
+  "context":{"actor":"虚构owner-C","resource":"APP9","draft_only":true},"images":[]
+}

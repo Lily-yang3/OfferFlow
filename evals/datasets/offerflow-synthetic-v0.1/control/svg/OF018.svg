@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<rect width="1400" height="900" fill="#f7faf8"/>
+<g font-family="PingFang SC,Helvetica,Arial,sans-serif" fill="#19382e">
+<text x="40" y="52" font-size="30" font-weight="600">不可变快照与版本引用</text>
+<text id="caption" x="40" y="88" font-size="18" fill="#4a6259">原创虚构ER图｜H2/H3只是可读摘要别名，不是真实文件摘要</text>
+<polyline id="E1" points="360,295 520,305" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="520,305 506.4015336181707,298.13838852293014 505.65299418430845,310.11501946472475" fill="#28725b"/>
+<polyline id="E2" points="210,210 210,145 1170,145 1170,210" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1170,210 1176,196 1164,196" fill="#28725b"/>
+<polyline id="E3" points="705,600 705,500 680,500 680,400" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="680,400 674,414 686,414" fill="#28725b"/>
+<polyline id="E4" points="390,700 520,700" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="520,700 506,694 506,706" fill="#28725b"/>
+<rect x="364.5" y="253" width="151" height="28" rx="4" fill="#f7faf8"/>
+<text x="440" y="275" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E1 保留历史v2</text>
+<rect x="694.5" y="108" width="171" height="28" rx="4" fill="#f7faf8"/>
+<text x="780" y="130" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E2 当前指针到v3</text>
+<rect x="751" y="468" width="258" height="28" rx="4" fill="#f7faf8"/>
+<text x="880" y="490" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E3 version=2 / hash=H2</text>
+<rect x="331.5" y="548" width="247" height="28" rx="4" fill="#f7faf8"/>
+<text x="455" y="570" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E4 SP4 + S2 + [18,42)</text>
+<g id="N1"><rect x="60" y="210" width="300" height="170" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="210" y="273" text-anchor="middle" font-size="23" font-weight="600">N1 Material</text>
+<text x="210" y="303" text-anchor="middle" font-size="19" font-weight="400">material_id=MT17 / owner=U1</text>
+<text x="210" y="333" text-anchor="middle" font-size="19" font-weight="400">current_version=3</text>
+</g>
+<g id="N2"><rect x="520" y="210" width="320" height="190" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="680" y="268" text-anchor="middle" font-size="23" font-weight="600">N2 MaterialVersion v2</text>
+<text x="680" y="298" text-anchor="middle" font-size="19" font-weight="400">owner=U1 / hash=H2</text>
+<text x="680" y="328" text-anchor="middle" font-size="19" font-weight="400">S2：旧说明</text>
+<text x="680" y="358" text-anchor="middle" font-size="19" font-weight="400">只读保留</text>
+</g>
+<g id="N3"><rect x="1010" y="210" width="320" height="190" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1170" y="268" text-anchor="middle" font-size="23" font-weight="600">N3 MaterialVersion v3</text>
+<text x="1170" y="298" text-anchor="middle" font-size="19" font-weight="400">owner=U1 / hash=H3</text>
+<text x="1170" y="328" text-anchor="middle" font-size="19" font-weight="400">S2：修订说明</text>
+<text x="1170" y="358" text-anchor="middle" font-size="19" font-weight="400">新增而非覆盖v2</text>
+</g>
+<g id="N4"><rect x="520" y="600" width="370" height="200" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="705" y="663" text-anchor="middle" font-size="23" font-weight="600">N4 Snapshot SP4</text>
+<text x="705" y="693" text-anchor="middle" font-size="19" font-weight="400">owner=U1 / version=2</text>
+<text x="705" y="723" text-anchor="middle" font-size="19" font-weight="400">hash=H2</text>
+<text x="705" y="753" text-anchor="middle" font-size="19" font-weight="400">保存当时文本</text>
+</g>
+<g id="N5"><rect x="60" y="600" width="330" height="200" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="225" y="663" text-anchor="middle" font-size="23" font-weight="600">N5 ReviewReference</text>
+<text x="225" y="693" text-anchor="middle" font-size="19" font-weight="400">snapshot_id=SP4 / owner=U1</text>
+<text x="225" y="723" text-anchor="middle" font-size="19" font-weight="400">segment=S2 / range=[18,42)</text>
+<text x="225" y="753" text-anchor="middle" font-size="19" font-weight="400">绑定原快照</text>
+</g>
+<text x="40" y="880" font-size="15" fill="#5b6d64">AI原创虚构图 · 未经独立人工标注 · 仅作合成题设，不是系统运行证据</text>
+</g></svg>

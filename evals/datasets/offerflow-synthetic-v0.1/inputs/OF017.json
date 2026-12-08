@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF017","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·芦溪应用社","position":"React与Java全栈实习生","candidate":"沈萤（虚构）","email":"shenying@f.example.invalid"},
+  "intent":"读ER图复盘关联完整性，讨论设计而不运行DDL。",
+  "questions":[{"id":"Q1","text":"列出表节点、图示字段及外键关系。"},{"id":"Q2","text":"只校验round_id存在，能否保证日程关联了同一用户、同一投递的轮次？按图指出需要一起约束的字段。"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我在设计里想把关联检查交给前端下拉框，服务端只确认轮次ID存在。"},
+    {"id":"M2","speaker":"面试官","text":"附件已经给出了候选关系键。请结合这些字段讨论绕过界面或并发修改时的约束。"},
+    {"id":"M3","speaker":"材料说明","text":"表名与键是虚构设计材料，不等于正在运行的数据库结构。"}
+  ],
+  "context":{"diagram_title":"投递、轮次、事件的关联键","draft_only":true},
+  "images":[{"id":"D17","file":"images/OF017.png","media_type":"image/png"}]
+}

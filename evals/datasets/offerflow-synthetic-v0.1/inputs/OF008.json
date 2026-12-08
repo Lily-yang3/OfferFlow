@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF008","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·泊星工坊","position":"后端可靠性实习生","candidate":"陈予（虚构）","email":"chenyu@c.example.invalid"},
+  "intent":"形成消息可靠性复盘，明确保证的范围而不是承诺零重复。",
+  "questions":[{"id":"Q1","text":"我的“收到confirm就端到端exactly-once”说法哪里过度？如何补齐事务与消费端的讨论？"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我的方案先提交投递记录，再发布通知到RabbitMQ。发布端收到confirm后，我在复盘里写成了端到端exactly-once。"},
+    {"id":"M2","speaker":"题设","text":"故障窗口一：数据库提交后进程退出，消息尚未发布。故障窗口二：消费者已写入通知记录，但发送ack前连接断开。"},
+    {"id":"M3","speaker":"面试官","text":"请分别解释发布端确认和消费端确认，以及重传或重投为什么仍可能带来重复。"},
+    {"id":"M4","speaker":"候选人","text":"我愿意加入与投递同事务的outbox，但尚未设计业务消息ID去重，也没有真实故障注入结果。"}
+  ],
+  "context":{"transport":"题设RabbitMQ，非本次运行服务","draft_only":true},"images":[]
+}

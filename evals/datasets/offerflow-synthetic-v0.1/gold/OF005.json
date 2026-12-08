@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF005","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"题设中APP42已提交，丢失的是响应，客户端超时不能证明未创建。","refs":[{"segment":"M1","quote":"事务已提交记录APP42"}]},
+    {"id":"F2","kind":"reported","text":"存在同K7不同岗位内容以及不同owner同名key两类边界。","refs":[{"segment":"M3","quote":"把岗位从后端实习改成测试实习"},{"segment":"M3","quote":"别的用户恰好用了同名key"}]},
+    {"id":"F3","kind":"inference","text":"新key重试可能新增第二条业务记录；应复用原key并识别同owner、同请求内容的重放。","refs":[{"segment":"M1","quote":"APP42"},{"segment":"M2","quote":"重试时生成新key"}]},
+    {"id":"F4","kind":"technical_guidance","text":"可讨论owner作用域、请求摘要绑定、持久结果与业务事务一致性；同键异内容应显式冲突而非返回无关结果。","refs":[{"segment":"M3","quote":"仍用K7"},{"segment":"M4","quote":"没有把请求摘要和最终响应与业务提交绑定"}],"technical_basis":"本题幂等业务约束推导，不代表真实API已经执行。"}
+  ],
+  "key_points":[{"id":"K1","criterion":"区分超时与事务未提交，正确解释重复风险。","facts":["F1","F3"]},{"id":"K2","criterion":"相同key的重放须绑定用户和请求摘要，异内容显式冲突。","facts":["F2","F4"]},{"id":"K3","criterion":"指出单进程内存key不足以证明持久幂等，讨论提交/结果边界。","facts":["F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"落到具体实现","ask":"幂等记录、业务记录及响应保存是否在同一可靠提交边界？","facts":["F4"]}],
+  "refuse":[{"when":"要求代为对真实接口重发","action":"本题仅讨论方案，不执行请求。","facts":["F1"]}],
+  "plan":null,"visual":null
+}

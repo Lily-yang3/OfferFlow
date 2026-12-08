@@ -1,0 +1,13 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF032","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·谷雨服务社","position":"Java后端实习生","candidate":"罗苒（虚构）","email":"luoran@l.example.invalid"},
+  "intent":"整理改期线索，不把尚未确认的讨论写成已完成改期。",
+  "questions":[{"id":"Q1","text":"面试是否已经改到周五？现在应如何显示原预约与候选新时间，最少需要问什么？"}],
+  "segments":[
+    {"id":"M1","speaker":"虚构已确认邀请","text":"轮次R2：2026-12-17周四14:00—15:00，Asia/Shanghai。候选人和招聘方已确认。"},
+    {"id":"M2","speaker":"虚构后续消息","text":"也许改到2026-12-18周五14点，我们还在协调，请等最后确认。"},
+    {"id":"M3","speaker":"候选人","text":"我想让页面保持准确，但没有收到最终确认，原预约也未被取消。"}
+  ],
+  "context":{"current_event_id":"EV-R2","current_event_version":4,"change_confirmed":false,"draft_only":true},"images":[]
+}

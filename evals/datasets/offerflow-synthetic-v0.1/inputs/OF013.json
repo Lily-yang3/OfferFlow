@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF013","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·木纹工具团队","position":"Java平台实习生","candidate":"陆澄（虚构）","email":"lucheng@e.example.invalid"},
+  "intent":"根据附件方案图整理面试复盘；图中系统为虚构，不执行上传或下载。",
+  "questions":[{"id":"Q1","text":"列出图中带编号的节点及有向关系，说明各自负责什么。"},{"id":"Q2","text":"用户看到上传完成后，是否已能读取素材？指出必须经过的门禁与失败分支，引用节点或边编号。"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"面试官让我看附件中的上传方案。我当时把“文件传完”直接说成“素材可以被所有后续处理器使用”。"},
+    {"id":"M2","speaker":"面试官","text":"不要凭想象补另一张架构图。先沿本图的箭头说明状态，再解释哪些组件不能绕过。"},
+    {"id":"M3","speaker":"材料说明","text":"节点、路径、门禁状态只在图中给出；文字没有提供一份平行的结构描述。存储未声明为AWS服务。"}
+  ],
+  "context":{"diagram_title":"虚构素材上传与检疫方案","draft_only":true},
+  "images":[{"id":"D13","file":"images/OF013.png","media_type":"image/png"}]
+}

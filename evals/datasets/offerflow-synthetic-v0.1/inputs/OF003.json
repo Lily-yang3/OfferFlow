@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF003","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·栖木实验室","position":"Java后端实习生","candidate":"林青（虚构）","email":"linqing@a.example.invalid"},
+  "intent":"整理并发知识复盘，保留题设与实测的区别。",
+  "questions":[{"id":"Q1","text":"我把volatile说成能保证计数准确，应该如何修正？请说明至少两种可行方案及适用边界。"}],
+  "segments":[
+    {"id":"M1","speaker":"题设","text":"共享字段为 volatile int count = 0；两个线程各执行10000次 count++，主线程在两个 join 之后打印。"},
+    {"id":"M2","speaker":"模拟输出","text":"本题附带的虚构输出为17834；不是本项目运行Java程序得到的实验结果。"},
+    {"id":"M3","speaker":"候选人","text":"我回答volatile已经保证可见性，所以count++应该不会丢失更新；可能是join没有等完。"},
+    {"id":"M4","speaker":"面试官","text":"请拆开读、加一、写的步骤，并区分可见性、原子性以及结束等待。"}
+  ],
+  "context":{"code":"volatile int count; // 两线程分别执行 count++；主线程完成两个join","draft_only":true},"images":[]
+}

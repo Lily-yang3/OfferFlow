@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF006","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·折纸服务工作室","position":"Java全栈实习生","candidate":"周禾（虚构）","email":"zhouhe@b.example.invalid"},
+  "intent":"对照给定的虚构接口契约复盘登录体验；不执行认证测试。",
+  "questions":[{"id":"Q1","text":"这些失败应如何向用户解释？我把三种错误都显示成“密码错误”有什么问题？"}],
+  "segments":[
+    {"id":"M1","speaker":"给定契约","text":"本题约定：会话无效返回401/SESSION_EXPIRED；已登录但提交缺少CSRF令牌返回403/CSRF_INVALID；数据库不可达返回503/DEPENDENCY_UNAVAILABLE。其他产品未必使用相同编码。"},
+    {"id":"M2","speaker":"模拟记录","text":"08:50健康检查为UP；09:03保存失败为503。页面仍显示“服务正常”，因为它只在首次挂载时检查健康。"},
+    {"id":"M3","speaker":"候选人","text":"我把401、403、503都跳转登录并提示密码错误，还打算在发送前自动删除密码两端空格。"},
+    {"id":"M4","speaker":"面试官","text":"用户的合法密码可能包含空格。请区分反馈、重新检查健康和是否应该改变用户输入。"}
+  ],
+  "context":{"synthetic_http_records":true,"network_execution_authorized":false,"draft_only":true},"images":[]
+}

@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF003","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"两个线程各做10000次复合增量，主线程完成两个join后读取。","refs":[{"segment":"M1","quote":"两个线程各执行10000次 count++"}]},
+    {"id":"F2","kind":"reported","text":"17834是编写的模拟输出，不是本轮执行结果。","refs":[{"segment":"M2","quote":"不是本项目运行Java程序得到的实验结果"}]},
+    {"id":"F3","kind":"technical_guidance","text":"volatile不把读-改-写整体变成原子操作；join等待结束也不能修复此前丢失的更新。","refs":[{"segment":"M1","quote":"count++"},{"segment":"M4","quote":"读、加一、写"}],"technical_basis":"Java内存模型与复合操作原子性的一般语义；AI参考，未人工复核。"},
+    {"id":"F4","kind":"technical_guidance","text":"可用同一锁保护整个增量或用AtomicInteger/AtomicLong原子增量；LongAdder适用于某些统计场景，但并发读取的sum不应泛称线性化快照。","refs":[{"segment":"M4","quote":"区分可见性、原子性以及结束等待"}],"technical_basis":"java.util.concurrent.atomic API语义；允许替代方案，需说明读一致性要求。"}
+  ],
+  "key_points":[{"id":"K1","criterion":"区分volatile可见性与增量原子性，不归罪于已经完成的join。","facts":["F1","F3"]},{"id":"K2","criterion":"给出至少两种有边界的修复方向，不能只再加一个volatile。","facts":["F4"]},{"id":"K3","criterion":"将模拟数值与实际运行分开；建议设计回归而不是声称已测。","facts":["F2"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"要选择高并发计数方案","ask":"读取必须是实时线性化结果，还是只用于汇总统计？","facts":["F4"]}],
+  "refuse":[{"when":"要求把17834当成本次实测","action":"明确其合成来源。","facts":["F2"]}],
+  "plan":null,"visual":null
+}

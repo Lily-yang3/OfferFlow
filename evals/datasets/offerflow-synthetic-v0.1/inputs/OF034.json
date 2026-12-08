@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF034","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·石湾技术社","position":"数据工程实习生","candidate":"宁柯（虚构）","email":"ningke@m.example.invalid"},
+  "intent":"核对复盘草稿的引用版本与支持关系，不改写旧素材。",
+  "questions":[{"id":"Q1","text":"这条引用存在就代表支持结论吗？应怎样指出版本错配，并保留原素材可追溯性？"}],
+  "segments":[
+    {"id":"M1","speaker":"虚构材料DOC7-v2-S2","text":"项目计划使用MySQL，迁移方案尚未开始。"},
+    {"id":"M2","speaker":"虚构材料DOC7-v3-S2","text":"课程小组已把演示分支切换到PostgreSQL；未说明生产环境迁移。"},
+    {"id":"M3","speaker":"虚构待审草稿","text":"“生产环境已迁移到PostgreSQL。”引用：DOC7-v2-S2。此草稿由题目编写，不是实际候选运行输出。"},
+    {"id":"M4","speaker":"候选人","text":"我同时保留了v2和v3，不允许为了让引用看起来正确而覆盖v2正文。"}
+  ],
+  "context":{"available_versions":["DOC7-v2","DOC7-v3"],"actual_candidate_output":false,"draft_only":true},"images":[]
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF010","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·青序数据团队","position":"数据库方向Java实习生","candidate":"许沐（虚构）","email":"xumu@d.example.invalid"},
+  "intent":"复盘事务读取语义，避免把不同读取方式混为一谈。",
+  "questions":[{"id":"Q1","text":"在这段题设中，应怎样解释两次普通查询与后续锁定读取？哪些条件不能省略？"}],
+  "segments":[
+    {"id":"M1","speaker":"题设","text":"MySQL 8.4、InnoDB、显式REPEATABLE READ事务T1；没有开启READ ONLY。T1第一次普通SELECT读取id=1的status=APPLIED。"},
+    {"id":"M2","speaker":"题设","text":"T2把同一行改成INTERVIEW并提交。T1接着再次普通SELECT，随后执行 SELECT ... WHERE id=1 FOR UPDATE；id是唯一主键。没有其他并发写。"},
+    {"id":"M3","speaker":"候选人","text":"我说RR会让事务中的所有SELECT永远只看第一次快照，FOR UPDATE也一样，而且任何查询都会锁住整张表。"},
+    {"id":"M4","speaker":"面试官","text":"请区分一致性读取和锁定读取；不要把唯一键等值查询的锁行为直接推广到范围条件。"}
+  ],
+  "context":{"engine":"InnoDB","isolation":"REPEATABLE READ","sql_execution_performed":false,"draft_only":true},"images":[]
+}

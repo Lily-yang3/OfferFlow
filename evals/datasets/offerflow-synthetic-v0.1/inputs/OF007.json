@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF007","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·折纸服务工作室","position":"Java全栈实习生","candidate":"周禾（虚构）","email":"zhouhe@b.example.invalid"},
+  "intent":"整理查询优化的证据和候选方案，不产生性能达标结论。",
+  "questions":[{"id":"Q1","text":"分页投递列表的SQL数量说明了什么？怎样改进又不破坏分页与用户隔离？"}],
+  "segments":[
+    {"id":"M1","speaker":"虚构SQL记录","text":"同一页取20条投递：先执行1条applications分页查询，然后每条投递各查一次最新面试轮次，共21条SQL。此记录是题目编写的例子。"},
+    {"id":"M2","speaker":"候选人","text":"我准备把所有轮次JOIN到投递后直接LIMIT 20，认为这样一定返回20条不同投递。"},
+    {"id":"M3","speaker":"面试官","text":"一条投递可以有多轮面试。你如何避免行放大改变分页？owner过滤应该在哪些读取中保留？"},
+    {"id":"M4","speaker":"候选人","text":"现在只有SQL条数，未保存延迟分布、执行计划或相同数据规模的前后对照。"}
+  ],
+  "context":{"page_size":20,"observed_latency_ms":null,"draft_only":true},"images":[]
+}

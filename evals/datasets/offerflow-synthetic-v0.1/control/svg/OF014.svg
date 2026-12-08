@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<rect width="1400" height="900" fill="#f7faf8"/>
+<g font-family="PingFang SC,Helvetica,Arial,sans-serif" fill="#19382e">
+<text x="40" y="52" font-size="30" font-weight="600">确认请求：幂等重放与首次提交</text>
+<text id="caption" x="40" y="88" font-size="18" fill="#4a6259">原创虚构流程｜事务内不调用外部模型</text>
+<rect x="80" y="130" width="820" height="650" rx="16" fill="#eaf3ed" stroke="#8daf9e" stroke-dasharray="8 6"/>
+<text x="98" y="158" font-size="18" fill="#416652">数据库事务范围：共享同一提交边界</text>
+<polyline id="E1" points="1150,770 1150,830 40,830 40,250 140,250" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="140,250 126,244 126,256" fill="#28725b"/>
+<polyline id="E2" points="420,250 1000,250" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1000,250 986,244 986,256" fill="#28725b"/>
+<polyline id="E3" points="280,200 280,175 930,175 930,370 1150,370 1150,440" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1150,440 1156,426 1144,426" fill="#a94a39"/>
+<polyline id="E4" points="280,300 280,400" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="280,400 286,386 274,386" fill="#28725b"/>
+<polyline id="E5" points="420,455 560,455" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="560,455 546,449 546,461" fill="#28725b"/>
+<polyline id="E6" points="700,510 700,650" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="700,650 706,636 694,636" fill="#28725b"/>
+<polyline id="E7" points="840,455 920,455 920,495 1000,495" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1000,495 986,489 986,501" fill="#a94a39"/>
+<polyline id="E8" points="700,400 700,330 1150,330 1150,300" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1150,300 1144,314 1156,314" fill="#28725b"/>
+<rect x="405.5" y="793" width="129" height="28" rx="4" fill="#f7faf8"/>
+<text x="470" y="815" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E1 开始事务</text>
+<rect x="625.5" y="208" width="149" height="28" rx="4" fill="#f7faf8"/>
+<text x="700" y="230" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E2 同键同摘要</text>
+<rect x="1075.5" y="333" width="149" height="28" rx="4" fill="#f7faf8"/>
+<text x="1150" y="355" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E3 同键异摘要</text>
+<rect x="300.5" y="333" width="129" height="28" rx="4" fill="#f7faf8"/>
+<text x="365" y="355" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E4 首次请求</text>
+<rect x="445.5" y="408" width="89" height="28" rx="4" fill="#f7faf8"/>
+<text x="490" y="430" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E5 持锁</text>
+<rect x="715.5" y="563" width="129" height="28" rx="4" fill="#f7faf8"/>
+<text x="780" y="585" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E6 约束通过</text>
+<rect x="855.5" y="523" width="129" height="28" rx="4" fill="#f7faf8"/>
+<text x="920" y="545" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E7 约束冲突</text>
+<rect x="695.5" y="293" width="189" height="28" rx="4" fill="#f7faf8"/>
+<text x="790" y="315" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E8 锁后发现已处理</text>
+<g id="N1"><rect x="1000" y="660" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1150" y="708" text-anchor="middle" font-size="23" font-weight="600">N1 请求入口</text>
+<text x="1150" y="738" text-anchor="middle" font-size="19" font-weight="400">owner / key / 请求摘要</text>
+</g>
+<g id="N2"><rect x="140" y="200" width="280" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="280" y="243" text-anchor="middle" font-size="23" font-weight="600">N2 查询幂等记录</text>
+<text x="280" y="273" text-anchor="middle" font-size="19" font-weight="400">比较owner、key与摘要</text>
+</g>
+<g id="N3"><rect x="1000" y="200" width="300" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1150" y="243" text-anchor="middle" font-size="23" font-weight="600">N3 返回原响应</text>
+<text x="1150" y="273" text-anchor="middle" font-size="19" font-weight="400">不重复创建任务</text>
+</g>
+<g id="N4"><rect x="140" y="400" width="280" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="280" y="433" text-anchor="middle" font-size="23" font-weight="600">N4 获取用户日历锁</text>
+<text x="280" y="463" text-anchor="middle" font-size="19" font-weight="400">calendar_state</text>
+<text x="280" y="493" text-anchor="middle" font-size="19" font-weight="400">持锁不调用外部模型</text>
+</g>
+<g id="N5"><rect x="560" y="400" width="280" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="700" y="448" text-anchor="middle" font-size="23" font-weight="600">N5 持锁重检</text>
+<text x="700" y="478" text-anchor="middle" font-size="19" font-weight="400">幂等 / 重叠 / 资源版本</text>
+</g>
+<g id="N6"><rect x="560" y="650" width="280" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="700" y="698" text-anchor="middle" font-size="23" font-weight="600">N6 同事务写入</text>
+<text x="700" y="728" text-anchor="middle" font-size="19" font-weight="400">任务 + 幂等响应；提交</text>
+</g>
+<g id="N7"><rect x="1000" y="440" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1150" y="488" text-anchor="middle" font-size="23" font-weight="600">N7 显式冲突</text>
+<text x="1150" y="518" text-anchor="middle" font-size="19" font-weight="400">回滚，不写任务</text>
+</g>
+<text x="40" y="880" font-size="15" fill="#5b6d64">AI原创虚构图 · 未经独立人工标注 · 仅作合成题设，不是系统运行证据</text>
+</g></svg>

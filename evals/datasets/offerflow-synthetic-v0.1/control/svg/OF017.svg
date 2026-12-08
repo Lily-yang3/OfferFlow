@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<rect width="1400" height="900" fill="#f7faf8"/>
+<g font-family="PingFang SC,Helvetica,Arial,sans-serif" fill="#19382e">
+<text x="40" y="52" font-size="30" font-weight="600">ER图：投递、轮次与事件的归属键</text>
+<text id="caption" x="40" y="88" font-size="18" fill="#4a6259">原创虚构关系设计｜每条外键都必须解释完整字段，而非仅验证末尾ID</text>
+<polyline id="E1" points="540,335 480,335 480,315 430,315" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="430,315 444,321 444,309" fill="#28725b"/>
+<polyline id="E2" points="1135,550 1135,500 720,500 720,460" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="720,460 714,474 726,474" fill="#28725b"/>
+<polyline id="E3" points="940,675 250,675 250,420" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="250,420 244,434 256,434" fill="#28725b"/>
+<rect x="317.5" y="153" width="335" height="28" rx="4" fill="#f7faf8"/>
+<text x="485" y="175" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E1 (owner_id, application_id)</text>
+<rect x="885" y="463" width="310" height="28" rx="4" fill="#f7faf8"/>
+<text x="1040" y="485" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E2 同owner / 同投递 / 同轮次</text>
+<rect x="408" y="628" width="264" height="28" rx="4" fill="#f7faf8"/>
+<text x="540" y="650" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E3 投递关联同样保留owner</text>
+<g id="N1"><rect x="70" y="210" width="360" height="210" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="250" y="278" text-anchor="middle" font-size="23" font-weight="600">N1 Application</text>
+<text x="250" y="308" text-anchor="middle" font-size="19" font-weight="400">PK (owner_id, application_id)</text>
+<text x="250" y="338" text-anchor="middle" font-size="19" font-weight="400">title</text>
+<text x="250" y="368" text-anchor="middle" font-size="19" font-weight="400">version</text>
+</g>
+<g id="N2"><rect x="540" y="210" width="360" height="250" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="720" y="283" text-anchor="middle" font-size="23" font-weight="600">N2 InterviewRound</text>
+<text x="720" y="313" text-anchor="middle" font-size="19" font-weight="400">PK (owner_id,</text>
+<text x="720" y="343" text-anchor="middle" font-size="19" font-weight="400">application_id, round_id)</text>
+<text x="720" y="373" text-anchor="middle" font-size="19" font-weight="400">round_no</text>
+<text x="720" y="403" text-anchor="middle" font-size="19" font-weight="400">FK → N1</text>
+</g>
+<g id="N3"><rect x="940" y="550" width="390" height="250" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1135" y="608" text-anchor="middle" font-size="23" font-weight="600">N3 CalendarEvent</text>
+<text x="1135" y="638" text-anchor="middle" font-size="19" font-weight="400">PK (owner_id, event_id)</text>
+<text x="1135" y="668" text-anchor="middle" font-size="19" font-weight="400">FK (owner_id,</text>
+<text x="1135" y="698" text-anchor="middle" font-size="19" font-weight="400">application_id, round_id) → N2</text>
+<text x="1135" y="728" text-anchor="middle" font-size="19" font-weight="400">start_at / end_at</text>
+<text x="1135" y="758" text-anchor="middle" font-size="19" font-weight="400">version</text>
+</g>
+<text x="40" y="880" font-size="15" fill="#5b6d64">AI原创虚构图 · 未经独立人工标注 · 仅作合成题设，不是系统运行证据</text>
+</g></svg>

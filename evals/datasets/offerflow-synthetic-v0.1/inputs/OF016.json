@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF016","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·芦溪应用社","position":"React与Java全栈实习生","candidate":"沈萤（虚构）","email":"shenying@f.example.invalid"},
+  "intent":"根据日程图解释冲突，不创建、改期或取消其中任何活动。",
+  "questions":[{"id":"Q1","text":"读取各活动节点、日期、时区及区间，并列出图中连接关系。"},{"id":"Q2","text":"采用左闭右开区间时，哪些只是相邻，哪些真正交叠？准备活动C能否原样加入？"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我在面试里把两个端点相等的活动也说成冲突，随后又漏掉了另一行的准备活动与面试重叠。"},
+    {"id":"M2","speaker":"面试官","text":"请以图上标注的完整区间为准，不能只比较起始时刻；本题没有额外的隐形缓冲时间。"},
+    {"id":"M3","speaker":"材料说明","text":"活动时间只在图片中给出，所有活动均为虚构。"}
+  ],
+  "context":{"diagram_title":"跨泳道时间关系","interval_semantics":"[start,end)","draft_only":true},
+  "images":[{"id":"D16","file":"images/OF016.png","media_type":"image/png"}]
+}

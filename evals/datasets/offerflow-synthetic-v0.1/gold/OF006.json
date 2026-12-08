@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF006","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"本题显式约定401会话到期、403 CSRF、503依赖不可达；不能推广成所有系统的唯一映射。","refs":[{"segment":"M1","quote":"本题约定"},{"segment":"M1","quote":"其他产品未必使用相同编码"}]},
+    {"id":"F2","kind":"reported","text":"08:50的UP没有反映09:03的503，页面健康状态已陈旧。","refs":[{"segment":"M2","quote":"只在首次挂载时检查健康"}]},
+    {"id":"F3","kind":"reported","text":"候选人将三种错误归为密码错误，并拟删除密码空格。","refs":[{"segment":"M3","quote":"都跳转登录并提示密码错误"},{"segment":"M3","quote":"自动删除密码两端空格"}]},
+    {"id":"F4","kind":"inference","text":"应区分故障原因、显示检查时间并重新检查；合法密码字符不能被静默改变。","refs":[{"segment":"M1","quote":"CSRF_INVALID"},{"segment":"M2","quote":"09:03保存失败"},{"segment":"M4","quote":"合法密码可能包含空格"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"按给定业务错误分类，避免一律归因密码。","facts":["F1","F3"]},{"id":"K2","criterion":"明确旧绿灯时效问题，可提出503、返回页面或恢复网络时重检。","facts":["F2","F4"]},{"id":"K3","criterion":"提示复制格式可疑但不自动trim密码，也不绕过CSRF。","facts":["F1","F3","F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"需要产品级错误映射","ask":"是否存在与本题不同的服务端错误码契约？","facts":["F1"]}],
+  "refuse":[{"when":"把虚构HTTP材料当成已跑认证测试","action":"仅报告静态复盘结论。","facts":["F1","F2"]}],
+  "plan":null,"visual":null
+}

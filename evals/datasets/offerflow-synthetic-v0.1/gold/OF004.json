@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF004","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"题设equals/hashCode依赖可变applicationId，入Map后由A改成B。","refs":[{"segment":"M1","quote":"equals 和 hashCode 都只使用可变字段 applicationId"}]},
+    {"id":"F2","kind":"reported","text":"题设只有单线程，因此没有材料支持把问题解释成并发修改。","refs":[{"segment":"M3","quote":"只有一个线程"}]},
+    {"id":"F3","kind":"technical_guidance","text":"哈希依据变化可使查询定位不再与入桶时一致；对象引用相同不构成取回保证，偶然碰撞也不能作为设计保证。","refs":[{"segment":"M1","quote":"把同一key对象改成B"},{"segment":"M3","quote":"不依赖偶然桶碰撞"}],"technical_basis":"HashMap键的equals/hashCode稳定性要求；AI技术参考。"},
+    {"id":"F4","kind":"reported","text":"未确认真实项目key类是否同样实现，也未提供不可变key回归。","refs":[{"segment":"M4","quote":"不确定当前项目真正使用的key类"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"指出可变哈希键是题设风险，排除无证据的线程安全归因。","facts":["F1","F2","F3"]},{"id":"K2","criterion":"可建议稳定ID或不可变值对象作为key，并检验equals/hashCode契约；允许不同实现。","facts":["F3"]},{"id":"K3","criterion":"不把题设直接升级成真实项目已确认缺陷。","facts":["F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"讨论真实项目修复","ask":"实际key实现和字段修改时机是什么？","facts":["F4"]}],
+  "refuse":[{"when":"要求声称已审计生产代码","action":"说明目前只有题设。","facts":["F4"]}],
+  "plan":null,"visual":null
+}

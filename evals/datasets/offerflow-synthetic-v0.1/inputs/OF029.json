@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF029","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·白榆工程社","position":"Java实习生","candidate":"叶临（虚构）","email":"yelin@k.example.invalid"},
+  "intent":"整理含文字错误的模拟面试材料，标注歧义而不是虚构原话。",
+  "questions":[{"id":"Q1","text":"哪些术语可以提出带说明的校正建议，哪些数值必须留待确认？给出复盘要点，不计算ASR成绩。"}],
+  "segments":[
+    {"id":"M1","speaker":"题目","text":"讨论MySQL事务隔离与一致性读取，面试官问到了可重复读。"},
+    {"id":"M2","speaker":"模拟转写文本","text":"我用了事物，保证读一至性。课程库有两千？两万？条记录，这个数字我记不清。"},
+    {"id":"M3","speaker":"候选人","text":"这里是我事后写的文字草稿，没有录音可核对；我也没记下具体SQL和隔离级别配置。"},
+    {"id":"M4","speaker":"材料说明","text":"错字和问号由AI刻意编写，不是任何识别服务的输出。"}
+  ],
+  "context":{"material_kind":"simulated_transcript_text","audio_available":false,"draft_only":true},"images":[]
+}

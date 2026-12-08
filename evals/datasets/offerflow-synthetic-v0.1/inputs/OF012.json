@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF012","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·青序数据团队","position":"数据库方向Java实习生","candidate":"许沐（虚构）","email":"xumu@d.example.invalid"},
+  "intent":"复盘读后写可见性与错误反馈，不臆测所有存储系统都最终一致。",
+  "questions":[{"id":"Q1","text":"新建投递后列表暂时没有它，现有材料支持哪个解释？有哪些可选读后写策略与代价？"}],
+  "segments":[
+    {"id":"M1","speaker":"题设","text":"写请求在主库提交APP81，对应提交位置1000；紧接着列表请求被路由到异步只读副本，此时副本只应用到位置996。"},
+    {"id":"M2","speaker":"候选人","text":"我把列表空缺当成创建失败，建议客户端再创建一次；并说所有数据库和所有S3接口写后都只能最终一致。"},
+    {"id":"M3","speaker":"面试官","text":"这里只给出了异步数据库副本的状态，没有对象存储调用。请区分题设解释、一般化结论以及需要新测量的量。"},
+    {"id":"M4","speaker":"材料说明","text":"没有提供副本追平所需时间、SLA或历史延迟分布；不能声称等待50毫秒一定足够。"}
+  ],
+  "context":{"read_route":"异步数据库副本","creation_committed":true,"draft_only":true},"images":[]
+}

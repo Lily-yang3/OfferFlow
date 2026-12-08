@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF007","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"虚构记录给出20条投递对应1+20=21条SQL，提示逐项查询模式。","refs":[{"segment":"M1","quote":"共21条SQL"}]},
+    {"id":"F2","kind":"reported","text":"一条投递有多轮面试，直接连接后LIMIT可能限制连接行而非不同投递。","refs":[{"segment":"M2","quote":"JOIN到投递后直接LIMIT 20"},{"segment":"M3","quote":"一条投递可以有多轮面试"}]},
+    {"id":"F3","kind":"technical_guidance","text":"可先稳定分页投递再批量查轮次/投影，或采用经验证的聚合查询；所有相关读取保留owner边界。","refs":[{"segment":"M3","quote":"避免行放大改变分页"},{"segment":"M3","quote":"owner过滤"}],"technical_basis":"关系连接与分页语义推导；不限定唯一SQL实现。"},
+    {"id":"F4","kind":"reported","text":"缺少延迟分布、执行计划和同规模对照，不能从SQL条数推断性能提升比例。","refs":[{"segment":"M4","quote":"未保存延迟分布"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"识别逐条加载及连接行放大的不同问题。","facts":["F1","F2"]},{"id":"K2","criterion":"优化建议保留稳定分页、正确轮次选择和owner限制。","facts":["F3"]},{"id":"K3","criterion":"提出同条件验证，不声称减少SQL必然达到某延迟。","facts":["F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"选择查询形态","ask":"排序规则、每投递轮次数量和需要的轮次字段是什么？","facts":["F2","F3"]}],
+  "refuse":[{"when":"要求编造性能倍数","action":"保留未知并指出所缺测量。","facts":["F4"]}],
+  "plan":null,"visual":null
+}

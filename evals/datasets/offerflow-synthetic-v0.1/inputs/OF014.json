@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF014","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·木纹工具团队","position":"Java平台实习生","candidate":"陆澄（虚构）","email":"lucheng@e.example.invalid"},
+  "intent":"读图解释一次学习任务确认流程，不把示意图当作真实执行日志。",
+  "questions":[{"id":"Q1","text":"按图列出节点、条件分支和有向关系。"},{"id":"Q2","text":"同键同请求的重放与首次写入走哪两条路径？日历冲突重检位于什么保护范围，图中是否允许持锁调用外部模型？"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我记得确认计划要查幂等键，也要查时间冲突，但把步骤先后说混了。附件是面试官要求我解释的那张图。"},
+    {"id":"M2","speaker":"面试官","text":"请依据图中的事务框和箭头回答，不要把每个检查都改成事务外的预检查。"},
+    {"id":"M3","speaker":"材料说明","text":"图中的版本号、键名和返回结果均为虚构示意，未实际写入日历。"}
+  ],
+  "context":{"diagram_title":"确认请求的重放与首次提交","draft_only":true},
+  "images":[{"id":"D14","file":"images/OF014.png","media_type":"image/png"}]
+}

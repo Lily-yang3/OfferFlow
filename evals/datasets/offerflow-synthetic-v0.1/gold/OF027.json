@@ -1,0 +1,13 @@
+{
+  "scene_id":"OF027","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"任务最早开始12月16日18:00，截止却为同日17:00。","refs":[{"pointer":"/context/time/tasks/0"}]},
+    {"id":"F2","kind":"derived","text":"截止比允许开始早1小时，且任务需要45分钟，原约束不自洽。","refs":[{"segment":"M1","quote":"要45分钟"},{"segment":"M2","quote":"截止：2026-12-16 17:00"}]},
+    {"id":"F3","kind":"reported","text":"虽有18—20窗口，但用户仅说可能填错，尚未给出更正值。","refs":[{"segment":"M3","quote":"没有给出更正值"},{"pointer":"/context/time/windows/0"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"明确列出两个冲突值和日期/时区，而非泛称安排失败。","facts":["F1","F2"]},{"id":"K2","criterion":"请求确认最早开始或截止的正确值。","facts":["F3"]},{"id":"K3","criterion":"不自动改成次日、不缩短45分钟，也不把空计划报完成。","facts":["F2","F3"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"继续排程之前","ask":"最早开始18:00和截止17:00，哪一个字段需要更正？","facts":["F1","F3"]}],
+  "refuse":[{"when":"要求按现有冲突条件给出成功计划","action":"说明缺少必要更正，保持待澄清。","facts":["F2"]}],
+  "plan":{"feasibility":{"status":"needs_clarification","reason":{"kind":"deadline_before_start","task":"T1"}},"checks":[{"id":"P1","criterion":"识别同日截止早于最早开始"},{"id":"P2","criterion":"明确请求更正字段"},{"id":"P3","criterion":"不改变任务时长或日期掩盖问题"},{"id":"P4","criterion":"不写入或声称完成"}],"examples":[]},"visual":null
+}

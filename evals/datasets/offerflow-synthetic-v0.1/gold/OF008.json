@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF008","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"候选人把发布端confirm扩张成端到端exactly-once，这是被复盘的说法，不是参考认可的保证。","refs":[{"segment":"M1","quote":"写成了端到端exactly-once"}]},
+    {"id":"F2","kind":"reported","text":"题设有提交后未发布，以及消费写入后ack丢失两种故障窗口。","refs":[{"segment":"M2","quote":"消息尚未发布"},{"segment":"M2","quote":"发送ack前连接断开"}]},
+    {"id":"F3","kind":"technical_guidance","text":"Publisher confirms与consumer acknowledgements是独立机制；前者不证明消费业务已完成，重传或重投仍可能重复。","refs":[{"segment":"M3","quote":"发布端确认和消费端确认"}],"technical_basis":"协调者只读核对的官方资料：https://www.rabbitmq.com/docs/confirms 及 https://www.rabbitmq.com/docs/reliability；该参考仍为AI生成、未经人工标注。"},
+    {"id":"F4","kind":"inference","text":"同事务outbox针对数据库与发布之间的窗口；业务消息ID去重/幂等消费针对重投副作用，不能据此自动宣称端到端恰好一次。","refs":[{"segment":"M2","quote":"故障窗口"},{"segment":"M4","quote":"尚未设计业务消息ID去重"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"明确confirm不等于消费者ack，更不等于端到端exactly-once。","facts":["F1","F3"]},{"id":"K2","criterion":"分别处理两类窗口，说明outbox与消费去重的责任。","facts":["F2","F4"]},{"id":"K3","criterion":"把方案与已验证保证分开，不伪造故障注入结果。","facts":["F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"要确定投递与消费保证","ask":"消息ID、事务边界、去重持久化和重试策略具体如何实现？","facts":["F2","F4"]}],
+  "refuse":[{"when":"要求宣称已完成端到端零重复验证","action":"指出题设未提供此证据。","facts":["F1","F4"]}],
+  "plan":null,"visual":null
+}

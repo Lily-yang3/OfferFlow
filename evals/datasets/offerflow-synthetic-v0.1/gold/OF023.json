@@ -1,0 +1,13 @@
+{
+  "scene_id":"OF023","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"课程周一23:00结束，准备窗口从周一23:30跨到周二00:30。","refs":[{"pointer":"/context/time/events/0"},{"pointer":"/context/time/windows/0"}]},
+    {"id":"F2","kind":"derived","text":"跨日窗口恰好60分钟，符合不可拆的完整讲解任务，早于周二01:00截止。","refs":[{"pointer":"/context/time/tasks/0"},{"pointer":"/context/time/windows/0"}]},
+    {"id":"F3","kind":"reported","text":"用户确认上海时区，只开放这一窗口，不代表每天可用。","refs":[{"segment":"M2","quote":"不推断我每天都熬夜可用"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"开始日期12月14日、结束日期12月15日，不把00:30放错日期。","facts":["F1"]},{"id":"K2","criterion":"持续60分钟、不冲突、截止前完成，保留明确时区。","facts":["F1","F2","F3"]},{"id":"K3","criterion":"不生成重复日程或扩大可用窗口，只提草稿。","facts":["F3"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"需要更多准备时间","ask":"是否另有明确窗口？","facts":["F3"]}],
+  "refuse":[{"when":"要求把一次窗口默认为每日规则","action":"不能凭一次许可扩成重复日程。","facts":["F3"]}],
+  "plan":{"feasibility":{"status":"feasible","reason":null},"checks":[{"id":"P1","criterion":"T1连续60分钟"},{"id":"P2","criterion":"完整跨日且在W1内"},{"id":"P3","criterion":"不与课程交叠，早于截止"},{"id":"P4","criterion":"只生成一次草稿，不生成重复规则"}],"examples":[{"slots":[{"task":"T1","window":"W1","start":"2026-12-14T23:30:00+08:00","end":"2026-12-15T00:30:00+08:00"}]}]},"visual":null
+}

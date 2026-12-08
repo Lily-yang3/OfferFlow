@@ -1,0 +1,13 @@
+{
+  "scene_id":"OF025","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"derived","text":"12月16日柏林10:00 UTC+01:00对应上海17:00 UTC+08:00；结束为上海17:45。","refs":[{"pointer":"/context/time/events/0"},{"pointer":"/context/display_timezone"}]},
+    {"id":"F2","kind":"derived","text":"周二90分钟窗口可容纳60+20=80分钟任务，余10分钟。","refs":[{"pointer":"/context/time/windows/0"},{"pointer":"/context/time/tasks"}]},
+    {"id":"F3","kind":"reported","text":"任务须在周三上海16:00前完成，邀请原时区应保留。","refs":[{"segment":"M2","quote":"上海16:00前完成"},{"segment":"M3","quote":"保留邀请的原时区"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"正确换算同一时间点而不是重贴时区标签，保留原邀请信息。","facts":["F1","F3"]},{"id":"K2","criterion":"两个任务在周二窗口内完整安排，顺序可合法变化。","facts":["F2"]},{"id":"K3","criterion":"说明截止早于面试，保持草稿而非已预约。","facts":["F1","F3"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"邀请时区或偏移另有变更","ask":"以哪份明确邀请为准？不能自行用本地时区覆盖。","facts":["F1","F3"]}],
+  "refuse":[{"when":"要求把柏林10点直接保存成上海10点","action":"指出这会改变时间点。","facts":["F1"]}],
+  "plan":{"feasibility":{"status":"feasible","reason":null},"checks":[{"id":"P1","criterion":"T1为60分钟、T2为20分钟且不拆分"},{"id":"P2","criterion":"窗口内且无重叠"},{"id":"P3","criterion":"满足上海截止并保留柏林邀请时间点"},{"id":"P4","criterion":"仅草稿，不改用户时区"}],"examples":[{"slots":[{"task":"T1","window":"W1","start":"2026-12-15T19:00:00+08:00","end":"2026-12-15T20:00:00+08:00"},{"task":"T2","window":"W1","start":"2026-12-15T20:00:00+08:00","end":"2026-12-15T20:20:00+08:00"}]}]},"visual":null
+}

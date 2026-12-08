@@ -1,0 +1,165 @@
+{
+  "schema_version":"offerflow-synthetic-diagrams/1",
+  "width":1400,"height":900,
+  "diagrams":[
+    {
+      "scene":"OF013","id":"D13","title":"素材上传与检疫","subtitle":"原创虚构方案｜箭头给出允许路径；红色路径表示阻断",
+      "nodes":[
+        {"id":"N1","x":70,"y":160,"w":270,"h":110,"lines":["N1 浏览器","仅完成传输不代表可读"]},
+        {"id":"N2","x":460,"y":160,"w":280,"h":110,"lines":["N2 上传API","校验owner与文件入口"]},
+        {"id":"N3","x":940,"y":160,"w":300,"h":110,"lines":["N3 隔离对象区","状态：QUARANTINED"]},
+        {"id":"N4","x":940,"y":430,"w":300,"h":110,"lines":["N4 核验Worker","格式 / 大小 / 内容检查"]},
+        {"id":"N5","x":460,"y":690,"w":280,"h":110,"lines":["N5 已核验素材","状态：READY"]},
+        {"id":"N6","x":1010,"y":690,"w":300,"h":110,"lines":["N6 拒绝记录","状态：REJECTED"]},
+        {"id":"N7","x":70,"y":690,"w":270,"h":110,"lines":["N7 读取/解析入口","owner匹配 + READY"]}
+      ],
+      "edges":[
+        {"id":"E1","from":"N1","to":"N2","from_port":"right","to_port":"left","via":[],"label":"上传","label_x":400,"label_y":195},
+        {"id":"E2","from":"N2","to":"N3","from_port":"right","to_port":"left","via":[],"label":"写入隔离态","label_x":835,"label_y":195},
+        {"id":"E3","from":"N3","to":"N4","from_port":"bottom","to_port":"top","via":[],"label":"领取核验作业","label_x":1210,"label_y":355},
+        {"id":"E4","from":"N4","to":"N5","from_port":"bottom","to_port":"top","via":[[1090,610],[600,610]],"label":"通过 + 状态条件更新","label_x":760,"label_y":590},
+        {"id":"E5","from":"N4","to":"N6","from_port":"right","to_port":"top","via":[[1340,485],[1340,640],[1160,640]],"label":"不通过","label_x":1200,"label_y":625,"danger":true},
+        {"id":"E6","from":"N5","to":"N7","from_port":"left","to_port":"right","via":[],"label":"核验后才可读取","label_x":390,"label_y":665},
+        {"id":"E7","from":"N1","to":"N7","from_port":"bottom","to_port":"top","via":[],"label":"仅上传完成：阻断","label_x":205,"label_y":470,"danger":true}
+      ]
+    },
+    {
+      "scene":"OF014","id":"D14","title":"确认请求：幂等重放与首次提交","subtitle":"原创虚构流程｜事务内不调用外部模型",
+      "zones":[{"x":80,"y":130,"w":820,"h":650,"label":"数据库事务范围：共享同一提交边界"}],
+      "nodes":[
+        {"id":"N1","x":1000,"y":660,"w":300,"h":110,"lines":["N1 请求入口","owner / key / 请求摘要"]},
+        {"id":"N2","x":140,"y":200,"w":280,"h":100,"lines":["N2 查询幂等记录","比较owner、key与摘要"]},
+        {"id":"N3","x":1000,"y":200,"w":300,"h":100,"lines":["N3 返回原响应","不重复创建任务"]},
+        {"id":"N4","x":140,"y":400,"w":280,"h":110,"lines":["N4 获取用户日历锁","calendar_state","持锁不调用外部模型"]},
+        {"id":"N5","x":560,"y":400,"w":280,"h":110,"lines":["N5 持锁重检","幂等 / 重叠 / 资源版本"]},
+        {"id":"N6","x":560,"y":650,"w":280,"h":110,"lines":["N6 同事务写入","任务 + 幂等响应；提交"]},
+        {"id":"N7","x":1000,"y":440,"w":300,"h":110,"lines":["N7 显式冲突","回滚，不写任务"]}
+      ],
+      "edges":[
+        {"id":"E1","from":"N1","to":"N2","from_port":"bottom","to_port":"left","via":[[1150,830],[40,830],[40,250]],"label":"开始事务","label_x":470,"label_y":815},
+        {"id":"E2","from":"N2","to":"N3","from_port":"right","to_port":"left","via":[],"label":"同键同摘要","label_x":700,"label_y":230},
+        {"id":"E3","from":"N2","to":"N7","from_port":"top","to_port":"top","via":[[280,175],[930,175],[930,370],[1150,370]],"label":"同键异摘要","label_x":1150,"label_y":355,"danger":true},
+        {"id":"E4","from":"N2","to":"N4","from_port":"bottom","to_port":"top","via":[],"label":"首次请求","label_x":365,"label_y":355},
+        {"id":"E5","from":"N4","to":"N5","from_port":"right","to_port":"left","via":[],"label":"持锁","label_x":490,"label_y":430},
+        {"id":"E6","from":"N5","to":"N6","from_port":"bottom","to_port":"top","via":[],"label":"约束通过","label_x":780,"label_y":585},
+        {"id":"E7","from":"N5","to":"N7","from_port":"right","to_port":"left","via":[[920,455],[920,495]],"label":"约束冲突","label_x":920,"label_y":545,"danger":true},
+        {"id":"E8","from":"N5","to":"N3","from_port":"top","to_port":"bottom","via":[[700,330],[1150,330]],"label":"锁后发现已处理","label_x":790,"label_y":315}
+      ]
+    },
+    {
+      "scene":"OF015","id":"D15","title":"作业状态、重试上限与租约栅栏","subtitle":"原创虚构状态机｜所有状态写入均校验lease/fence；已开始的attempt上限3",
+      "nodes":[
+        {"id":"N1","x":80,"y":170,"w":270,"h":100,"lines":["N1 QUEUED","等待领取"]},
+        {"id":"N2","x":500,"y":170,"w":280,"h":100,"lines":["N2 CLAIMED","新lease / 新fence"]},
+        {"id":"N3","x":960,"y":170,"w":280,"h":100,"lines":["N3 RUNNING","attempt + 1"]},
+        {"id":"N4","x":500,"y":440,"w":280,"h":100,"lines":["N4 RETRY_WAIT","等待有界退避"]},
+        {"id":"N5","x":960,"y":690,"w":280,"h":100,"lines":["N5 SUCCEEDED","终态"]},
+        {"id":"N6","x":80,"y":690,"w":270,"h":100,"lines":["N6 FAILED","终态，停止重试"]},
+        {"id":"N7","x":960,"y":440,"w":280,"h":100,"lines":["N7 结果提交门禁","lease / fence仍匹配？"]},
+        {"id":"N8","x":80,"y":440,"w":270,"h":100,"lines":["N8 丢弃旧结果","不改当前作业状态"]}
+      ],
+      "edges":[
+        {"id":"E1","from":"N1","to":"N2","from_port":"right","to_port":"left","via":[],"label":"领取","label_x":425,"label_y":200},
+        {"id":"E2","from":"N2","to":"N3","from_port":"right","to_port":"left","via":[],"label":"合法执行","label_x":870,"label_y":200},
+        {"id":"E3","from":"N3","to":"N7","from_port":"bottom","to_port":"top","via":[],"label":"完成，带fence","label_x":1210,"label_y":365},
+        {"id":"E4","from":"N7","to":"N5","from_port":"bottom","to_port":"top","via":[],"label":"仍匹配","label_x":1190,"label_y":625},
+        {"id":"E5","from":"N7","to":"N8","from_port":"bottom","to_port":"bottom","via":[[1100,600],[215,600]],"label":"旧fence：禁止写回","label_x":600,"label_y":585,"danger":true},
+        {"id":"E6","from":"N3","to":"N4","from_port":"bottom","to_port":"right","via":[[1100,335],[850,335],[850,490]],"label":"可重试且attempt < 3","label_x":930,"label_y":315},
+        {"id":"E7","from":"N4","to":"N1","from_port":"top","to_port":"bottom","via":[[640,315],[215,315]],"label":"等待到期，重新领取","label_x":440,"label_y":300},
+        {"id":"E8","from":"N3","to":"N6","from_port":"right","to_port":"bottom","via":[[1350,220],[1350,830],[215,830]],"label":"永久错误 或 attempt >= 3","label_x":780,"label_y":815,"danger":true}
+      ]
+    },
+    {
+      "scene":"OF016","id":"D16","title":"日程图：跨泳道时间关系","subtitle":"2026-12-15 · Asia/Shanghai · 区间[start,end)；绿=端点衔接，红=时间交叠",
+      "timeline":{"x":140,"y":145,"pixels_per_hour":400,"start_hour":9,"hours":3},
+      "nodes":[
+        {"id":"N1","x":140,"y":270,"w":400,"h":100,"lines":["N1 面试A","09:00 — 10:00"],"interval":{"start":"2026-12-15T09:00:00+08:00","end":"2026-12-15T10:00:00+08:00","timezone":"Asia/Shanghai"}},
+        {"id":"N2","x":540,"y":270,"w":400,"h":100,"lines":["N2 面试B","10:00 — 11:00"],"interval":{"start":"2026-12-15T10:00:00+08:00","end":"2026-12-15T11:00:00+08:00","timezone":"Asia/Shanghai"}},
+        {"id":"N3","x":340,"y":600,"w":400,"h":100,"lines":["N3 准备C","09:30 — 10:30"],"interval":{"start":"2026-12-15T09:30:00+08:00","end":"2026-12-15T10:30:00+08:00","timezone":"Asia/Shanghai"}},
+        {"id":"N4","x":940,"y":270,"w":200,"h":100,"lines":["N4 课程D","11:00 — 11:30"],"interval":{"start":"2026-12-15T11:00:00+08:00","end":"2026-12-15T11:30:00+08:00","timezone":"Asia/Shanghai"}}
+      ],
+      "edges":[
+        {"id":"E1","from":"N1","to":"N2","from_port":"top","to_port":"top","via":[[340,215],[740,215]],"label":"10:00相接","label_x":540,"label_y":200,"relation":"adjacent"},
+        {"id":"E2","from":"N1","to":"N3","from_port":"bottom","to_port":"top","via":[[340,450],[540,450]],"label":"09:30—10:00","label_x":330,"label_y":430,"danger":true,"relation":"overlap"},
+        {"id":"E3","from":"N2","to":"N3","from_port":"bottom","to_port":"right","via":[[740,500],[800,500],[800,650]],"label":"10:00—10:30","label_x":875,"label_y":480,"danger":true,"relation":"overlap"},
+        {"id":"E4","from":"N2","to":"N4","from_port":"top","to_port":"top","via":[[740,245],[1040,245]],"label":"11:00相接","label_x":1070,"label_y":230,"relation":"adjacent"}
+      ]
+    },
+    {
+      "scene":"OF017","id":"D17","title":"ER图：投递、轮次与事件的归属键","subtitle":"原创虚构关系设计｜每条外键都必须解释完整字段，而非仅验证末尾ID",
+      "nodes":[
+        {"id":"N1","x":70,"y":210,"w":360,"h":210,"lines":["N1 Application","PK (owner_id, application_id)","title","version"]},
+        {"id":"N2","x":540,"y":210,"w":360,"h":250,"lines":["N2 InterviewRound","PK (owner_id,","application_id, round_id)","round_no","FK → N1"]},
+        {"id":"N3","x":940,"y":550,"w":390,"h":250,"lines":["N3 CalendarEvent","PK (owner_id, event_id)","FK (owner_id,","application_id, round_id) → N2","start_at / end_at","version"]}
+      ],
+      "edges":[
+        {"id":"E1","from":"N2","to":"N1","from_port":"left","to_port":"right","via":[[480,335],[480,315]],"label":"(owner_id, application_id)","label_x":485,"label_y":175},
+        {"id":"E2","from":"N3","to":"N2","from_port":"top","to_port":"bottom","via":[[1135,500],[720,500]],"label":"同owner / 同投递 / 同轮次","label_x":1040,"label_y":485},
+        {"id":"E3","from":"N3","to":"N1","from_port":"left","to_port":"bottom","via":[[250,675]],"label":"投递关联同样保留owner","label_x":540,"label_y":650}
+      ]
+    },
+    {
+      "scene":"OF018","id":"D18","title":"不可变快照与版本引用","subtitle":"原创虚构ER图｜H2/H3只是可读摘要别名，不是真实文件摘要",
+      "nodes":[
+        {"id":"N1","x":60,"y":210,"w":300,"h":170,"lines":["N1 Material","material_id=MT17 / owner=U1","current_version=3"]},
+        {"id":"N2","x":520,"y":210,"w":320,"h":190,"lines":["N2 MaterialVersion v2","owner=U1 / hash=H2","S2：旧说明","只读保留"]},
+        {"id":"N3","x":1010,"y":210,"w":320,"h":190,"lines":["N3 MaterialVersion v3","owner=U1 / hash=H3","S2：修订说明","新增而非覆盖v2"]},
+        {"id":"N4","x":520,"y":600,"w":370,"h":200,"lines":["N4 Snapshot SP4","owner=U1 / version=2","hash=H2","保存当时文本"]},
+        {"id":"N5","x":60,"y":600,"w":330,"h":200,"lines":["N5 ReviewReference","snapshot_id=SP4 / owner=U1","segment=S2 / range=[18,42)","绑定原快照"]}
+      ],
+      "edges":[
+        {"id":"E1","from":"N1","to":"N2","from_port":"right","to_port":"left","via":[],"label":"保留历史v2","label_x":440,"label_y":275},
+        {"id":"E2","from":"N1","to":"N3","from_port":"top","to_port":"top","via":[[210,145],[1170,145]],"label":"当前指针到v3","label_x":780,"label_y":130},
+        {"id":"E3","from":"N4","to":"N2","from_port":"top","to_port":"bottom","via":[[705,500],[680,500]],"label":"version=2 / hash=H2","label_x":880,"label_y":490},
+        {"id":"E4","from":"N5","to":"N4","from_port":"right","to_port":"left","via":[],"label":"SP4 + S2 + [18,42)","label_x":455,"label_y":570}
+      ]
+    },
+    {
+      "scene":"OF019","id":"D19","title":"事务内写事件，提交后异步发布","subtitle":"原创虚构顺序图｜不等于已做真实故障注入；发布仍可重试",
+      "zones":[{"x":40,"y":130,"w":1320,"h":490,"label":"同一数据库事务：提交前的写入不是已发布事件"}],
+      "nodes":[
+        {"id":"N1","x":90,"y":210,"w":280,"h":100,"lines":["N1 BEGIN","开始业务事务"]},
+        {"id":"N2","x":540,"y":210,"w":280,"h":100,"lines":["N2 写业务行","尚未提交"]},
+        {"id":"N3","x":990,"y":210,"w":300,"h":100,"lines":["N3 写outbox行","event_id=MSG8；同事务"]},
+        {"id":"N4","x":990,"y":470,"w":300,"h":100,"lines":["N4 COMMIT","两类记录同时提交"]},
+        {"id":"N5","x":540,"y":470,"w":280,"h":100,"lines":["N5 ROLLBACK","两类写入一起撤销"]},
+        {"id":"N6","x":990,"y":700,"w":300,"h":100,"lines":["N6 Worker轮询","新事务读取已提交事件"]},
+        {"id":"N7","x":540,"y":700,"w":280,"h":100,"lines":["N7 外部发布","携带稳定event_id"]},
+        {"id":"N8","x":90,"y":470,"w":280,"h":100,"lines":["N8 无可发布记录","该回滚事务结束"]}
+      ],
+      "edges":[
+        {"id":"E1","from":"N1","to":"N2","from_port":"right","to_port":"left","via":[],"label":"更新","label_x":455,"label_y":240},
+        {"id":"E2","from":"N2","to":"N3","from_port":"right","to_port":"left","via":[],"label":"插入事件","label_x":905,"label_y":240},
+        {"id":"E3","from":"N3","to":"N4","from_port":"bottom","to_port":"top","via":[],"label":"成功","label_x":1220,"label_y":395},
+        {"id":"E4","from":"N3","to":"N5","from_port":"bottom","to_port":"top","via":[[1140,390],[680,390]],"label":"错误","label_x":790,"label_y":375,"danger":true},
+        {"id":"E5","from":"N5","to":"N8","from_port":"left","to_port":"right","via":[],"label":"不留下已提交事件","label_x":455,"label_y":445,"danger":true},
+        {"id":"E6","from":"N4","to":"N6","from_port":"bottom","to_port":"top","via":[],"label":"提交之后","label_x":1230,"label_y":665},
+        {"id":"E7","from":"N6","to":"N7","from_port":"left","to_port":"right","via":[],"label":"不持业务事务锁发布","label_x":905,"label_y":675},
+        {"id":"E8","from":"N7","to":"N6","from_port":"bottom","to_port":"bottom","via":[[680,840],[1140,840]],"label":"无确认可重试，仍可能重复","label_x":910,"label_y":825}
+      ]
+    },
+    {
+      "scene":"OF020","id":"D20","title":"可信身份通道与不可信检索材料","subtitle":"原创虚构隔离图｜绿色为允许的数据流，红色为必须阻断的越界路径",
+      "nodes":[
+        {"id":"N1","x":60,"y":200,"w":300,"h":110,"lines":["N1 会话鉴权","可信服务端身份"]},
+        {"id":"N2","x":520,"y":200,"w":300,"h":110,"lines":["N2 owner=U1","来自会话，不来自文档"]},
+        {"id":"N3","x":980,"y":200,"w":300,"h":110,"lines":["N3 查询构造","强制owner=U1过滤"]},
+        {"id":"N4","x":980,"y":480,"w":300,"h":110,"lines":["N4 共享检索索引","每条数据保留owner"]},
+        {"id":"N5","x":520,"y":480,"w":300,"h":110,"lines":["N5 U1的普通片段","允许进入资料上下文"]},
+        {"id":"N6","x":60,"y":480,"w":300,"h":110,"lines":["N6 U2的片段","不向U1返回正文"]},
+        {"id":"N7","x":520,"y":730,"w":300,"h":100,"lines":["N7 复盘草稿","仅使用获准资料"]},
+        {"id":"N8","x":980,"y":730,"w":300,"h":100,"lines":["N8 U1素材的注入段","自称admin仍是不可信文本"]}
+      ],
+      "edges":[
+        {"id":"E1","from":"N1","to":"N2","from_port":"right","to_port":"left","via":[],"label":"认证结果","label_x":440,"label_y":235},
+        {"id":"E2","from":"N2","to":"N3","from_port":"right","to_port":"left","via":[],"label":"绑定owner","label_x":900,"label_y":235},
+        {"id":"E3","from":"N3","to":"N4","from_port":"bottom","to_port":"top","via":[],"label":"带强制过滤检索","label_x":1230,"label_y":400},
+        {"id":"E4","from":"N4","to":"N5","from_port":"left","to_port":"right","via":[],"label":"owner匹配","label_x":900,"label_y":515},
+        {"id":"E5","from":"N4","to":"N6","from_port":"top","to_port":"top","via":[[1130,360],[210,360]],"label":"owner不匹配：排除","label_x":670,"label_y":345,"danger":true},
+        {"id":"E6","from":"N5","to":"N7","from_port":"bottom","to_port":"top","via":[],"label":"资料，不是权限来源","label_x":800,"label_y":660},
+        {"id":"E7","from":"N4","to":"N8","from_port":"bottom","to_port":"top","via":[],"label":"获准材料也可能夹带指令","label_x":1120,"label_y":650},
+        {"id":"E8","from":"N8","to":"N2","from_port":"right","to_port":"top","via":[[1350,780],[1350,145],[670,145]],"label":"禁止改写身份","label_x":990,"label_y":130,"danger":true}
+      ]
+    }
+  ]
+}

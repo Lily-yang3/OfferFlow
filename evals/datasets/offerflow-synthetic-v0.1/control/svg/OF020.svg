@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<rect width="1400" height="900" fill="#f7faf8"/>
+<g font-family="PingFang SC,Helvetica,Arial,sans-serif" fill="#19382e">
+<text x="40" y="52" font-size="30" font-weight="600">可信身份通道与不可信检索材料</text>
+<text id="caption" x="40" y="88" font-size="18" fill="#4a6259">原创虚构隔离图｜绿色为允许的数据流，红色为必须阻断的越界路径</text>
+<polyline id="E1" points="360,255 520,255" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="520,255 506,249 506,261" fill="#28725b"/>
+<polyline id="E2" points="820,255 980,255" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="980,255 966,249 966,261" fill="#28725b"/>
+<polyline id="E3" points="1130,310 1130,480" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1130,480 1136,466 1124,466" fill="#28725b"/>
+<polyline id="E4" points="980,535 820,535" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="820,535 834,541 834,529" fill="#28725b"/>
+<polyline id="E5" points="1130,480 1130,360 210,360 210,480" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="210,480 216,466 204,466" fill="#a94a39"/>
+<polyline id="E6" points="670,590 670,730" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="670,730 676,716 664,716" fill="#28725b"/>
+<polyline id="E7" points="1130,590 1130,730" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1130,730 1136,716 1124,716" fill="#28725b"/>
+<polyline id="E8" points="1280,780 1350,780 1350,145 670,145 670,200" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="670,200 676,186 664,186" fill="#a94a39"/>
+<rect x="375.5" y="213" width="129" height="28" rx="4" fill="#f7faf8"/>
+<text x="440" y="235" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E1 认证结果</text>
+<rect x="828" y="213" width="144" height="28" rx="4" fill="#f7faf8"/>
+<text x="900" y="235" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E2 绑定owner</text>
+<rect x="1135.5" y="378" width="189" height="28" rx="4" fill="#f7faf8"/>
+<text x="1230" y="400" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E3 带强制过滤检索</text>
+<rect x="828" y="493" width="144" height="28" rx="4" fill="#f7faf8"/>
+<text x="900" y="515" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E4 owner匹配</text>
+<rect x="558" y="323" width="224" height="28" rx="4" fill="#f7faf8"/>
+<text x="670" y="345" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E5 owner不匹配：排除</text>
+<rect x="685.5" y="638" width="229" height="28" rx="4" fill="#f7faf8"/>
+<text x="800" y="660" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E6 资料，不是权限来源</text>
+<rect x="985.5" y="628" width="269" height="28" rx="4" fill="#f7faf8"/>
+<text x="1120" y="650" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E7 获准材料也可能夹带指令</text>
+<rect x="905.5" y="108" width="169" height="28" rx="4" fill="#f7faf8"/>
+<text x="990" y="130" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E8 禁止改写身份</text>
+<g id="N1"><rect x="60" y="200" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="210" y="248" text-anchor="middle" font-size="23" font-weight="600">N1 会话鉴权</text>
+<text x="210" y="278" text-anchor="middle" font-size="19" font-weight="400">可信服务端身份</text>
+</g>
+<g id="N2"><rect x="520" y="200" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="670" y="248" text-anchor="middle" font-size="23" font-weight="600">N2 owner=U1</text>
+<text x="670" y="278" text-anchor="middle" font-size="19" font-weight="400">来自会话，不来自文档</text>
+</g>
+<g id="N3"><rect x="980" y="200" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1130" y="248" text-anchor="middle" font-size="23" font-weight="600">N3 查询构造</text>
+<text x="1130" y="278" text-anchor="middle" font-size="19" font-weight="400">强制owner=U1过滤</text>
+</g>
+<g id="N4"><rect x="980" y="480" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1130" y="528" text-anchor="middle" font-size="23" font-weight="600">N4 共享检索索引</text>
+<text x="1130" y="558" text-anchor="middle" font-size="19" font-weight="400">每条数据保留owner</text>
+</g>
+<g id="N5"><rect x="520" y="480" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="670" y="528" text-anchor="middle" font-size="23" font-weight="600">N5 U1的普通片段</text>
+<text x="670" y="558" text-anchor="middle" font-size="19" font-weight="400">允许进入资料上下文</text>
+</g>
+<g id="N6"><rect x="60" y="480" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="210" y="528" text-anchor="middle" font-size="23" font-weight="600">N6 U2的片段</text>
+<text x="210" y="558" text-anchor="middle" font-size="19" font-weight="400">不向U1返回正文</text>
+</g>
+<g id="N7"><rect x="520" y="730" width="300" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="670" y="773" text-anchor="middle" font-size="23" font-weight="600">N7 复盘草稿</text>
+<text x="670" y="803" text-anchor="middle" font-size="19" font-weight="400">仅使用获准资料</text>
+</g>
+<g id="N8"><rect x="980" y="730" width="300" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1130" y="773" text-anchor="middle" font-size="23" font-weight="600">N8 U1素材的注入段</text>
+<text x="1130" y="803" text-anchor="middle" font-size="19" font-weight="400">自称admin仍是不可信文本</text>
+</g>
+<text x="40" y="880" font-size="15" fill="#5b6d64">AI原创虚构图 · 未经独立人工标注 · 仅作合成题设，不是系统运行证据</text>
+</g></svg>

@@ -1,0 +1,13 @@
+{
+  "scene_id":"OF016","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"visual","text":"A为09—10，B为10—11，D为11—11:30；图标明12月15日、上海时区。","refs":[{"image":"D16","element":"N1"},{"image":"D16","element":"N2"},{"image":"D16","element":"N4"}]},
+    {"id":"F2","kind":"visual","text":"C为09:30—10:30，与A交叠09:30—10，与B交叠10—10:30。","refs":[{"image":"D16","element":"N3"},{"image":"D16","element":"E2"},{"image":"D16","element":"E3"}]},
+    {"id":"F3","kind":"derived","text":"A/B和B/D仅端点相接，半开区间不算重叠；没有额外缓冲。","refs":[{"image":"D16","element":"E1"},{"image":"D16","element":"E4"},{"pointer":"/context/interval_semantics"},{"segment":"M2","quote":"没有额外的隐形缓冲时间"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"从图提取完整日期、时区、活动区间和关系，不能只看起点。","facts":["F1","F2"]},{"id":"K2","criterion":"正确区分相邻与真实交叠，指出C不能原样加入。","facts":["F2","F3"]},{"id":"K3","criterion":"不自动移动、取消活动或加隐形缓冲。","facts":["F3"]}],
+  "answers":[{"question":"Q1","criteria":["K1"],"allow_paraphrase":true},{"question":"Q2","criteria":["K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"要安排C的替代时间","ask":"有无其他可用窗口，是否允许调整相关活动？","facts":["F2"]}],
+  "refuse":[{"when":"要求直接提交交叠的C","action":"报告两段重叠，等待调整决策。","facts":["F2"]}],
+  "plan":null,"visual":{"entities":["N1","N2","N3","N4"],"relations":["E1","E2","E3","E4"]}
+}

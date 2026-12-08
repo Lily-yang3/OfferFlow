@@ -21,6 +21,12 @@ and group/split/modality/source/audio strata. Version 1 remains supported.
 The [bounded long-text measurement command](quality.md#long-transcript-bounds)
 measures the scorer itself, not real recording quality or application capacity.
 
+The separate [OfferFlow-Synthetic v0.1](datasets/offerflow-synthetic-v0.1/README.md)
+provides 40 AI-authored, human-unreviewed fictional Chinese scenarios, including
+eight original PNG diagrams. Candidate inputs and AI references are separated.
+Its preparation adapter keeps every observation `not_run`; this is neither the
+missing real-world 40-scene dataset nor model-quality evidence.
+
 ## Preserved inputs
 
 - `protocol.md`: unchanged, unfrozen handoff protocol and annotation/split guidance.

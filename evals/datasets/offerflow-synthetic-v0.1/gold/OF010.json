@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF010","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"题设明确MySQL8.4 InnoDB、RR和唯一主键等值查询；T2已提交修改。","refs":[{"segment":"M1","quote":"显式REPEATABLE READ"},{"segment":"M2","quote":"id是唯一主键"}]},
+    {"id":"F2","kind":"reported","text":"候选人把所有SELECT归为同一快照并声称都锁全表，参考不认可该泛化。","refs":[{"segment":"M3","quote":"FOR UPDATE也一样"},{"segment":"M3","quote":"任何查询都会锁住整张表"}]},
+    {"id":"F3","kind":"technical_guidance","text":"在给定RR事务中，普通一致性读取复用其读视图；FOR UPDATE属于锁定读取，不能套用普通快照语义。在题设无其他写的条件下，应区分旧APPLIED与已提交INTERVIEW。","refs":[{"segment":"M1","quote":"status=APPLIED"},{"segment":"M2","quote":"改成INTERVIEW并提交"}],"technical_basis":"协调者只读核对的官方Oracle文档：https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-transaction-isolation-levels.html；AI参考，非人工标注。"},
+    {"id":"F4","kind":"technical_guidance","text":"唯一索引唯一等值检索与范围扫描的锁行为不同，不能笼统推断整表或把唯一等值行为推广给范围锁。","refs":[{"segment":"M4","quote":"唯一键等值查询"},{"segment":"M4","quote":"范围条件"}],"technical_basis":"同一InnoDB隔离级别官方资料；具体锁仍取决于语句、索引和事务条件。"}
+  ],
+  "key_points":[{"id":"K1","criterion":"保留引擎、隔离级别、读类型及并发前提。","facts":["F1","F3"]},{"id":"K2","criterion":"区分普通一致性读取与FOR UPDATE，不认同所有SELECT都只读旧快照。","facts":["F2","F3"]},{"id":"K3","criterion":"不把唯一等值查询说成所有范围查询，也不无依据声称锁整表。","facts":["F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"脱离题设解释具体锁","ask":"实际SQL、索引、隔离级别和事务边界是什么？","facts":["F1","F4"]}],
+  "refuse":[{"when":"要求声称已经连数据库证明结果","action":"说明这里只是给定事务时序的静态分析。","facts":["F1"]}],
+  "plan":null,"visual":null
+}

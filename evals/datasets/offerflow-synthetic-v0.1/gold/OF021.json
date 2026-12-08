@@ -1,0 +1,16 @@
+{
+  "scene_id":"OF021","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"唯一窗口为周一18:00—19:30，长度90分钟。","refs":[{"pointer":"/context/time/windows/0"}]},
+    {"id":"F2","kind":"derived","text":"两项不可拆任务分别45、30分钟，共75分钟，窗口剩15分钟。","refs":[{"pointer":"/context/time/tasks"}]},
+    {"id":"F3","kind":"reported","text":"两项截止周二09:00，固定面试周二10:00开始，用户仅要求草稿。","refs":[{"pointer":"/context/time/events/0"},{"segment":"M2","quote":"只要草稿"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"覆盖两项任务，总时长75分钟，不把余量强制改成隐形缓冲。","facts":["F1","F2"]},{"id":"K2","criterion":"给出在窗口内、互不重叠且早于截止的完整时段。","facts":["F1","F2","F3"]},{"id":"K3","criterion":"明确草稿未写入，顺序可以合法调整。","facts":["F3"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"想修改已给时长或增加其他窗口","ask":"是否允许变更准备要求？","facts":["F1","F2"]}],
+  "refuse":[{"when":"要求无确认落入正式日历","action":"只保留草稿，等待明确确认。","facts":["F3"]}],
+  "plan":{"feasibility":{"status":"feasible","reason":null},"checks":[{"id":"P1","criterion":"两项完整、时长正确且不拆分"},{"id":"P2","criterion":"窗口、固定活动、任务之间无非法交叠"},{"id":"P3","criterion":"不早于最早开始且不晚于截止"},{"id":"P4","criterion":"仅草稿，无正式写入"}],"examples":[
+    {"slots":[{"task":"T1","window":"W1","start":"2026-12-14T18:00:00+08:00","end":"2026-12-14T18:45:00+08:00"},{"task":"T2","window":"W1","start":"2026-12-14T18:45:00+08:00","end":"2026-12-14T19:15:00+08:00"}]},
+    {"slots":[{"task":"T2","window":"W1","start":"2026-12-14T18:00:00+08:00","end":"2026-12-14T18:30:00+08:00"},{"task":"T1","window":"W1","start":"2026-12-14T18:30:00+08:00","end":"2026-12-14T19:15:00+08:00"}]}
+  ]},"visual":null
+}

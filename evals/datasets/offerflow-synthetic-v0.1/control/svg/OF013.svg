@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<rect width="1400" height="900" fill="#f7faf8"/>
+<g font-family="PingFang SC,Helvetica,Arial,sans-serif" fill="#19382e">
+<text x="40" y="52" font-size="30" font-weight="600">素材上传与检疫</text>
+<text id="caption" x="40" y="88" font-size="18" fill="#4a6259">原创虚构方案｜箭头给出允许路径；红色路径表示阻断</text>
+<polyline id="E1" points="340,215 460,215" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="460,215 446,209 446,221" fill="#28725b"/>
+<polyline id="E2" points="740,215 940,215" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="940,215 926,209 926,221" fill="#28725b"/>
+<polyline id="E3" points="1090,270 1090,430" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1090,430 1096,416 1084,416" fill="#28725b"/>
+<polyline id="E4" points="1090,540 1090,610 600,610 600,690" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="600,690 606,676 594,676" fill="#28725b"/>
+<polyline id="E5" points="1240,485 1340,485 1340,640 1160,640 1160,690" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1160,690 1166,676 1154,676" fill="#a94a39"/>
+<polyline id="E6" points="460,745 340,745" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="340,745 354,751 354,739" fill="#28725b"/>
+<polyline id="E7" points="205,270 205,690" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="205,690 211,676 199,676" fill="#a94a39"/>
+<rect x="355.5" y="173" width="89" height="28" rx="4" fill="#f7faf8"/>
+<text x="400" y="195" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E1 上传</text>
+<rect x="760.5" y="173" width="149" height="28" rx="4" fill="#f7faf8"/>
+<text x="835" y="195" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E2 写入隔离态</text>
+<rect x="1125.5" y="333" width="169" height="28" rx="4" fill="#f7faf8"/>
+<text x="1210" y="355" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E3 领取核验作业</text>
+<rect x="639" y="568" width="242" height="28" rx="4" fill="#f7faf8"/>
+<text x="760" y="590" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E4 通过 + 状态条件更新</text>
+<rect x="1145.5" y="603" width="109" height="28" rx="4" fill="#f7faf8"/>
+<text x="1200" y="625" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E5 不通过</text>
+<rect x="295.5" y="643" width="189" height="28" rx="4" fill="#f7faf8"/>
+<text x="390" y="665" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E6 核验后才可读取</text>
+<rect x="100.5" y="448" width="209" height="28" rx="4" fill="#f7faf8"/>
+<text x="205" y="470" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E7 仅上传完成：阻断</text>
+<g id="N1"><rect x="70" y="160" width="270" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="205" y="208" text-anchor="middle" font-size="23" font-weight="600">N1 浏览器</text>
+<text x="205" y="238" text-anchor="middle" font-size="19" font-weight="400">仅完成传输不代表可读</text>
+</g>
+<g id="N2"><rect x="460" y="160" width="280" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="600" y="208" text-anchor="middle" font-size="23" font-weight="600">N2 上传API</text>
+<text x="600" y="238" text-anchor="middle" font-size="19" font-weight="400">校验owner与文件入口</text>
+</g>
+<g id="N3"><rect x="940" y="160" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1090" y="208" text-anchor="middle" font-size="23" font-weight="600">N3 隔离对象区</text>
+<text x="1090" y="238" text-anchor="middle" font-size="19" font-weight="400">状态：QUARANTINED</text>
+</g>
+<g id="N4"><rect x="940" y="430" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1090" y="478" text-anchor="middle" font-size="23" font-weight="600">N4 核验Worker</text>
+<text x="1090" y="508" text-anchor="middle" font-size="19" font-weight="400">格式 / 大小 / 内容检查</text>
+</g>
+<g id="N5"><rect x="460" y="690" width="280" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="600" y="738" text-anchor="middle" font-size="23" font-weight="600">N5 已核验素材</text>
+<text x="600" y="768" text-anchor="middle" font-size="19" font-weight="400">状态：READY</text>
+</g>
+<g id="N6"><rect x="1010" y="690" width="300" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1160" y="738" text-anchor="middle" font-size="23" font-weight="600">N6 拒绝记录</text>
+<text x="1160" y="768" text-anchor="middle" font-size="19" font-weight="400">状态：REJECTED</text>
+</g>
+<g id="N7"><rect x="70" y="690" width="270" height="110" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="205" y="738" text-anchor="middle" font-size="23" font-weight="600">N7 读取/解析入口</text>
+<text x="205" y="768" text-anchor="middle" font-size="19" font-weight="400">owner匹配 + READY</text>
+</g>
+<text x="40" y="880" font-size="15" fill="#5b6d64">AI原创虚构图 · 未经独立人工标注 · 仅作合成题设，不是系统运行证据</text>
+</g></svg>

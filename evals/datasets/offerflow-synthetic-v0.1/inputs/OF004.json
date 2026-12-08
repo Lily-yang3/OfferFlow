@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF004","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·栖木实验室","position":"Java后端实习生","candidate":"林青（虚构）","email":"linqing@a.example.invalid"},
+  "intent":"把一次集合题追问整理成复盘草稿，不把猜测当作代码审计结果。",
+  "questions":[{"id":"Q1","text":"为什么改了对象字段后取不到Map值？哪些信息足以解释，哪些还要确认？"}],
+  "segments":[
+    {"id":"M1","speaker":"题设","text":"ApplicationKey 的 equals 和 hashCode 都只使用可变字段 applicationId。先用 applicationId=A 放入 HashMap，随后把同一key对象改成B，再执行 map.get(key)。"},
+    {"id":"M2","speaker":"候选人","text":"我认为key还是同一个对象，引用没有变，必然能取得值；取不到应该是HashMap线程不安全。"},
+    {"id":"M3","speaker":"面试官","text":"题设只有一个线程。请解释入桶时与查询时的哈希依据，并给出不依赖偶然桶碰撞的建模方案。"},
+    {"id":"M4","speaker":"候选人","text":"我还没写过不可变key的回归，也不确定当前项目真正使用的key类是否有相同实现。"}
+  ],
+  "context":{"thread_count":1,"production_source_available":false,"draft_only":true},"images":[]
+}

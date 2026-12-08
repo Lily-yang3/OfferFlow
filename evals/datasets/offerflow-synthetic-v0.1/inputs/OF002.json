@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF002","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·栖木实验室","position":"Java后端实习生","candidate":"林青（虚构）","email":"linqing@a.example.invalid"},
+  "intent":"复盘并形成可验证的练习清单，不运行压测或修改线上参数。",
+  "questions":[{"id":"Q1","text":"为什么固定线程数没有限制积压？怎样讨论拒绝策略与背压，而不是一味加线程？"}],
+  "segments":[
+    {"id":"M1","speaker":"面试官","text":"假设课程服务使用 Executors.newFixedThreadPool(8)，任务是等待一个可能耗时3秒的外部模拟接口。这里的数字是题设，不是测量。"},
+    {"id":"M2","speaker":"候选人","text":"我以为8个线程意味着第9个任务就会被拒绝，因此没有监控队列长度。"},
+    {"id":"M3","speaker":"面试官","text":"入口是HTTP请求线程。若把任务交回调用线程执行，会对响应时延造成什么影响？"},
+    {"id":"M4","speaker":"候选人","text":"我想把线程数直接调到200，但还没确定任务是CPU密集还是I/O等待，也没定义可接受的排队时间。"}
+  ],
+  "context":{"load_evidence":"无实测负载；所有数字均为面试假设","draft_only":true},"images":[]
+}

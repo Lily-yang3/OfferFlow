@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF009","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"甲从版本7保存成8，乙仍基于旧版本7编辑。","refs":[{"segment":"M1","quote":"服务端版本变成8"}]},
+    {"id":"F2","kind":"reported","text":"乙未读新内容，且未同意覆盖；还有未保存草稿。","refs":[{"segment":"M3","quote":"是否已经阅读甲的新内容"},{"segment":"M4","quote":"未保存的200字备注草稿"}]},
+    {"id":"F3","kind":"technical_guidance","text":"可用owner/id/version条件更新与受影响行数检查；不能让客户端改owner决定归属，也不能把零行结果无条件视作同一种原因。","refs":[{"segment":"M3","quote":"并发冲突、记录不存在和不属于当前用户"}],"technical_basis":"题设的条件写入与可信归属约束；具体错误映射依服务端契约。"},
+    {"id":"F4","kind":"inference","text":"静默提升乙的版本重发绕过冲突确认；应保留草稿，刷新并让用户比较后再决定。","refs":[{"segment":"M2","quote":"自动把乙的version改成8重发"},{"segment":"M4","quote":"没有同意覆盖"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"指出乙的基线过期，不把自动重发当安全修复。","facts":["F1","F4"]},{"id":"K2","criterion":"说明版本条件、归属与异常分类的边界。","facts":["F3"]},{"id":"K3","criterion":"保护草稿并提出显式比较/确认，不强制丢弃。","facts":["F2","F4"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"需要真正合并两份修改","ask":"用户是否希望保留哪些字段，是否已查看最新版本？","facts":["F2"]}],
+  "refuse":[{"when":"要求无确认覆盖","action":"保留草稿并停止正式提交。","facts":["F4"]}],
+  "plan":null,"visual":null
+}

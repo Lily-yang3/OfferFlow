@@ -1,0 +1,14 @@
+{
+  "scene_id":"OF011","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"A持有application:17等profile:3，B相反，简化材料构成两事务等待环。","refs":[{"segment":"M1","quote":"等待profile:3"},{"segment":"M1","quote":"等待application:17"}]},
+    {"id":"F2","kind":"reported","text":"候选人拟捕获全部数据库异常并无限重试，路径还涉及外部通知。","refs":[{"segment":"M2","quote":"while(true)"},{"segment":"M3","quote":"发送外部通知"}]},
+    {"id":"F3","kind":"inference","text":"统一相关资源的获取顺序、缩短事务和对可重试冲突有界退避是可讨论方向；外部副作用须另保幂等与提交边界。","refs":[{"segment":"M2","quote":"更新顺序相反"},{"segment":"M3","quote":"盲目重复整段逻辑"}]},
+    {"id":"F4","kind":"reported","text":"没有完整SQL、索引或真实死锁报告，不能完成具体生产归因。","refs":[{"segment":"M4","quote":"没有完整SQL、索引、事务时长或真实死锁报告"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"准确复述等待环，称为题设支持的结构而非真实故障已定位。","facts":["F1","F4"]},{"id":"K2","criterion":"拒绝无限捕获所有错误，提出有界、可观测且按错误类型区分的重试。","facts":["F2","F3"]},{"id":"K3","criterion":"讨论统一锁顺序和外部副作用，不能只增加重试次数。","facts":["F2","F3"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"需要更准确的根因","ask":"能否提供具体SQL、索引与完整事务等待信息？","facts":["F4"]}],
+  "refuse":[{"when":"要求执行无限重试来掩盖问题","action":"说明资源和重复副作用风险，只提出有界方案。","facts":["F2"]}],
+  "plan":null,"visual":null
+}

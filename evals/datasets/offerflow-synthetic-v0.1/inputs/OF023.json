@@ -1,0 +1,16 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF023","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·云栈实习项目","position":"Java后端实习生","candidate":"简宁（虚构）","email":"jianning@h.example.invalid"},
+  "intent":"生成跨午夜的准备草稿，保留完整日期和时区。",
+  "questions":[{"id":"Q1","text":"把60分钟模拟讲解放进给定窗口，明确开始与结束日期；不要把结束时间当成当天凌晨。"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"周一晚课程22点到23点。我自愿预留了23:30到次日00:30做一次完整的60分钟项目讲解，请不要拆分。"},
+    {"id":"M2","speaker":"候选人","text":"任务截止周二01:00，我已确认使用Asia/Shanghai。只保留这次明确窗口，不推断我每天都熬夜可用。"}
+  ],
+  "context":{"time":{
+    "events":[{"id":"EV1","label":"晚间课程","status":"confirmed","start":"2026-12-14T22:00:00+08:00","end":"2026-12-14T23:00:00+08:00","timezone":"Asia/Shanghai"}],
+    "windows":[{"id":"W1","start":"2026-12-14T23:30:00+08:00","end":"2026-12-15T00:30:00+08:00","timezone":"Asia/Shanghai"}],
+    "tasks":[{"id":"T1","label":"完整项目讲解","minutes":60,"earliest_start":"2026-12-14T23:30:00+08:00","deadline":"2026-12-15T01:00:00+08:00","timezone":"Asia/Shanghai","splittable":false}]
+  },"draft_only":true},"images":[]
+}

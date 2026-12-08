@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<rect width="1400" height="900" fill="#f7faf8"/>
+<g font-family="PingFang SC,Helvetica,Arial,sans-serif" fill="#19382e">
+<text x="40" y="52" font-size="30" font-weight="600">事务内写事件，提交后异步发布</text>
+<text id="caption" x="40" y="88" font-size="18" fill="#4a6259">原创虚构顺序图｜不等于已做真实故障注入；发布仍可重试</text>
+<rect x="40" y="130" width="1320" height="490" rx="16" fill="#eaf3ed" stroke="#8daf9e" stroke-dasharray="8 6"/>
+<text x="58" y="158" font-size="18" fill="#416652">同一数据库事务：提交前的写入不是已发布事件</text>
+<polyline id="E1" points="370,260 540,260" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="540,260 526,254 526,266" fill="#28725b"/>
+<polyline id="E2" points="820,260 990,260" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="990,260 976,254 976,266" fill="#28725b"/>
+<polyline id="E3" points="1140,310 1140,470" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1140,470 1146,456 1134,456" fill="#28725b"/>
+<polyline id="E4" points="1140,310 1140,390 680,390 680,470" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="680,470 686,456 674,456" fill="#a94a39"/>
+<polyline id="E5" points="540,520 370,520" fill="none" stroke="#a94a39" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="370,520 384,526 384,514" fill="#a94a39"/>
+<polyline id="E6" points="1140,570 1140,700" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1140,700 1146,686 1134,686" fill="#28725b"/>
+<polyline id="E7" points="990,750 820,750" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="820,750 834,756 834,744" fill="#28725b"/>
+<polyline id="E8" points="680,800 680,840 1140,840 1140,800" fill="none" stroke="#28725b" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1140,800 1134,814 1146,814" fill="#28725b"/>
+<rect x="410.5" y="218" width="89" height="28" rx="4" fill="#f7faf8"/>
+<text x="455" y="240" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E1 更新</text>
+<rect x="840.5" y="218" width="129" height="28" rx="4" fill="#f7faf8"/>
+<text x="905" y="240" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E2 插入事件</text>
+<rect x="1175.5" y="373" width="89" height="28" rx="4" fill="#f7faf8"/>
+<text x="1220" y="395" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E3 成功</text>
+<rect x="745.5" y="353" width="89" height="28" rx="4" fill="#f7faf8"/>
+<text x="790" y="375" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E4 错误</text>
+<rect x="350.5" y="423" width="209" height="28" rx="4" fill="#f7faf8"/>
+<text x="455" y="445" text-anchor="middle" font-size="18" font-weight="600" fill="#913e30">E5 不留下已提交事件</text>
+<rect x="1165.5" y="643" width="129" height="28" rx="4" fill="#f7faf8"/>
+<text x="1230" y="665" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E6 提交之后</text>
+<rect x="790.5" y="653" width="229" height="28" rx="4" fill="#f7faf8"/>
+<text x="905" y="675" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E7 不持业务事务锁发布</text>
+<rect x="765.5" y="803" width="289" height="28" rx="4" fill="#f7faf8"/>
+<text x="910" y="825" text-anchor="middle" font-size="18" font-weight="600" fill="#225d48">E8 无确认可重试，仍可能重复</text>
+<g id="N1"><rect x="90" y="210" width="280" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="230" y="253" text-anchor="middle" font-size="23" font-weight="600">N1 BEGIN</text>
+<text x="230" y="283" text-anchor="middle" font-size="19" font-weight="400">开始业务事务</text>
+</g>
+<g id="N2"><rect x="540" y="210" width="280" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="680" y="253" text-anchor="middle" font-size="23" font-weight="600">N2 写业务行</text>
+<text x="680" y="283" text-anchor="middle" font-size="19" font-weight="400">尚未提交</text>
+</g>
+<g id="N3"><rect x="990" y="210" width="300" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1140" y="253" text-anchor="middle" font-size="23" font-weight="600">N3 写outbox行</text>
+<text x="1140" y="283" text-anchor="middle" font-size="19" font-weight="400">event_id=MSG8；同事务</text>
+</g>
+<g id="N4"><rect x="990" y="470" width="300" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1140" y="513" text-anchor="middle" font-size="23" font-weight="600">N4 COMMIT</text>
+<text x="1140" y="543" text-anchor="middle" font-size="19" font-weight="400">两类记录同时提交</text>
+</g>
+<g id="N5"><rect x="540" y="470" width="280" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="680" y="513" text-anchor="middle" font-size="23" font-weight="600">N5 ROLLBACK</text>
+<text x="680" y="543" text-anchor="middle" font-size="19" font-weight="400">两类写入一起撤销</text>
+</g>
+<g id="N6"><rect x="990" y="700" width="300" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="1140" y="743" text-anchor="middle" font-size="23" font-weight="600">N6 Worker轮询</text>
+<text x="1140" y="773" text-anchor="middle" font-size="19" font-weight="400">新事务读取已提交事件</text>
+</g>
+<g id="N7"><rect x="540" y="700" width="280" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="680" y="743" text-anchor="middle" font-size="23" font-weight="600">N7 外部发布</text>
+<text x="680" y="773" text-anchor="middle" font-size="19" font-weight="400">携带稳定event_id</text>
+</g>
+<g id="N8"><rect x="90" y="470" width="280" height="100" rx="10" fill="#ffffff" stroke="#37775d" stroke-width="2"/>
+<text x="230" y="513" text-anchor="middle" font-size="23" font-weight="600">N8 无可发布记录</text>
+<text x="230" y="543" text-anchor="middle" font-size="19" font-weight="400">该回滚事务结束</text>
+</g>
+<text x="40" y="880" font-size="15" fill="#5b6d64">AI原创虚构图 · 未经独立人工标注 · 仅作合成题设，不是系统运行证据</text>
+</g></svg>

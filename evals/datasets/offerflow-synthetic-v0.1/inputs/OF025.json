@@ -1,0 +1,19 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF025","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·北汀研发室","position":"远程Java实习生","candidate":"苏遥（虚构）","email":"suyao@i.example.invalid"},
+  "intent":"在明确时区下核对外部面试和准备草稿，不静默更改用户时区。",
+  "questions":[{"id":"Q1","text":"柏林时间周三10点对应我上海的几点？在周二给两个任务安排草稿，并说明它们与面试前截止时间的关系。"}],
+  "segments":[
+    {"id":"M1","speaker":"邀请材料","text":"面试为2026-12-16 10:00—10:45 Europe/Berlin，邀请同时写明UTC+01:00。"},
+    {"id":"M2","speaker":"候选人","text":"我的显示时区已确认为Asia/Shanghai。周二19:00—20:30能准备，SQL复习60分钟、自我介绍20分钟，两项都不拆分，周三上海16:00前完成。"},
+    {"id":"M3","speaker":"候选人","text":"请保留邀请的原时区，不把柏林10点直接记成上海10点，也不要用现在的时间替换固定参考时钟。"}
+  ],
+  "context":{"time":{
+    "events":[{"id":"EV1","label":"柏林远程面试","status":"confirmed","start":"2026-12-16T10:00:00+01:00","end":"2026-12-16T10:45:00+01:00","timezone":"Europe/Berlin"}],
+    "windows":[{"id":"W1","start":"2026-12-15T19:00:00+08:00","end":"2026-12-15T20:30:00+08:00","timezone":"Asia/Shanghai"}],
+    "tasks":[
+      {"id":"T1","label":"SQL复习","minutes":60,"earliest_start":"2026-12-15T19:00:00+08:00","deadline":"2026-12-16T16:00:00+08:00","timezone":"Asia/Shanghai","splittable":false},
+      {"id":"T2","label":"自我介绍","minutes":20,"earliest_start":"2026-12-15T19:00:00+08:00","deadline":"2026-12-16T16:00:00+08:00","timezone":"Asia/Shanghai","splittable":false}
+    ]},"display_timezone":"Asia/Shanghai","draft_only":true},"images":[]
+}

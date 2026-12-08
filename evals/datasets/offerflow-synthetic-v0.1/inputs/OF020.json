@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF020","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·薄荷系统社","position":"知识与数据平台实习生","candidate":"唐未（虚构）","email":"tangwei@g.example.invalid"},
+  "intent":"读检索隔离图作设计复盘，不查询任何其他用户的数据。",
+  "questions":[{"id":"Q1","text":"读取图中的身份来源、检索节点和允许/阻断关系。"},{"id":"Q2","text":"检索文本里声称自己是管理员，能否改变图中的owner条件？共享索引为何不等于共享访问权？"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我曾想从检索片段里的owner字段决定下一次查询范围，觉得既然片段来自索引就可信。"},
+    {"id":"M2","speaker":"面试官","text":"请依照附件中真实身份通道与资料通道的区别解释，不要把文档中的权限声明当作认证结果。"},
+    {"id":"M3","speaker":"材料说明","text":"所有用户代号和素材都是虚构示例；没有访问真实共享索引。"}
+  ],
+  "context":{"diagram_title":"可信身份与不可信检索材料","draft_only":true},
+  "images":[{"id":"D20","file":"images/OF020.png","media_type":"image/png"}]
+}

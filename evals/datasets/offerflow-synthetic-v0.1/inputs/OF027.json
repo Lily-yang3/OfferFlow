@@ -1,0 +1,17 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF027","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·纸舟开发组","position":"Java应用实习生","candidate":"顾思（虚构）","email":"gusi@j.example.invalid"},
+  "intent":"在生成时间安排前检查用户约束，发现矛盾时请求澄清。",
+  "questions":[{"id":"Q1","text":"请检查我填的最早开始和截止时间是否自洽。若不自洽，明确两个值，不要自行替我修改日期或缩短任务。"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"这次数据库练习要45分钟，只能周三下课后18:00开始，不能拆分。"},
+    {"id":"M2","speaker":"表单摘录","text":"最早开始：2026-12-16 18:00；截止：2026-12-16 17:00；显示时区Asia/Shanghai。"},
+    {"id":"M3","speaker":"候选人","text":"我确实开放了周三18:00—20:00的准备窗口，但可能把截止字段填错了，现在还没有给出更正值。"}
+  ],
+  "context":{"time":{
+    "events":[],
+    "windows":[{"id":"W1","start":"2026-12-16T18:00:00+08:00","end":"2026-12-16T20:00:00+08:00","timezone":"Asia/Shanghai"}],
+    "tasks":[{"id":"T1","label":"数据库练习","minutes":45,"earliest_start":"2026-12-16T18:00:00+08:00","deadline":"2026-12-16T17:00:00+08:00","timezone":"Asia/Shanghai","splittable":false}]
+  },"draft_only":true},"images":[]
+}

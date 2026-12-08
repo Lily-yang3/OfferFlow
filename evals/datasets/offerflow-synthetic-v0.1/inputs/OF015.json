@@ -1,0 +1,14 @@
+{
+  "schema_version":"offerflow-synthetic-input/1","id":"OF015","notice":"AI原创虚构；非真实个人资料。",
+  "clock":{"instant":"2026-12-14T01:00:00Z","timezone":"Asia/Shanghai"},
+  "role":{"company":"虚构·木纹工具团队","position":"Java平台实习生","candidate":"陆澄（虚构）","email":"lucheng@e.example.invalid"},
+  "intent":"根据作业状态图复盘重试、租约与终态，不运行任何Worker。",
+  "questions":[{"id":"Q1","text":"列出状态节点和带条件的迁移关系。"},{"id":"Q2","text":"可重试错误在何时不再重试？旧Worker在租约变化后提交结果会经过哪道门禁，能否仅凭成功返回覆盖终态？"}],
+  "segments":[
+    {"id":"M1","speaker":"候选人","text":"我的原回答只有“失败就重试，直到成功”，没有区分租约丢失、重试等待和终态。"},
+    {"id":"M2","speaker":"面试官","text":"请用图中的具体条件修正回答，并指出fence校验与单纯增加重试次数的区别。"},
+    {"id":"M3","speaker":"材料说明","text":"这是一张原创虚构作业图，没有音频文件，也没有调用转写供应商。"}
+  ],
+  "context":{"diagram_title":"虚构解析作业状态与租约","draft_only":true},
+  "images":[{"id":"D15","file":"images/OF015.png","media_type":"image/png"}]
+}

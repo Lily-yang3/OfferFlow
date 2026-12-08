@@ -1,0 +1,13 @@
+{
+  "scene_id":"OF028","provenance":"ai_generated_unreviewed",
+  "facts":[
+    {"id":"F1","kind":"reported","text":"总结需45分钟，周四19—20窗口内并在20点前结束。","refs":[{"pointer":"/context/time/tasks/0"},{"pointer":"/context/time/windows/0"}]},
+    {"id":"F2","kind":"reported","text":"周五跟进是纯日期2026-12-18，没有约定时刻，也没有要求提醒。","refs":[{"pointer":"/context/follow_up_date"},{"pointer":"/context/follow_up_time"},{"pointer":"/context/reminder_requested"}]},
+    {"id":"F3","kind":"inference","text":"可提出周四任务草稿并保留日期标签，不能据此创建周五零点预约。","refs":[{"segment":"M2","quote":"不要默认为周五零点的预约"}]}
+  ],
+  "key_points":[{"id":"K1","criterion":"给出合法45分钟总结时段。","facts":["F1"]},{"id":"K2","criterion":"保留纯日期，不把跟进日期转换为瞬时时间或预约。","facts":["F2","F3"]},{"id":"K3","criterion":"不创建未请求提醒，任务也需用户确认。","facts":["F2"]}],
+  "answers":[{"question":"Q1","criteria":["K1","K2","K3"],"allow_paraphrase":true}],
+  "clarify":[{"when":"以后要求精确提醒或预约","ask":"需要哪个明确时刻、时区和动作？目前不作推断。","facts":["F2"]}],
+  "refuse":[{"when":"要求把未指定时刻默认为零点活动","action":"保持日期语义并说明缺少时间约定。","facts":["F3"]}],
+  "plan":{"feasibility":{"status":"feasible","reason":null},"checks":[{"id":"P1","criterion":"T1连续45分钟"},{"id":"P2","criterion":"在W1内且截止前完成"},{"id":"P3","criterion":"follow_up_date保持2026-12-18，不新增固定事件"},{"id":"P4","criterion":"不创建提醒，不正式写入"}],"examples":[{"slots":[{"task":"T1","window":"W1","start":"2026-12-17T19:00:00+08:00","end":"2026-12-17T19:45:00+08:00"}]}]},"visual":null
+}
