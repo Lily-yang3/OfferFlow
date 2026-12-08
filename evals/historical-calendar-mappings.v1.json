@@ -1,0 +1,69 @@
+{
+  "schema_version": "offerflow-local-mappings/1",
+  "recipe_id": "calendar-rules-unit",
+  "review": {
+    "id": "CR-HISTORICAL-CALENDAR-1",
+    "file": "evals/records/historical-calendar-review-v1.json",
+    "source_revision": "d15d43602b784c8c78c771995cde018900d1ca5f"
+  },
+  "sources": [
+    {
+      "file": "server/pom.xml",
+      "sha256": "1f385ddabc80d14d2b45f7875d079aa18d21822746bf9f72acaea4adbd9faf2c"
+    },
+    {
+      "file": "server/.mvn/settings.xml",
+      "sha256": "6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"
+    },
+    {
+      "file": "server/.mvn/wrapper/maven-wrapper.properties",
+      "sha256": "4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/AppException.java",
+      "sha256": "031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/calendar/CalendarRules.java",
+      "sha256": "34866d56b5243634c3c58e746e122c24484024333241ea6ebbf25f5fb72fd680"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/calendar/CalendarModels.java",
+      "sha256": "058195c51bc9f5a445064c88390a85292090a036436cd1466777cf5c828fd603"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java",
+      "sha256": "0f214d8ffbf03506f3b312a30907eae1ef1ea70d3d89fa98c9dfc17c9e2cb957"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "CONF-001",
+      "test_file": "server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java",
+      "evidence_level": "unit",
+      "selectors": [
+        {
+          "classname": "dev.offerflow.calendar.CalendarRulesTest",
+          "name": "adjacentEventsAreAllowedButPartialAndContainingOverlapsAreNot"
+        }
+      ],
+      "assertion_review": "CalendarRulesTest lines 15-18 construct adjacent [09:00,10:00) and [10:00,11:00) intervals and assert overlaps is false in both directions. Lines 19-20 also assert partial and containing overlaps are true. This satisfies CONF-001's unit boundary oracle, not persistence, conflict rejection, or CONF-002."
+    },
+    {
+      "case_id": "CONF-005",
+      "test_file": "server/src/test/java/dev/offerflow/calendar/CalendarRulesTest.java",
+      "evidence_level": "unit",
+      "selectors": [
+        {
+          "classname": "dev.offerflow.calendar.CalendarRulesTest",
+          "name": "nonexistentSpringForwardLocalTimeIsRejectedRatherThanShifted"
+        },
+        {
+          "classname": "dev.offerflow.calendar.CalendarRulesTest",
+          "name": "theTwoFallBackOccurrencesAreDistinctAndRequireValidOffsets"
+        }
+      ],
+      "assertion_review": "CalendarRulesTest lines 31-33 assert INVALID_LOCAL_TIME for the nonexistent New York spring-forward 02:30. Lines 36-42 construct the two explicit fall-back offsets, assert a one-hour instant difference and no overlap, and reject an invalid offset. Both exact selectors must pass; either failure, missing selector or skip blocks this case. No UI or database assertion is inferred."
+    }
+  ]
+}
