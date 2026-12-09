@@ -171,8 +171,7 @@ function usageDiagnostics(usage, credential) {
   const normalize = value => value.toLowerCase().replace(/[^a-z0-9]/g, '')
   // Screen literal, encoded and punctuation-normalized credential reflections in memory only.
   const secrets = ['ascii', 'hex', 'base64'].map(encoding => normalize(credential.toString(encoding)))
-  const fields = unknown.filter(({ name, path }) => name.length <= 64 && /^[A-Za-z_]/.test(name)
-    && !/[^A-Za-z0-9_]/.test(name)
+  const fields = unknown.filter(({ name, path }) => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name)
     && !secrets.some(secret => normalize(path).includes(secret)))
     .slice(0, 16).map(({ path, kind }) => ({ path, kind }))
   return { fields, omitted_fields: unknown.length - fields.length }
