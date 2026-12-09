@@ -292,7 +292,8 @@ test('unsupported usage diagnostics omit secret reflections from errors, seriali
   const key = 'Synthetic_Secret_Key42'
   const reflections = [key, key.toLowerCase(), key.replaceAll('_', ''),
     Buffer.from(key).toString('hex'), Buffer.from(key).toString('base64url')]
-  const names = [...reflections.map(value => `leak_${value}`), 'bad\nname', 'bad.name', 'x'.repeat(65)]
+  const names = [...reflections.map(value => `leak_${value}`), 'bad\nname', 'bad.name', 'x'.repeat(65),
+    'bad\n', 'bad\r', 'bad\u2028', 'bad\u2029']
   const body = completion()
   body.usage.safe_detail = key
   for (const name of names) body.usage[name] = key
