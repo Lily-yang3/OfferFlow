@@ -3042,3 +3042,36 @@ node --test --test-reporter=tap scripts/dmx-text-preflight.test.mjs
 12份既有原件及原台账五文件不变，合成fixture已清理。
 本轮未读取真实Key、未发送第2次、未创建正式approval-2，也未下载、重跑系统实验、
 改动演示、推送或创建PR。真实兼容性仍未确认；后续发送须另获明确批准。
+
+## 52. 已观察usage占位的精确兼容（2026-12-09 UTC）
+
+第2次在单独批准后，以 `53d57d3` 真实执行一次：HTTP 200后仍严格拒绝，
+退出1，取得12条未知字段分类、零省略。没有把它改记为成功，也没有据零占位或
+`usage.cost` 的字符串类型认定免费/实扣。原两次真实回执和预留继续保留。
+
+本轮只在原预检脚本及测试中精确接纳已观察的形状：
+根级 `input_tokens`、`output_tokens`、`claude_cache_creation_5_m_tokens`、
+`claude_cache_creation_1_h_tokens`，以及 `prompt_tokens_details` / `completion_tokens_details` 内的
+`text_tokens`、`audio_tokens`、`image_tokens`，仅接受数字0；
+根级 `input_tokens_details` 仅接受明确null。成功结果用固定受控路径及分类写入
+`usage.accepted_placeholders`，不覆盖原始输入/输出/总token数或缓存、思考计数。
+根级 `cost` 仅接受string，任意内容直接丢弃、不解析或用于费用计算，只输出
+`usage.unverified_cost_ignored: true`。扩展缺省时保持原结果形状。
+错型、非零或任何未观察字段（包括prediction字段）仍拒绝并提供受限诊断；
+这不是通用未知字段忽略规则，也不赋予这些扩展任何计费语义。
+
+实现冻结于 `012a0ad5e62cf06c96a81216ae546b3353cfd188` 后直接自审。
+三个新增回归在旧53d源上实际失败；新源受影响文件41/41 TAP通过，零失败/取消/跳过。
+其中44个合成拒绝变体覆盖零字段、null字段、cost错型及未知名称；
+空串、数字样式和含合成Key/恶意文字的cost均不进入返回或持久结果。
+原保护用例同时覆盖有/无扩展，分别检查总和不符和总和正确但输出129的越界情况。
+以上都是离线合成单元检查，不是44次模型实验或第3次真实响应验证。
+
+命令仍为 §51 的受影响测试文件；使用已有Node、空继承环境和合成传输。
+自审、原始红绿TAP、命令及退出码在
+`.cache/verification/dmx-usage-compatibility-2026-12-09/`，回执为 `verification.json`。
+三源聚合为 `031d9d13fc6931c1fe19e9d6938d25d5e339a1d11c42ef7e6425d50ed3dec795`；
+固定470B请求及其SHA256与 §51 相同，凭据读取器、端点、参数、16KiB响应限制、
+预算门禁和不重试语义未改。真实两次的22份文件/47018B及九项台账均不变。
+实际费用仍UNKNOWN，原预留不释放。本轮未读真实Key、未外联或写正式approval-3，
+未修改Java/前端或其他实验；第三次须待复核后另获明确批准。
