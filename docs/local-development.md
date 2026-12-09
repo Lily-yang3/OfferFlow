@@ -281,3 +281,80 @@ API 契约在 [openapi.yaml](../api/openapi.yaml)。修改后同步生成前端�
 ```bash
 npm --prefix web run generate:api
 ```
+
+## DMXAPI 文字复盘契约（默认关闭）
+
+`qwen-plus-text-2026-12-09-v1` 只开放经过操作员明确批准的文字 REVIEW；
+不是把所有 `EXTERNAL` 配置变成可用。端点必须是
+`https://www.dmxapi.cn/v1`（允许显式443端口），模型只能是 `qwen-plus`；
+不允许重定向、代理、其他路径或查询参数。请求固定 Bearer、`n=1`、
+`stream=false`、`enable_thinking=false`、`enable_search=false` 和 JSON 对象输出。
+默认输出上限为2048 tokens，整份请求最多131072字节；原响应262144字节、
+文本20000字符及单次调用超时边界保持不变。
+
+新增配置的出厂值如下；仅设置模式或填入Key都不能代替批准：
+
+| 环境变量 | 默认值 | 含义 |
+|---|---|---|
+| `OFFERFLOW_DMXAPI_EXTERNAL_CALLS_APPROVED` | `false` | 操作员已经取得该批次外联/费用许可；不是请求用户授权的开关。 |
+| `OFFERFLOW_DMXAPI_APPROVAL_REFERENCE` | 空 | 可核对的批准引用，限1–160个ASCII标识符字符；不能填写Key。 |
+| `OFFERFLOW_DMXAPI_REVIEW_CONTRACT_VERSION` | 空 | 必须精确为上述文字契约版本。 |
+| `OFFERFLOW_DMXAPI_EXTERNAL_REVIEW_MAXIMUM_MICROS` | `0` | 单次持久预留，至少283205微元且不超过run预算。 |
+
+以下只是**仍然关闭**的配置准备示例，不含凭据，不是收费许可：
+
+```properties
+OFFERFLOW_DMXAPI_MODE=DISABLED
+OFFERFLOW_DMXAPI_ENDPOINT=https://www.dmxapi.cn/v1
+OFFERFLOW_DMXAPI_REVIEW_ENABLED=true
+OFFERFLOW_DMXAPI_REVIEW_MODEL=qwen-plus
+OFFERFLOW_DMXAPI_AUDIO_ENABLED=false
+OFFERFLOW_DMXAPI_CREDENTIAL_SOURCE=ENV
+OFFERFLOW_DMXAPI_KEYCHAIN_READ_APPROVED=false
+OFFERFLOW_DMXAPI_EXTERNAL_CALLS_APPROVED=false
+OFFERFLOW_DMXAPI_APPROVAL_REFERENCE=
+OFFERFLOW_DMXAPI_REVIEW_CONTRACT_VERSION=qwen-plus-text-2026-12-09-v1
+OFFERFLOW_DMXAPI_EXTERNAL_REVIEW_MAXIMUM_MICROS=300000
+OFFERFLOW_DMXAPI_MAX_OUTPUT_TOKENS=2048
+OFFERFLOW_DMXAPI_REQUEST_BUDGET_MICROS=3000000
+OFFERFLOW_DMXAPI_OWNER_DAILY_BUDGET_MICROS=3000000
+OFFERFLOW_DMXAPI_GLOBAL_DAILY_BUDGET_MICROS=3000000
+```
+
+取得新批次明确许可后，才可在自有私有配置中填写批准引用并开启
+`EXTERNAL` / `EXTERNAL_CALLS_APPROVED`，经已批准的后端路径注入凭据；
+不用含真实Key的配置做“未批准启动检查”。启动脚本会加载配置文件，而Java凭据供应器
+在契约未就绪时不会取Key或发送HTTP。不要将Key放进命令行实参、前端、Git、日志或证据，
+也不保存Key摘要。若改用KEYCHAIN，需要单独允许对应的凭据读取，不能隐式回退。
+
+这里283205微元是按普通官网公示契约、140000输入及10000输出的保守计费包络，
+输入/缓存创建/缓存命中价格保守累加并加5微元舍入余量；前提是普通公示合同适用且
+供应商遵守它。300000微元是本地预留，**不是供应商平台硬限额或实扣**。
+主usage必须是有界整数、输入输出总和正确；仅接纳已观察的10个数字零占位、
+一个明确null占位及未核验的字符串 `cost`。非零、错型、未知用量仍拒绝；
+`cost` 任意值不解析、不写入业务结果或检查点。成功响应也按UNKNOWN持有全部预留，
+`settled_micros=0` 不代表免费。
+
+模式、端点、模型、输出上限、CNY边界、批准引用、契约版本及凭据来源进入现有
+policy/consent指纹；改变这些设置后必须取得新同意，旧LOOPBACK同意不能升级。
+轮换真实令牌也应使用新的批准引用，而不是记录Key摘要。原LOOPBACK指纹及桩计价保留。
+在此EXTERNAL契约下，DMX AUDIO始终不可用，不发送音频、图片/PDF原件或其他多模态内容。
+
+业务仍走 `POST /api/analyses` → Job/独立Worker → Spring AI ChatClient →
+DmxApiChatModel → DmxApiClient。复用每run最多8模型请求、20只读工具、180秒活动时间、
+持久预留及恢复费用门禁。示例每次0.30元预留，8次最多占2.40元，run与日预算为3元；
+不能通过另建run、清零UNKNOWN或恢复旧账本绕开它。单个模型动作只发一次HTTP，
+没有客户端网络重试；这不等于取消既有Job恢复/重试机制，它们仍受相同持久动作与预算约束。
+
+下一真实业务验收只准备一个无个人信息的合成文字场景：使用独立API/Worker及自有
+数据库、队列和存储。用已有本地合成素材作为来源载体，经现有DEMO解析、证据导入与
+人工订正入口建立文字版本；不是导入免登录样例页，更不是识别原件。保留DEMO/人工编写
+来源，明确选定文字不是录音实录，也不代表候选看过PNG。
+只发送业务输入和实际检索到的证据，不发送gold、control或期望答案；
+从有引用的复盘生成计划草稿后，仅查看页面，不确认计划、不新建正式任务/日程。
+实际素材ID、证据版本、policy、幂等键与run ID须在该隔离环境中绑定。
+WAIT、失败、超时或UNKNOWN都如实保留，不人工重试或另建第二个run充作成功。
+
+本轮只完成离线/回环验证（[task.md §53](../task.md#53-java-文字复盘契约与本地产品链路2026-12-09-utc)）。
+独立短文本三次预检已关闭，不能再调用其 `send` 或重置台账。
+新的1个run/最多8请求/总CNY3仍待单独批准；没有授权就不读取真实Key、不启动供应商请求。

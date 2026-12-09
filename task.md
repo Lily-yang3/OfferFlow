@@ -3075,3 +3075,79 @@ node --test --test-reporter=tap scripts/dmx-text-preflight.test.mjs
 预算门禁和不重试语义未改。真实两次的22份文件/47018B及九项台账均不变。
 实际费用仍UNKNOWN，原预留不释放。本轮未读真实Key、未外联或写正式approval-3，
 未修改Java/前端或其他实验；第三次须待复核后另获明确批准。
+
+## 53. Java 文字复盘契约与本地产品链路（2026-12-09 UTC）
+
+§52之后，第3次独立短文本请求在单独批准下，以 `c110f3d411abcfa62240fa9c4f2bfc53571550c9`
+执行一次并成功：HTTP 200、退出0、WAIT/source_excerpt，主用量63/14/77。
+原批3/3名额已用完，累计900000微元预留，三次实际费用均UNKNOWN；
+前两次拒绝及全部原件保留。这只是固定470B/128输出的预检，不是Agent业务验收，
+也不能将其预算或授权带入本节。
+
+本节从c110开始，新增默认关闭的Java `qwen-plus-text-2026-12-09-v1` 文字REVIEW契约。
+精确国内HTTPS/Bearer/qwen-plus及操作员批准、版本、费用上界进入既有policy/consent；
+旧LOOPBACK JSON指纹保持不变，旧同意不能升级。请求固定单条非流式JSON决定、
+关闭思考/搜索，不接受额外请求参数或多模态内容。仅精确接纳已观察的主usage及零/null
+占位；未核验的cost字符串丢弃，真实费用始终UNKNOWN并持有预留，不拿桩计价充作实扣。
+没有改写Agent、费用账本、HTTP重试或Worker生产机制，也没有扩展Java AUDIO/原件外发。
+
+前端原先拒绝全部EXTERNAL DMX，现仅识别该REVIEW能力和匹配指纹，
+补充外部费用/输入同意说明；AUDIO及不匹配策略仍拒绝。同步OpenAPI说明及生成类型，
+配置与运行边界见 [本地开发说明](docs/local-development.md#dmxapi-文字复盘契约默认关闭)。
+
+实现首次冻结为 `7d52e9e541bfcbd42e0a51697231118ddfee2709`，随后做作者直接自审，
+不是独立评审。自审追加整份请求恰好131072字节与超出1字节、以及文字批准不能读取
+音频原件/凭据的边界用例，冻结为 `62d2213befba33d91c404b5593d8a0216cf5f95f`，
+复查后才开始正式执行。该测试源包含374个server/web/api文件，
+聚合SHA256为 `7f6af8061d517acf30f9b0253e507140abcf4db9a1c20bdf3544b84600f1335e`。
+本轮正式测试和构建没有失败或跳过；编写阶段修正访问器名不记作一次测试失败。
+
+| 实际范围 | 结果 | 边界 |
+|---|---|---|
+| Java定向单元 | 31/31，零失败/错误/跳过 | Client16、Review11、Audio2、AgentProtocolHandler2；合成凭据与回环响应。 |
+| 前端3文件 | 92/92，零失败/待执行 | analyses API、AnalysisFlows、MaterialParsing；不是浏览器布局验收。 |
+| `DmxApiTextContractIT` | 5/5，零失败/错误/跳过 | 新自有MySQL、真实HTTP、进程内生产Worker/ChatClient及测试专用回环模型传输。 |
+| 离线后端package、tsc、Vite | 均退出0 | 单独源码副本与本地已有依赖，未替换共享JAR/dist；package跳过已经完成的测试。 |
+
+五项联调包含一个成功业务流程和四个保护分支，而非五个真实模型成功样本：
+5次合成模型HTTP配合4个只读工具得到有引用报告及DRAFT，UNKNOWN合计1500000微元；
+完成检查点后注入任务失败再恢复，不增加模型请求或重复结算。另一个run在8次CONTINUE后
+按MODEL_LIMIT停止，UNKNOWN为2400000微元；恢复费用门禁用受控spy触发，0次发送；
+非零占位和未知usage两例各发送一次后拒绝，各保留300000微元UNKNOWN。
+联调合计15次**本机fixture**模型HTTP，0次供应商请求；正式日历、学习、提醒及通知写入为0。
+证据由合成来源检查点构造，不代表真实原件上传/识别、独立Worker进程、真实模型质量
+或完整备份恢复实验；未重跑旧19条、旧41条、40场景或AUTH候选。
+
+实际执行在JDK25、已有Maven/Node缓存中进行：
+
+```sh
+mvn --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
+  -Dmaven.repo.local=<本工作树>/.cache/m2 \
+  -Dtest=DmxApiClientTest,DmxApiReviewTest,DmxApiAudioProviderTest,AgentProtocolHandlerTest test
+node node_modules/vitest/vitest.mjs run \
+  src/api/analyses.test.ts src/features/analyses/AnalysisFlows.test.tsx \
+  src/features/parsing/MaterialParsing.test.tsx
+mvn --offline --batch-mode --no-transfer-progress --settings .mvn/settings.xml \
+  -Dmaven.repo.local=<本工作树>/.cache/m2 \
+  -Dit.test=DmxApiTextContractIT test-compile failsafe:integration-test failsafe:verify
+```
+
+以上为选择器示意；Maven在隔离副本server、Vitest在隔离副本web目录执行，
+精确绝对路径、参数、环境边界和双流以原始命令回执为准。特别是local/integration profile
+会读取 `../.env.app`，不可直接指向现有真实配置或演示库重跑。
+新IT加入默认排除列表，只有显式选择才执行；默认verify仍不是全套验收。
+
+证据根为 `.cache/verification/dmx-java-contract-2026-12-09/`：
+`review-v1.json`、`integration-review-v1.json` 是自审；
+`validation-v1/` 保存单元/构建命令、双流和退出、原生JUnit/Vitest及隔离包；
+`integration-v1/` 保存五项业务快照、Failsafe原件、资源归属与清理记录；
+`artifacts-v1.json` 绑定57,693,258字节JAR及35个dist文件；
+`verification.json` 汇总已执行事实，`controlled-run-plan-v1.json` 只描述未执行的新批次。
+独立JAR SHA256为 `ed271f5464a0522c234847ffabaf3a6141f3a250c7c48955350aab0487a322ed`，
+其中464个本项目class逐字节匹配编译输出，默认外联关闭，不含测试fixture或私有配置。
+
+自有验证资源及进程已清理，32份旧预检/费用原件、原共享JAR/dist及共享服务未改；
+本轮未读取真实Key、发送供应商请求、下载依赖/镜像、推送或变更演示。
+新真实业务方案仅为1个纯合成文字run、最多8模型请求、总CNY3，每次0.30元预留；
+需协调者审查并取得新批次明确许可后才执行。未知费用仍不当作实扣，不保证模型一定
+生成合格报告，失败/WAIT必须原样交付；只准备和查看计划草稿，不提交正式任务/日程。
