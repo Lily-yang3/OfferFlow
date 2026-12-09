@@ -23,6 +23,16 @@ class DmxApiClientTest {
 			assertThat(quote.scope()).isEqualTo("dmxapi");
 			assertThat(quote.simulated()).isFalse();
 			assertThat(settings.responseEstimate(10, 5, 0)).isNull();
+			try (var client = client(settings)) {
+				var media = new dev.offerflow.assets.AssetModels.Media(dev.offerflow.assets.AssetModels.Format.WAV,
+					"a".repeat(64), 100, 1000L, null, null, null);
+				assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() ->
+					client.transcribe(java.nio.file.Path.of("unapproved-original-must-not-be-read.wav"), media, new ProviderCall(() -> {})))
+					.satisfies(failure -> {
+						assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.DISABLED);
+						assertThat(failure.chargedMicros()).isZero();
+					});
+			}
 			var consent = settings.consent(DmxApiSettings.Channel.REVIEW, JSON);
 			assertThatExceptionOfType(AppException.class).isThrownBy(() ->
 				settings.requireConsent(DmxApiSettings.Channel.REVIEW, stub.dmxSettings().consent(DmxApiSettings.Channel.REVIEW, JSON), JSON));
@@ -112,14 +122,21 @@ class DmxApiClientTest {
 			var media = textRequest();
 			((ObjectNode) media.path("messages").get(1)).putArray("content").addObject().put("type", "image_url");
 			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.chat(media, new ProviderCall(() -> {})));
-			var oversized = textRequest();
-			((ObjectNode) oversized.path("messages").get(1)).put("content", "x".repeat(DmxApiSettings.TEXT_MAX_REQUEST_BYTES));
+			assertThat(stub.requests()).hasSize(1);
+			var overhead = stub.requests().getFirst().body().length - "Synthetic selected text.".getBytes(StandardCharsets.UTF_8).length;
+			var exact = textRequest();
+			var content = "x".repeat(DmxApiSettings.TEXT_MAX_REQUEST_BYTES - overhead);
+			((ObjectNode) exact.path("messages").get(1)).put("content", content);
+			client.chat(exact, new ProviderCall(() -> {}));
+			assertThat(stub.requests().getLast().body()).hasSize(DmxApiSettings.TEXT_MAX_REQUEST_BYTES);
+			var oversized = exact.deepCopy();
+			((ObjectNode) oversized.path("messages").get(1)).put("content", content + "x");
 			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.chat(oversized, new ProviderCall(() -> {})))
 				.satisfies(failure -> {
 					assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.INPUT_TOO_LARGE);
 					assertThat(failure.chargedMicros()).isZero();
 				});
-			assertThat(stub.requests()).hasSize(1);
+			assertThat(stub.requests()).hasSize(2);
 		}
 	}
 
