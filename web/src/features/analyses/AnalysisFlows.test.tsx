@@ -102,25 +102,27 @@ function enableProtocol() {
   capabilities = { ...fixtureCapabilities, real_provider_enabled: true, image_inspection_supported: true, provider_mode: 'LOOPBACK',
     provider_policy: { mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` } }
 }
-function enableDmx(blocked = false) {
+function enableDmx(blocked = false, mode: 'LOOPBACK' | 'EXTERNAL' = 'LOOPBACK') {
   capabilities = { ...fixtureCapabilities, usage_reconciliation_required: blocked,
-    dmxapi: { mode: 'LOOPBACK', configured: true, enabled: !blocked, model_version: 'dmxapi-review-v1', model: 'synthetic-chat-model',
-      currency: 'CNY', policy: { mode: 'LOOPBACK', policy_id: `dmxapi-${'d'.repeat(40)}` },
+    dmxapi: { mode, configured: true, enabled: !blocked, model_version: 'dmxapi-review-v1', model: mode === 'EXTERNAL' ? 'qwen-plus' : 'synthetic-chat-model',
+      currency: 'CNY', policy: { mode, policy_id: `dmxapi-${(mode === 'EXTERNAL' ? 'e' : 'd').repeat(40)}` },
       unavailable_reason: blocked ? 'RECOVERY_USAGE_RECONCILIATION_REQUIRED' : null } }
 }
 
 describe('persistent simulated analyses', () => {
-  it('creates a text-only DMX request with distinct consent and never upgrades the original uncertain intent', async () => {
-    enableDmx()
+  it.each(['LOOPBACK', 'EXTERNAL'] as const)('creates a text-only DMX %s request with distinct consent and never upgrades the original uncertain intent', async mode => {
+    enableDmx(false, mode)
     evidence = { ...evidence, revision: { ...evidence.revision, processor_version: 'openai-file-v1' } }
     const policy = capabilities.dmxapi.policy
     fetcher((path, init) => {
       if (path === '/api/analyses' && init?.method === 'POST') {
         const original = fixtureRun()
-        run = { ...original, model_version: 'dmxapi-review-v1', job: { ...original.job, processor_version: 'dmxapi-review-v1' },
-          report: { ...fixtureReport, model_version: 'dmxapi-review-v1' },
-          usage: { currency: 'CNY', limit_micros: 1_000_000, settled_micros: 75, reserved_micros: 0, unknown_micros: 0,
-            remaining_micros: 999925, calls: 1, call_limit: 8 } }
+        run = { ...original, model_version: 'dmxapi-review-v1', simulated: mode === 'LOOPBACK',
+          job: { ...original.job, processor_version: 'dmxapi-review-v1' },
+          report: { ...fixtureReport, model_version: 'dmxapi-review-v1', simulated: mode === 'LOOPBACK' },
+          usage: { currency: 'CNY', limit_micros: 1_000_000, settled_micros: mode === 'LOOPBACK' ? 75 : 0,
+            reserved_micros: 0, unknown_micros: mode === 'EXTERNAL' ? 300_000 : 0,
+            remaining_micros: mode === 'EXTERNAL' ? 700_000 : 999925, calls: 1, call_limit: 8 } }
         return writes().length === 1 ? apiError(502, 'SYNTHETIC_RECEIPT_LOST', '合成复盘回执暂不可用。') : Response.json(run)
       }
       return null
@@ -132,10 +134,11 @@ describe('persistent simulated analyses', () => {
     expect(screen.getByText(/不附带图片、PDF 或音频原件/)).toBeVisible()
     await events.click(screen.getByRole('button', { name: '创建协议复盘' }))
     expect(writes()).toHaveLength(0)
-    await events.click(screen.getByRole('checkbox', { name: /我明确同意向本机协议桩发送上述输入/ }))
+    await events.click(screen.getByRole('checkbox', { name: mode === 'LOOPBACK'
+      ? /我明确同意向本机协议桩发送上述输入/ : /我明确同意向已批准的 DMXAPI qwen-plus 服务发送上述文字/ }))
     await events.click(screen.getByRole('button', { name: '创建协议复盘' }))
     await screen.findByText('合成复盘回执暂不可用。')
-    enableDmx(true)
+    enableDmx(true, mode)
     await act(async () => { await queryClient.invalidateQueries({ queryKey: analysisKeys.all(fixtureUser.id) }) })
     await screen.findByText('恢复后的费用账本完整性未确认')
     await events.click(screen.getByRole('button', { name: '重发同一请求' }))

@@ -1887,7 +1887,7 @@ export interface components {
             mode: "LOOPBACK" | "EXTERNAL";
             policy_id: string;
         };
-        /** @description Independent DMX channel, disabled by default. This release only admits explicit local synthetic fixtures. EXTERNAL remains CONTRACT_UNVERIFIED regardless of flags, budget or keychain-read approval; capability reads never access a credential. Configured existing-result review is distinct from permission to send another request. */
+        /** @description Independent DMX channel, disabled by default. Only REVIEW with qwen-plus may use an explicitly operator-approved versioned text-only EXTERNAL contract and bounded CNY reservation. Approval reference, contract, credential source and limits are consent-bound. Actual external charges remain UNKNOWN; cost metadata is not trusted. AUDIO remains CONTRACT_UNVERIFIED in EXTERNAL mode. Capability reads never access a credential. Configured existing-result review is distinct from permission to send another request. */
         DmxApiCapability: {
             /** @enum {string} */
             mode: "DISABLED" | "LOOPBACK" | "EXTERNAL";

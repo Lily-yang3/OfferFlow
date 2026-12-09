@@ -74,7 +74,33 @@ public final class OpenAiFixture implements AutoCloseable {
 	public DmxApiSettings dmxSettings() {
 		return new DmxApiSettings(OpenAiSettings.Mode.LOOPBACK, endpoint(), true, true, "synthetic-chat-model", "synthetic-audio-model",
 			3_000_000L, 1_000_000L, 9_000_000L, 16384, 2048, 12345L, 1_000_000L, 20_000_000L, 100_000_000L, false,
-			DmxApiSettings.CredentialSource.KEYCHAIN);
+			DmxApiSettings.CredentialSource.KEYCHAIN, false, null, null, 0);
+	}
+	public DmxApiSettings externalDmxSettings() {
+		return new DmxApiSettings(OpenAiSettings.Mode.EXTERNAL, URI.create("https://www.dmxapi.cn/v1"),
+			true, true, "qwen-plus", "unapproved-audio-model", 0, null, 0, 16384, 2048, 0,
+			3_000_000, 3_000_000, 3_000_000, false, DmxApiSettings.CredentialSource.ENV,
+			true, "SYNTHETIC_OFFLINE_CONTRACT_NOT_EXECUTION_PERMISSION", DmxApiSettings.TEXT_CONTRACT, 300_000);
+	}
+	public DmxApiClient externalDmxClient(DmxApiSettings settings) {
+		return new DmxApiClient(settings, JSON, new DmxApiCredentials(settings,
+			new KeychainCredential(() -> { throw new AssertionError("Synthetic fixture must not access Keychain"); }),
+			() -> "synthetic-external-contract-token"),
+			new ProviderHttp(endpoint(), JSON));
+	}
+	public static Reply qwenChat(String content) {
+		var response = (tools.jackson.databind.node.ObjectNode) body(chat(content, 0L));
+		response.put("model", "qwen-plus");
+		((tools.jackson.databind.node.ObjectNode) response.path("choices").get(0)).put("index", 0);
+		var usage = (tools.jackson.databind.node.ObjectNode) response.path("usage");
+		usage.put("input_tokens", 0).put("output_tokens", 0).put("claude_cache_creation_5_m_tokens", 0)
+			.put("claude_cache_creation_1_h_tokens", 0).putNull("input_tokens_details")
+			.put("cost", "UNVERIFIED_COST_synthetic-external-contract-token_DO_NOT_RETAIN");
+		for (var details : List.of((tools.jackson.databind.node.ObjectNode) usage.path("prompt_tokens_details"),
+				usage.putObject("completion_tokens_details").put("reasoning_tokens", 0))) {
+			details.put("text_tokens", 0).put("audio_tokens", 0).put("image_tokens", 0);
+		}
+		return Reply.json(response);
 	}
 	public static Reply count(long tokens) { return Reply.json(Map.of("object", "response.input_tokens", "input_tokens", tokens)); }
 	public static Reply text(String text, Long cached) {

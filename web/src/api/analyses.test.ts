@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { analysesApi, analysisInputSchema } from './analyses'
 import { resetSessionRequests } from './client'
+import { capabilityPolicyMatches } from './providers'
 import {
   fixtureApplication, fixtureCapabilities, fixtureEvidence, fixtureInput, fixtureInterview, fixtureRun, fixtureRunId, fixtureUser,
 } from '../features/analyses/fixtures'
@@ -9,6 +10,19 @@ afterEach(() => resetSessionRequests())
 const read = () => analysesApi.get(fixtureUser.id, fixtureRunId, fixtureApplication.id, fixtureInterview.id)
 
 describe('analysis response boundaries', () => {
+  it.each([false, true])('accepts only policy-bound qwen text approval with recovery blocked=%s', async blocked => {
+    const value = { ...fixtureCapabilities, usage_reconciliation_required: blocked,
+      dmxapi: { mode: 'EXTERNAL' as const, configured: true, enabled: !blocked, model_version: 'dmxapi-review-v1' as const,
+        model: 'qwen-plus', currency: 'CNY' as const, policy: { mode: 'EXTERNAL' as const, policy_id: `dmxapi-${'e'.repeat(40)}` },
+        unavailable_reason: blocked ? 'RECOVERY_USAGE_RECONCILIATION_REQUIRED' as const : null } }
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(value)))
+    expect((await analysesApi.capabilities(fixtureUser.id)).dmxapi.enabled).toBe(!blocked)
+    expect(capabilityPolicyMatches({ ...value, dmxapi: { ...value.dmxapi, model_version: 'dmxapi-audio-v1' } })).toBe(false)
+    expect(capabilityPolicyMatches({ ...value, dmxapi: { ...value.dmxapi, model: 'unverified-model' } })).toBe(false)
+    expect(capabilityPolicyMatches({ ...value, dmxapi: { ...value.dmxapi, policy: { ...value.dmxapi.policy, mode: 'LOOPBACK' } } })).toBe(false)
+    expect(capabilityPolicyMatches({ ...value, dmxapi: { ...value.dmxapi, policy: null } })).toBe(false)
+  })
+
   it.each([false, true])('accepts framework integration %s without enabling real providers', async integrated => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({
       ...fixtureCapabilities, spring_ai_integrated: integrated,

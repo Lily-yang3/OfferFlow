@@ -25,8 +25,10 @@ export function capabilityPolicyMatches(value: Capabilities) {
   const dmx = value.dmxapi
   if (!dmx.configured) return openai && !dmx.enabled && dmx.policy === null && dmx.unavailable_reason === 'DISABLED'
   if (!dmx.model || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(dmx.model)) return false
-  if (dmx.mode === 'EXTERNAL') return openai && !dmx.enabled && dmx.policy === null && dmx.unavailable_reason === 'CONTRACT_UNVERIFIED'
-  return openai && dmx.mode === 'LOOPBACK' && dmx.policy?.mode === 'LOOPBACK' && dmx.policy.policy_id.startsWith('dmxapi-')
+  if (dmx.mode === 'EXTERNAL' && dmx.policy === null) return openai && !dmx.enabled && dmx.unavailable_reason === 'CONTRACT_UNVERIFIED'
+  const supported = dmx.mode === 'LOOPBACK'
+    || dmx.mode === 'EXTERNAL' && dmx.model_version === 'dmxapi-review-v1' && dmx.model === 'qwen-plus'
+  return openai && supported && dmx.policy?.mode === dmx.mode && dmx.policy.policy_id.startsWith('dmxapi-')
     && Boolean(dmx.model) && dmx.enabled === !value.usage_reconciliation_required
     && dmx.unavailable_reason === (value.usage_reconciliation_required ? 'RECOVERY_USAGE_RECONCILIATION_REQUIRED' : null)
 }

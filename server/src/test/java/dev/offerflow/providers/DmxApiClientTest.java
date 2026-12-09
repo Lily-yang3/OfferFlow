@@ -12,6 +12,194 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class DmxApiClientTest {
+	@Test void onlyAnApprovedVersionedQwenTextContractCanBecomeExternalAndEveryApprovalIsConsentBound() throws Exception {
+		try (var stub = new OpenAiFixture()) {
+			var settings = stub.externalDmxSettings();
+			settings.validate();
+			assertThat(settings.ready(DmxApiSettings.Channel.REVIEW)).isTrue();
+			assertThat(settings.ready(DmxApiSettings.Channel.AUDIO)).isFalse();
+			var quote = settings.reviewQuote(JSON);
+			assertThat(quote.maximumUnits()).isEqualTo(300_000);
+			assertThat(quote.scope()).isEqualTo("dmxapi");
+			assertThat(quote.simulated()).isFalse();
+			assertThat(settings.responseEstimate(10, 5, 0)).isNull();
+			var consent = settings.consent(DmxApiSettings.Channel.REVIEW, JSON);
+			assertThatExceptionOfType(AppException.class).isThrownBy(() ->
+				settings.requireConsent(DmxApiSettings.Channel.REVIEW, stub.dmxSettings().consent(DmxApiSettings.Channel.REVIEW, JSON), JSON));
+			for (var field : new String[]{"approval_reference", "external_review_maximum_micros", "max_output_tokens",
+				"request_budget_micros", "credential_source", "keychain_read_approved"}) {
+				var changed = (ObjectNode) JSON.valueToTree(settings);
+				switch (field) {
+					case "approval_reference" -> changed.put(field, "SYNTHETIC_DIFFERENT_APPROVAL");
+					case "external_review_maximum_micros" -> changed.put(field, 310_000);
+					case "max_output_tokens" -> changed.put(field, 1024);
+					case "credential_source" -> changed.put(field, "KEYCHAIN");
+					case "keychain_read_approved" -> changed.put(field, true);
+					default -> changed.put(field, 2_500_000);
+				}
+				var next = JSON.treeToValue(changed, DmxApiSettings.class);
+				next.validate();
+				assertThat(next.ready(DmxApiSettings.Channel.REVIEW)).isTrue();
+				assertThatExceptionOfType(AppException.class).isThrownBy(() -> next.requireConsent(DmxApiSettings.Channel.REVIEW, consent, JSON))
+					.satisfies(failure -> assertThat(failure.code()).isEqualTo("PROVIDER_POLICY_CHANGED"));
+			}
+			for (var field : new String[]{"review_contract_version", "approval_reference", "review_model", "external_review_maximum_micros",
+				"max_output_tokens", "request_budget_micros", "owner_daily_budget_micros", "global_daily_budget_micros", "endpoint"}) {
+				var invalid = (ObjectNode) JSON.valueToTree(settings);
+				switch (field) {
+					case "review_contract_version", "approval_reference", "review_model" -> invalid.put(field, "UNVERIFIED");
+					case "endpoint" -> invalid.put(field, "https://www.dmxapi.cn/%76%31");
+					case "max_output_tokens" -> invalid.put(field, 8193);
+					default -> invalid.put(field, 1);
+				}
+				if ("approval_reference".equals(field)) invalid.put(field, "");
+				var blocked = JSON.treeToValue(invalid, DmxApiSettings.class);
+				assertThat(blocked.ready(DmxApiSettings.Channel.REVIEW)).as(field).isFalse();
+				assertThat(blocked.capability(DmxApiSettings.Channel.REVIEW, JSON, false).policy()).isNull();
+				assertThatIllegalArgumentException().isThrownBy(blocked::validate);
+			}
+			var revoked = (ObjectNode) JSON.valueToTree(settings);
+			revoked.put("external_calls_approved", false);
+			var blocked = JSON.treeToValue(revoked, DmxApiSettings.class);
+			blocked.validate();
+			try (var client = client(blocked)) {
+				assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.chat(textRequest(), new ProviderCall(() -> {})))
+					.satisfies(failure -> assertThat(failure.chargedMicros()).isZero());
+			}
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
+	@Test void thePreexistingLoopbackConsentBytesRemainUnchanged() throws Exception {
+		try (var stub = new OpenAiFixture()) {
+			var legacy = JSON.readTree("""
+				{"channel":"REVIEW","mode":"LOOPBACK","endpoint":"%s","model":"synthetic-chat-model","authentication":"BEARER",
+				"billing_contract":"LOCAL_SYNTHETIC_FIXTURE_ONLY","fixture_input_million_micros":3000000,
+				"fixture_cached_input_million_micros":1000000,"fixture_output_million_micros":9000000,
+				"fixture_max_input_tokens":16384,"max_output_tokens":2048,"fixture_audio_maximum_micros":0,
+				"limits":{"request_micros":1000000,"owner_daily_micros":20000000,"global_daily_micros":100000000}}
+				""".formatted(stub.endpoint()));
+			assertThat(stub.dmxSettings().consent(DmxApiSettings.Channel.REVIEW, JSON).policyId())
+				.isEqualTo("dmxapi-" + dev.offerflow.common.RequestHash.of(JSON, legacy).substring(0, 40));
+		}
+	}
+
+	@Test void approvedTextUsesFixedParametersOnlyOneSendAndNeverTreatsObservedUsageOrCostAsSettlement() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = stub.externalDmxClient(stub.externalDmxSettings())) {
+			stub.respond(request -> qwenChat("synthetic business JSON"));
+			var call = new ProviderCall(() -> {});
+			var response = client.chat(textRequest(), call);
+			assertThat(client.outputText(response, client.responseMicros(response))).isEqualTo("synthetic business JSON");
+			assertThat(response.path("usage").path("prompt_tokens").intValue()).isEqualTo(10);
+			assertThat(response.path("usage").path("completion_tokens").intValue()).isEqualTo(5);
+			assertThat(client.responseMicros(response)).isNull();
+			assertThat(stub.requests()).singleElement().satisfies(request -> {
+				assertThat(request.path()).isEqualTo("/v1/chat/completions");
+				assertThat(request.authorization()).isEqualTo("Bearer synthetic-external-contract-token");
+				assertThat(request.json()).isEqualTo(JSON.readTree("""
+					{"messages":[{"role":"system","content":"Return one JSON business decision."},{"role":"user","content":"Synthetic selected text."}],
+					"model":"qwen-plus","max_tokens":2048,"stream":false,"n":1,"enable_thinking":false,"enable_search":false,
+					"response_format":{"type":"json_object"}}
+					"""));
+			});
+			assertThatIllegalStateException().isThrownBy(() -> client.chat(textRequest(), call));
+			assertThat(stub.requests()).hasSize(1);
+			for (var field : new String[]{"tools", "n", "enable_thinking", "enable_search", "model", "response_format"}) {
+				var invalid = textRequest().put(field, "override");
+				assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.chat(invalid, new ProviderCall(() -> {})))
+					.satisfies(failure -> assertThat(failure.chargedMicros()).isZero());
+			}
+			var media = textRequest();
+			((ObjectNode) media.path("messages").get(1)).putArray("content").addObject().put("type", "image_url");
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.chat(media, new ProviderCall(() -> {})));
+			var oversized = textRequest();
+			((ObjectNode) oversized.path("messages").get(1)).put("content", "x".repeat(DmxApiSettings.TEXT_MAX_REQUEST_BYTES));
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.chat(oversized, new ProviderCall(() -> {})))
+				.satisfies(failure -> {
+					assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.INPUT_TOO_LARGE);
+					assertThat(failure.chargedMicros()).isZero();
+				});
+			assertThat(stub.requests()).hasSize(1);
+		}
+	}
+
+	@Test void externalUsageRejectsEveryNonzeroOrWronglyTypedPlaceholderAndUnknownUsageWithoutEchoingIt() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = client(stub.externalDmxSettings())) {
+			var paths = new java.util.ArrayList<String>(java.util.List.of("input_tokens", "output_tokens",
+				"claude_cache_creation_5_m_tokens", "claude_cache_creation_1_h_tokens"));
+			for (var group : java.util.List.of("prompt_tokens_details", "completion_tokens_details")) {
+				for (var field : java.util.List.of("text_tokens", "audio_tokens", "image_tokens")) paths.add(group + "." + field);
+			}
+			for (var path : paths) {
+				for (var wrong : java.util.List.of("1", "\"0\"", "null", "false")) {
+					var response = (ObjectNode) body(qwenChat("synthetic"));
+					var usage = (ObjectNode) response.path("usage");
+					var parts = path.split("\\.");
+					var group = parts.length == 1 ? usage : (ObjectNode) usage.path(parts[0]);
+					group.set(parts[parts.length - 1], JSON.readTree(wrong));
+					assertThatExceptionOfType(ProviderFailure.class).as(path + ": " + wrong).isThrownBy(() -> client.responseMicros(response))
+						.satisfies(failure -> {
+							assertThat(failure.problem()).isEqualTo(ProviderFailure.Problem.INVALID_RESPONSE);
+							assertThat(failure.chargedMicros()).isNull();
+						});
+				}
+			}
+			for (var field : new String[]{"input_tokens_details", "cost", "synthetic-external-contract-token"}) {
+				var response = (ObjectNode) body(qwenChat("synthetic"));
+				((ObjectNode) response.path("usage")).putObject(field).put("untrusted", "synthetic-external-contract-token");
+				assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.responseMicros(response))
+					.satisfies(failure -> {
+						assertThat(failure.toString()).doesNotContain("synthetic-external-contract-token");
+						assertThat(failure.chargedMicros()).isNull();
+					});
+			}
+			for (var group : new String[]{"prompt_tokens_details", "completion_tokens_details"}) {
+				var response = (ObjectNode) body(qwenChat("synthetic"));
+				((ObjectNode) response.path("usage").path(group)).put("accepted_prediction_tokens", 0);
+				assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.responseMicros(response));
+			}
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
+	@Test void externalPrimaryCountersAndNoThinkingSearchOrNativeToolsRemainStrictWithoutAliasesOverwritingThem() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = client(stub.externalDmxSettings())) {
+			for (var counts : new int[][]{{10, 5, 14}, {10, 5, 16}, {10, 2049, 2059}, {140001, 5, 140006}}) {
+				var response = (ObjectNode) body(qwenChat("synthetic"));
+				((ObjectNode) response.path("usage")).put("prompt_tokens", counts[0]).put("completion_tokens", counts[1]).put("total_tokens", counts[2]);
+				assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.responseMicros(response));
+			}
+			var reasoning = (ObjectNode) body(qwenChat("synthetic"));
+			((ObjectNode) reasoning.path("usage").path("completion_tokens_details")).put("reasoning_tokens", 1);
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.responseMicros(reasoning));
+			for (var field : new String[]{"reasoning_content", "search_results", "annotations", "audio", "tool_calls", "function_call"}) {
+				var response = (ObjectNode) body(qwenChat("synthetic"));
+				((ObjectNode) response.path("choices").get(0).path("message")).putObject(field);
+				assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.outputText(response, null))
+					.satisfies(failure -> assertThat(failure.chargedMicros()).isNull());
+			}
+			var base = (ObjectNode) body(qwenChat("synthetic"));
+			var usage = (ObjectNode) base.path("usage");
+			for (var field : new String[]{"input_tokens", "output_tokens", "claude_cache_creation_5_m_tokens",
+				"claude_cache_creation_1_h_tokens", "input_tokens_details", "cost"}) usage.remove(field);
+			for (var group : new String[]{"prompt_tokens_details", "completion_tokens_details"}) {
+				for (var field : new String[]{"text_tokens", "audio_tokens", "image_tokens"}) ((ObjectNode) usage.path(group)).remove(field);
+			}
+			assertThat(client.responseMicros(base)).isNull();
+			base.remove("usage");
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> client.responseMicros(base));
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
+	static ObjectNode textRequest() {
+		var request = JSON.createObjectNode();
+		var messages = request.putArray("messages");
+		messages.addObject().put("role", "system").put("content", "Return one JSON business decision.");
+		messages.addObject().put("role", "user").put("content", "Synthetic selected text.");
+		return request;
+	}
+
 	@Test void credentialSelectionIsLazyInDisabledExternalAndLoopbackModes() throws Exception {
 		try (var stub = new OpenAiFixture()) {
 			for (var mode : OpenAiSettings.Mode.values()) {

@@ -1,5 +1,6 @@
 package dev.offerflow.providers;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
@@ -21,9 +22,15 @@ public record DmxApiSettings(
 	long fixtureInputMillionMicros, Long fixtureCachedInputMillionMicros, long fixtureOutputMillionMicros,
 	@DefaultValue("16384") int fixtureMaxInputTokens, @DefaultValue("2048") int maxOutputTokens,
 	long fixtureAudioMaximumMicros, long requestBudgetMicros, long ownerDailyBudgetMicros, long globalDailyBudgetMicros,
-	boolean keychainReadApproved, @DefaultValue("KEYCHAIN") CredentialSource credentialSource) {
+	boolean keychainReadApproved, @DefaultValue("KEYCHAIN") CredentialSource credentialSource,
+	boolean externalCallsApproved, String approvalReference, String reviewContractVersion, long externalReviewMaximumMicros) {
 	public static final String REVIEW_VERSION = "dmxapi-review-v1";
 	public static final String PARSE_VERSION = "dmxapi-audio-v1";
+	public static final String TEXT_CONTRACT = "qwen-plus-text-2026-12-09-v1";
+	public static final int TEXT_MAX_INPUT_TOKENS = 140_000;
+	public static final int TEXT_MAX_REQUEST_BYTES = 131_072;
+	// Published-contract envelope, not an invoice: 140k input (all three rates), 10k output, 5 micro-CNY rounding.
+	public static final long TEXT_CONTRACT_CEILING_MICROS = 283_205;
 	public enum Channel { REVIEW, AUDIO }
 	public enum CredentialSource { KEYCHAIN, ENV }
 	public enum Unavailable { DISABLED, CONTRACT_UNVERIFIED, RECOVERY_USAGE_RECONCILIATION_REQUIRED }
@@ -32,15 +39,28 @@ public record DmxApiSettings(
 	public record Policy(Channel channel, Mode mode, String endpoint, String model, String authentication,
 		String billingContract, long fixtureInputMillionMicros, Long fixtureCachedInputMillionMicros,
 		long fixtureOutputMillionMicros, int fixtureMaxInputTokens, int maxOutputTokens,
-		long fixtureAudioMaximumMicros, UsageModels.Limits limits) {}
+		long fixtureAudioMaximumMicros, UsageModels.Limits limits,
+		@JsonInclude(JsonInclude.Include.NON_NULL) ExternalContract externalContract) {}
+	public record ExternalContract(boolean approved, String approvalReference, String version, long maximumMicros,
+		CredentialSource credentialSource, boolean keychainReadApproved) {}
 
 	public boolean configured(Channel channel) {
 		return mode != Mode.DISABLED && (channel == Channel.REVIEW ? reviewEnabled : audioEnabled);
 	}
 
 	public boolean ready(Channel channel) {
-		// Public examples do not establish either model's external billing contract.
-		return configured(channel) && mode == Mode.LOOPBACK;
+		return configured(channel) && (mode == Mode.LOOPBACK || channel == Channel.REVIEW && externalReviewReady());
+	}
+
+	private boolean externalReviewReady() {
+		return mode == Mode.EXTERNAL && externalCallsApproved && "qwen-plus".equals(reviewModel)
+			&& TEXT_CONTRACT.equals(reviewContractVersion) && approvalReference != null
+			&& approvalReference.matches("[A-Za-z0-9][A-Za-z0-9:._/-]{0,159}")
+			&& endpoint != null && "https".equals(endpoint.getScheme()) && "www.dmxapi.cn".equals(endpoint.getHost())
+			&& (endpoint.getPort() == -1 || endpoint.getPort() == 443) && "/v1".equals(endpoint.getRawPath())
+			&& endpoint.getUserInfo() == null && endpoint.getQuery() == null && endpoint.getFragment() == null
+			&& maxOutputTokens > 0 && maxOutputTokens <= 8192 && validBudgets()
+			&& externalReviewMaximumMicros >= TEXT_CONTRACT_CEILING_MICROS && externalReviewMaximumMicros <= requestBudgetMicros;
 	}
 
 	public void validate() {
@@ -57,9 +77,14 @@ public record DmxApiSettings(
 			invalid("external configuration only accepts the exact domestic HTTPS destination");
 		}
 		if (reviewEnabled && !model(reviewModel) || audioEnabled && !model(audioModel)) invalid("each selected channel needs an explicit model");
-		if (mode == Mode.EXTERNAL || !reviewEnabled && !audioEnabled) return;
-		if (requestBudgetMicros < 1 || requestBudgetMicros > ownerDailyBudgetMicros
-				|| ownerDailyBudgetMicros > globalDailyBudgetMicros || globalDailyBudgetMicros > 1_000_000_000_000L) invalid("fixture CNY budget limits are invalid");
+		if (mode == Mode.EXTERNAL) {
+			if (externalCallsApproved && (!reviewEnabled || !externalReviewReady())) {
+				invalid("external approval requires the versioned qwen-plus text contract, an approval reference and bounded CNY limits");
+			}
+			return;
+		}
+		if (!reviewEnabled && !audioEnabled) return;
+		if (!validBudgets()) invalid("fixture CNY budget limits are invalid");
 		if (reviewEnabled) {
 			if (!price(fixtureInputMillionMicros) || !price(fixtureOutputMillionMicros)
 					|| fixtureCachedInputMillionMicros != null && (fixtureCachedInputMillionMicros < 0
@@ -87,14 +112,18 @@ public record DmxApiSettings(
 
 	public Policy policy(Channel channel) {
 		requireReady(channel);
+		var external = mode == Mode.EXTERNAL;
 		return new Policy(channel, mode, endpoint.toString(), channel == Channel.REVIEW ? reviewModel : audioModel,
-			channel == Channel.REVIEW ? "BEARER" : "RAW_KEY", "LOCAL_SYNTHETIC_FIXTURE_ONLY",
-			channel == Channel.REVIEW ? fixtureInputMillionMicros : 0,
-			channel == Channel.REVIEW ? fixtureCachedInputMillionMicros : null,
-			channel == Channel.REVIEW ? fixtureOutputMillionMicros : 0,
-			channel == Channel.REVIEW ? fixtureMaxInputTokens : 0, channel == Channel.REVIEW ? maxOutputTokens : 0,
+			channel == Channel.REVIEW ? "BEARER" : "RAW_KEY",
+			external ? "PUBLIC_QWEN_PLUS_TEXT_CEILING_ACCOUNT_CHARGE_UNKNOWN" : "LOCAL_SYNTHETIC_FIXTURE_ONLY",
+			!external && channel == Channel.REVIEW ? fixtureInputMillionMicros : 0,
+			!external && channel == Channel.REVIEW ? fixtureCachedInputMillionMicros : null,
+			!external && channel == Channel.REVIEW ? fixtureOutputMillionMicros : 0,
+			!external && channel == Channel.REVIEW ? fixtureMaxInputTokens : 0, channel == Channel.REVIEW ? maxOutputTokens : 0,
 			channel == Channel.AUDIO ? fixtureAudioMaximumMicros : 0,
-			new UsageModels.Limits(requestBudgetMicros, ownerDailyBudgetMicros, globalDailyBudgetMicros));
+			new UsageModels.Limits(requestBudgetMicros, ownerDailyBudgetMicros, globalDailyBudgetMicros),
+			external ? new ExternalContract(externalCallsApproved, approvalReference, reviewContractVersion,
+				externalReviewMaximumMicros, credentialSource, keychainReadApproved) : null);
 	}
 
 	public ProviderConsent consent(Channel channel, JsonMapper json) {
@@ -128,17 +157,20 @@ public record DmxApiSettings(
 		var policy = policy(channel);
 		if (maximum < 1 || maximum > requestBudgetMicros) throw new ProviderFailure(ProviderFailure.Problem.BUDGET_EXCEEDED, 0L);
 		return new UsageModels.Quote("CNY", consent(channel, json).policyId(), 1L, maximum, policy.limits(),
-			json.writeValueAsString(policy), "dmxapi-loopback");
+			json.writeValueAsString(policy), mode == Mode.EXTERNAL ? "dmxapi" : "dmxapi-loopback");
 	}
 
 	public long responseMaximum() {
-		return Math.addExact(amount(fixtureMaxInputTokens, fixtureInputMillionMicros), amount(maxOutputTokens, fixtureOutputMillionMicros));
+		return mode == Mode.EXTERNAL ? externalReviewMaximumMicros
+			: Math.addExact(amount(fixtureMaxInputTokens, fixtureInputMillionMicros), amount(maxOutputTokens, fixtureOutputMillionMicros));
 	}
 
 	public Long responseEstimate(long input, long output, long cached) {
-		if (input < 0 || input > fixtureMaxInputTokens || output < 0 || output > maxOutputTokens || cached < 0 || cached > input) {
+		if (input < 0 || input > (mode == Mode.EXTERNAL ? TEXT_MAX_INPUT_TOKENS : fixtureMaxInputTokens)
+				|| output < 0 || output > maxOutputTokens || cached < 0 || cached > input) {
 			throw new ProviderFailure(ProviderFailure.Problem.INVALID_RESPONSE);
 		}
+		if (mode == Mode.EXTERNAL) return null;
 		if (cached > 0 && fixtureCachedInputMillionMicros == null) return null;
 		var priced = BigDecimal.valueOf(input - cached).multiply(BigDecimal.valueOf(fixtureInputMillionMicros));
 		if (cached > 0) priced = priced.add(BigDecimal.valueOf(cached).multiply(BigDecimal.valueOf(fixtureCachedInputMillionMicros)));
@@ -152,6 +184,10 @@ public record DmxApiSettings(
 	}
 	private static boolean model(String value) { return value != null && value.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,99}"); }
 	private static boolean price(long value) { return value > 0 && value <= 1_000_000_000; }
+	private boolean validBudgets() {
+		return requestBudgetMicros > 0 && requestBudgetMicros <= ownerDailyBudgetMicros
+			&& ownerDailyBudgetMicros <= globalDailyBudgetMicros && globalDailyBudgetMicros <= 1_000_000_000_000L;
+	}
 	private static void invalid(String message) { throw new IllegalArgumentException("Invalid DMXAPI configuration: " + message); }
 	@Override public String toString() { return "DmxApiSettings[mode=" + mode + ", credentialSource=" + credentialSource + ", credentials=REDACTED]"; }
 }

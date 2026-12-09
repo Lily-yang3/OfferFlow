@@ -234,12 +234,16 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
         <option value="DEMO">确定性模拟（默认）</option>
         <option value="OPENAI" disabled={!context.capability?.real_provider_enabled}>OpenAI 协议（{context.capability?.provider_mode === 'LOOPBACK'
           ? '本机协议桩' : context.capability?.provider_mode === 'EXTERNAL' ? '外部服务' : '未启用'}）</option>
-        <option value="DMXAPI" disabled={!context.capability?.dmxapi.enabled}>DMXAPI 文字（{context.capability?.dmxapi.enabled ? '本机协议桩' : '未启用'}）</option>
+        <option value="DMXAPI" disabled={!context.capability?.dmxapi.enabled}>DMXAPI 文字（{context.capability?.dmxapi.enabled
+          ? context.capability.dmxapi.mode === 'EXTERNAL' ? '外部服务' : '本机协议桩' : '未启用'}）</option>
       </select></label>
       {provider === 'OPENAI' && <p className="analysis-warning">会发送所选文本及最多 4 张已核验图片（每张 10 MB、合计 20 MB）。
         本机桩仅验证协议，不证明模型质量。真实外部处理可能产生费用；预算是冻结费率估算，不是供应商账单。工具只读，任何输出都不能授权正式写入。</p>}
       {provider === 'DMXAPI' && <p className="analysis-warning">仅发送明确选定的文字，不附带图片、PDF 或音频原件。
-        本机 Chat 协议桩与 CNY 合成计价不证明实际模型能力或真实费率；真实计费契约未确认前外部调用保持关闭。工具只读，任何输出都不能授权正式写入。</p>}
+        {selectedProtocol?.mode === 'EXTERNAL'
+          ? '只有操作员批准的 qwen-plus 文字契约可用；按公示合同上界预留 CNY 预算，不代表实际扣费。实际费用仍未知并继续占用额度，不采信响应中的 cost 字段。'
+          : '本机 Chat 协议桩与 CNY 合成计价不证明实际模型能力或真实费率；真实计费契约未确认前外部调用保持关闭。'}
+        工具只读，任何输出都不能授权正式写入。</p>}
       {provider !== 'DEMO' && selectedProtocol?.policy && <p className="field-hint" style={{ overflowWrap: 'anywhere' }}>
         已显示配置：{selectedProtocol.policy.mode} · {selectedProtocol.policy.policy_id}。模式或策略变化后必须重新确认。</p>}
       <fieldset className="form-stack" disabled={frozen}>
@@ -318,7 +322,9 @@ export function AnalysisForm({ context, run, saved, close, refreshRun }: {
         })} />
           {provider === 'DEMO' ? '我确认这是确定性模拟，无真实模型或识别质量保证，无真实费用，也不会写入正式任务、日程或提醒。'
             : selectedProtocol?.mode === 'LOOPBACK' ? '我明确同意向本机协议桩发送上述输入；测试响应不是实际模型结论，不授权正式写入。'
-              : provider === 'DMXAPI' ? 'DMXAPI 真实通道尚未启用；保存密钥或勾选确认不会产生外部调用授权。'
+              : provider === 'DMXAPI' ? selectedProtocol?.policy
+                ? '我明确同意向已批准的 DMXAPI qwen-plus 服务发送上述文字，并接受可能的费用；未知费用仍占预算，结果需要人工核对，不授权正式写入。'
+                : 'DMXAPI 真实通道尚未启用；保存密钥或勾选确认不会产生外部调用授权。'
               : '我明确同意向已配置的 OpenAI 服务发送上述文本与图片，并接受可能的费用；结果需要人工核对，不授权正式写入。'}</label>
         <FieldError message={form.formState.errors.acknowledged?.message} />
         <div className="form-actions"><button className="button" type="submit"
