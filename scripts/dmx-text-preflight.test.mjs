@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import test from 'node:test'
 import { readEnvironmentCredential } from './dmx-credentials.mjs'
-import { BUDGET, digest, execute, inspectBudget, MAX_RESPONSE_BYTES, REQUEST_JSON, sanitizeCompletion } from './dmx-text-preflight.mjs'
+import { BUDGET, digest, execute, inspectBudget, MAX_RESPONSE_BYTES, REQUEST_JSON, requestCompletion, sanitizeCompletion } from './dmx-text-preflight.mjs'
 
 const exec = promisify(execFile)
 const KEY = 'SYNTHETIC-QWEN-PREFLIGHT-TOKEN'
@@ -57,7 +57,7 @@ async function approve(directory, attempt = 1, maximum = 1_000_000, change = val
   await put(directory, `approval-${attempt}.json`, change(approval))
 }
 
-function transport({ status = 200, body = completion(), mode = 'normal' } = {}) {
+function transport({ status = 200, body = completion(), mode = 'normal', key = KEY } = {}) {
   let requests = 0, ends = 0
   return {
     counts: () => ({ requests, ends }),
@@ -69,10 +69,10 @@ function transport({ status = 200, body = completion(), mode = 'normal' } = {}) 
       assert.equal(options.rejectUnauthorized, true)
       assert.equal(options.maxHeaderSize, 8192)
       assert.deepEqual(options.headers, {
-        Authorization: `Bearer ${KEY}`, Accept: 'application/json', 'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(REQUEST_JSON), 'Accept-Encoding': 'identity',
       })
-      if (mode === 'throw') throw new Error(`Private transport failure: ${KEY}`)
+      if (mode === 'throw') throw new Error(`Private transport failure: ${key}`)
       const req = new EventEmitter()
       req.destroy = () => {}
       req.end = payload => {
@@ -92,15 +92,15 @@ function transport({ status = 200, body = completion(), mode = 'normal' } = {}) 
         assert.ok(Buffer.byteLength(payload) < 1024)
         if (mode === 'hang') return
         queueMicrotask(() => {
-          if (mode === 'error') { req.emit('error', new Error(KEY)); return }
+          if (mode === 'error') { req.emit('error', new Error(key)); return }
           const incoming = new PassThrough()
           incoming.statusCode = status
-          incoming.headers = { 'content-type': 'application/json', location: `https://invalid.example/${KEY}` }
+          incoming.headers = { 'content-type': 'application/json', location: `https://invalid.example/${key}` }
           callback(incoming)
           if (mode === 'aborted') { incoming.emit('aborted'); return }
           if (mode === 'oversize') incoming.end(Buffer.alloc(MAX_RESPONSE_BYTES + 1, 65))
           else if (mode === 'exact-size') incoming.end(JSON.stringify(body).padEnd(MAX_RESPONSE_BYTES, ' '))
-          else if (mode === 'invalid-json') incoming.end(`not-json-${KEY}`)
+          else if (mode === 'invalid-json') incoming.end(`not-json-${key}`)
           else incoming.end(JSON.stringify(body))
         })
       }
@@ -111,6 +111,7 @@ function transport({ status = 200, body = completion(), mode = 'normal' } = {}) 
 
 async function run(directory, { attempt = 1, load, ...settings } = {}) {
   const fake = transport(settings)
+  const key = settings.key ?? KEY
   let reads = 0, credential
   const report = await execute({
     directory, attempt, binding, request: fake.request, timeout: settings.mode === 'hang' ? 5 : 1000,
@@ -119,14 +120,14 @@ async function run(directory, { attempt = 1, load, ...settings } = {}) {
       const state = await inspectBudget(directory)
       assert.equal(state.attempts.length, attempt)
       assert.equal((await stat(join(directory, `attempt-${attempt}.started.json`))).mode & 0o777, 0o600)
-      credential = load ? await load() : Buffer.from(KEY)
+      credential = load ? await load() : Buffer.from(key)
       return credential
     },
   })
   if (Buffer.isBuffer(credential)) assert.ok(credential.every(byte => byte === 0))
   for (const name of await readdir(directory)) {
     if (name === '.env.app') continue
-    assert.ok(!(await readFile(join(directory, name), 'utf8')).includes(KEY), name)
+    assert.ok(!(await readFile(join(directory, name), 'utf8')).includes(key), name)
   }
   return { report, reads, ...fake.counts() }
 }
@@ -245,6 +246,96 @@ test('a credential failure is sanitized and conservatively retains the reserved 
   assert.equal(result.report.may_have_been_sent, false)
   assert.equal(result.requests, 0)
   assert.equal((await inspectBudget(directory)).attempts.length, 1)
+})
+
+test('unsupported usage diagnostics locate root and nested fields while retaining rejection and reservation', async t => {
+  const directory = await fixture(t)
+  await approve(directory)
+  const body = completion()
+  Object.assign(body.usage, {
+    extra_count: 21, extra_text: KEY, extra_object: { private: KEY }, extra_array: [KEY],
+    extra_flag: true, extra_null: null, extra_fraction: 0.25,
+    prompt_tokens_details: { cached_tokens: 0, audio_tokens: 0 },
+    completion_tokens_details: { reasoning_tokens: 0, accepted_prediction_tokens: 2 },
+  })
+  const result = await run(directory, { body })
+  assert.deepEqual(result.report.failure, {
+    code: 'USAGE_FIELDS_UNSUPPORTED', http_status: 200,
+    usage_diagnostics: {
+      fields: [
+        { path: 'usage.extra_count', kind: 'nonzero_integer' },
+        { path: 'usage.extra_text', kind: 'string' },
+        { path: 'usage.extra_object', kind: 'object' },
+        { path: 'usage.extra_array', kind: 'array' },
+        { path: 'usage.extra_flag', kind: 'boolean' },
+        { path: 'usage.extra_null', kind: 'null' },
+        { path: 'usage.extra_fraction', kind: 'other_number' },
+        { path: 'usage.prompt_tokens_details.audio_tokens', kind: 'zero_integer' },
+        { path: 'usage.completion_tokens_details.accepted_prediction_tokens', kind: 'nonzero_integer' },
+      ],
+      omitted_fields: 0,
+    },
+  })
+  assert.equal(result.report.structured_text_received, false)
+  assert.equal(result.report.response, undefined)
+  assert.equal(result.report.account_charge_cny, null)
+  assert.equal(result.report.account_charge_status, 'UNKNOWN')
+  assert.equal(result.requests, 1)
+  assert.equal(result.ends, 1)
+  assert.equal((await inspectBudget(directory)).reserved_cny_micros, 1_000_000)
+  await forbiddenIo(directory, 1, 'ATTEMPT_ALREADY_RESERVED_OR_OUT_OF_ORDER')
+})
+
+test('unsupported usage diagnostics omit secret reflections from errors, serialized output and evidence', async t => {
+  const directory = await fixture(t)
+  await approve(directory)
+  const key = 'Synthetic_Secret_Key42'
+  const reflections = [key, key.toLowerCase(), key.replaceAll('_', ''),
+    Buffer.from(key).toString('hex'), Buffer.from(key).toString('base64url')]
+  const names = [...reflections.map(value => `leak_${value}`), 'bad\nname', 'bad.name', 'x'.repeat(65)]
+  const body = completion()
+  body.usage.safe_detail = key
+  for (const name of names) body.usage[name] = key
+  const expected = { fields: [{ path: 'usage.safe_detail', kind: 'string' }], omitted_fields: names.length }
+  const fake = transport({ key, body })
+  await assert.rejects(requestCompletion(Buffer.from(key), { request: fake.request }), error => {
+    assert.equal(error.code, 'USAGE_FIELDS_UNSUPPORTED')
+    assert.equal(error.message, 'USAGE_FIELDS_UNSUPPORTED')
+    assert.deepEqual(error.usageDiagnostics, expected)
+    for (const reflected of reflections) {
+      assert.ok(!String(error).includes(reflected))
+      assert.ok(!JSON.stringify(error).includes(reflected))
+    }
+    return true
+  })
+  const { report } = await run(directory, { key, body })
+  assert.deepEqual(report.failure.usage_diagnostics, expected)
+  const stored = await readFile(join(directory, 'attempt-1.result.json'), 'utf8')
+  assert.deepEqual(JSON.parse(stored), report)
+  for (const reflected of reflections) {
+    assert.ok(!JSON.stringify(report).includes(reflected))
+    assert.ok(!stored.includes(reflected))
+  }
+})
+
+test('unsupported usage diagnostics bound field count, name length and characters across all levels', async t => {
+  const directory = await fixture(t)
+  await approve(directory)
+  const body = completion()
+  body.usage['x'.repeat(64)] = 0
+  body.usage['x'.repeat(65)] = KEY
+  body.usage['bad\nname'] = KEY
+  for (let index = 0; index < 20; index++) body.usage[`extra_${index}`] = index
+  body.usage.prompt_tokens_details = { extra_prompt: 0 }
+  body.usage.completion_tokens_details = { extra_output: 0 }
+  const { report } = await run(directory, { body })
+  assert.equal(report.failure.code, 'USAGE_FIELDS_UNSUPPORTED')
+  const diagnostic = report.failure.usage_diagnostics
+  assert.equal(diagnostic.fields.length, 16)
+  assert.equal(diagnostic.omitted_fields, 9)
+  assert.equal(diagnostic.fields[0].path, `usage.${'x'.repeat(64)}`)
+  assert.ok(diagnostic.fields.every(field => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(field.path.split('.').at(-1))))
+  assert.ok(Buffer.byteLength(JSON.stringify(diagnostic)) < 3072)
 })
 
 test('all three attempts share the original cap and a fresh process cannot reuse a slot or start a fourth', async t => {

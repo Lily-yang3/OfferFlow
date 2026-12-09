@@ -149,6 +149,34 @@ async function reviewedApproval(directory, attempt, binding, state) {
   return bound.maximum_cny_micros
 }
 
+function unknownUsageFields(usage) {
+  const groups = [
+    ['usage', usage, ['prompt_tokens', 'completion_tokens', 'total_tokens', 'prompt_tokens_details', 'completion_tokens_details']],
+    ['usage.prompt_tokens_details', usage.prompt_tokens_details ?? {}, ['cached_tokens']],
+    ['usage.completion_tokens_details', usage.completion_tokens_details ?? {}, ['reasoning_tokens']],
+  ]
+  return groups.flatMap(([parent, values, supported]) => Object.keys(values)
+    .filter(name => !supported.includes(name))
+    .map(name => {
+      const value = values[name]
+      const kind = typeof value === 'number'
+        ? (Number.isSafeInteger(value) ? (value === 0 ? 'zero_integer' : 'nonzero_integer') : 'other_number')
+        : value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
+      return { name, path: `${parent}.${name}`, kind }
+    }))
+}
+
+function usageDiagnostics(usage, credential) {
+  const unknown = unknownUsageFields(usage)
+  const normalize = value => value.toLowerCase().replace(/[^a-z0-9]/g, '')
+  // Screen literal, encoded and punctuation-normalized credential reflections in memory only.
+  const secrets = ['ascii', 'hex', 'base64'].map(encoding => normalize(credential.toString(encoding)))
+  const fields = unknown.filter(({ name, path }) => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name)
+    && !secrets.some(secret => normalize(path).includes(secret)))
+    .slice(0, 16).map(({ path, kind }) => ({ path, kind }))
+  return { fields, omitted_fields: unknown.length - fields.length }
+}
+
 export function sanitizeCompletion(value) {
   if (!object(value) || value.error != null || value.object !== 'chat.completion' || value.model !== 'qwen-plus'
     || typeof value.id !== 'string' || !value.id.length || value.id.length > 200
@@ -178,10 +206,7 @@ export function sanitizeCompletion(value) {
   const reasoning = outputDetails?.reasoning_tokens
   if (cached != null && !integer(cached, usage.prompt_tokens)) fail('USAGE_INVALID_OR_MISSING')
   if (reasoning != null && reasoning !== 0) fail('COMPLETION_OUT_OF_SCOPE')
-  const unknownUsage = Object.keys(usage).some(key => !['prompt_tokens', 'completion_tokens', 'total_tokens',
-    'prompt_tokens_details', 'completion_tokens_details'].includes(key))
-    || Object.keys(inputDetails ?? {}).some(key => key !== 'cached_tokens')
-    || Object.keys(outputDetails ?? {}).some(key => key !== 'reasoning_tokens')
+  const unknownUsage = unknownUsageFields(usage).length > 0
   if (unknownUsage) fail('USAGE_FIELDS_UNSUPPORTED')
   return {
     http_status: 200, structured_output: { kind: 'WAIT', missing_information: ['source_excerpt'] },
@@ -240,12 +265,18 @@ export function requestCompletion(credential, { request, timeout = TIMEOUT_MS })
         incoming.on('end', () => {
           if (settled) return
           const bytes = Buffer.concat(chunks)
+          let parsed
           try {
-            const value = sanitizeCompletion(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)))
+            parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+            const value = sanitizeCompletion(parsed)
             if (JSON.stringify(value).includes(credential.toString('ascii'))) fail('RESPONSE_REDACTION_UNSAFE')
             finish(null, value)
           } catch (error) {
-            finish(new PreflightFailure(error instanceof PreflightFailure ? error.code : 'RESPONSE_INVALID_JSON', status))
+            const failure = new PreflightFailure(error instanceof PreflightFailure ? error.code : 'RESPONSE_INVALID_JSON', status)
+            if (error instanceof PreflightFailure && error.code === 'USAGE_FIELDS_UNSUPPORTED') {
+              failure.usageDiagnostics = usageDiagnostics(parsed.usage, credential)
+            }
+            finish(failure)
           } finally { bytes.fill(0) }
         })
       })
@@ -295,6 +326,9 @@ export async function execute({ directory, attempt, binding, load, request, time
       report.failure = error instanceof PreflightFailure
         ? { code: error.code, http_status: error.status }
         : { code: 'PREFLIGHT_FAILED', http_status: null }
+      if (error instanceof PreflightFailure && error.code === 'USAGE_FIELDS_UNSUPPORTED' && error.usageDiagnostics) {
+        report.failure.usage_diagnostics = error.usageDiagnostics
+      }
     } finally { if (Buffer.isBuffer(credential)) credential.fill(0) }
     report.completed_at = new Date().toISOString()
     await exclusiveJson(directory, `attempt-${attempt}.result.json`, report)
