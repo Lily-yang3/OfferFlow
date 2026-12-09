@@ -149,25 +149,37 @@ async function reviewedApproval(directory, attempt, binding, state) {
   return bound.maximum_cny_micros
 }
 
-function unknownUsageFields(usage) {
+function inspectUsageFields(usage) {
+  const detailPlaceholders = ['text_tokens', 'audio_tokens', 'image_tokens']
   const groups = [
-    ['usage', usage, ['prompt_tokens', 'completion_tokens', 'total_tokens', 'prompt_tokens_details', 'completion_tokens_details']],
-    ['usage.prompt_tokens_details', usage.prompt_tokens_details ?? {}, ['cached_tokens']],
-    ['usage.completion_tokens_details', usage.completion_tokens_details ?? {}, ['reasoning_tokens']],
+    ['usage', usage, ['prompt_tokens', 'completion_tokens', 'total_tokens', 'prompt_tokens_details', 'completion_tokens_details'],
+      ['input_tokens', 'output_tokens', 'claude_cache_creation_5_m_tokens', 'claude_cache_creation_1_h_tokens']],
+    ['usage.prompt_tokens_details', usage.prompt_tokens_details ?? {}, ['cached_tokens'], detailPlaceholders],
+    ['usage.completion_tokens_details', usage.completion_tokens_details ?? {}, ['reasoning_tokens'], detailPlaceholders],
   ]
-  return groups.flatMap(([parent, values, supported]) => Object.keys(values)
-    .filter(name => !supported.includes(name))
-    .map(name => {
-      const value = values[name]
+  const result = { unsupported: [], accepted_placeholders: [], unverified_cost_ignored: false }
+  for (const [parent, values, supported, zeroFields] of groups) {
+    for (const [name, value] of Object.entries(values)) {
+      if (supported.includes(name)) continue
+      const path = `${parent}.${name}`
       const kind = typeof value === 'number'
         ? (Number.isSafeInteger(value) ? (value === 0 ? 'zero_integer' : 'nonzero_integer') : 'other_number')
         : value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
-      return { name, path: `${parent}.${name}`, kind }
-    }))
+      if ((zeroFields.includes(name) && value === 0)
+        || (parent === 'usage' && name === 'input_tokens_details' && value === null)) {
+        result.accepted_placeholders.push({ path, kind })
+      } else if (parent === 'usage' && name === 'cost' && typeof value === 'string') {
+        result.unverified_cost_ignored = true
+      } else {
+        result.unsupported.push({ name, path, kind })
+      }
+    }
+  }
+  return result
 }
 
 function usageDiagnostics(usage, credential) {
-  const unknown = unknownUsageFields(usage)
+  const unknown = inspectUsageFields(usage).unsupported
   const normalize = value => value.toLowerCase().replace(/[^a-z0-9]/g, '')
   // Screen literal, encoded and punctuation-normalized credential reflections in memory only.
   const secrets = ['ascii', 'hex', 'base64'].map(encoding => normalize(credential.toString(encoding)))
@@ -206,13 +218,16 @@ export function sanitizeCompletion(value) {
   const reasoning = outputDetails?.reasoning_tokens
   if (cached != null && !integer(cached, usage.prompt_tokens)) fail('USAGE_INVALID_OR_MISSING')
   if (reasoning != null && reasoning !== 0) fail('COMPLETION_OUT_OF_SCOPE')
-  const unknownUsage = unknownUsageFields(usage).length > 0
+  const inspection = inspectUsageFields(usage)
+  const unknownUsage = inspection.unsupported.length > 0
   if (unknownUsage) fail('USAGE_FIELDS_UNSUPPORTED')
   return {
     http_status: 200, structured_output: { kind: 'WAIT', missing_information: ['source_excerpt'] },
     usage: {
       prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens, total_tokens: usage.total_tokens,
       cached_tokens: cached ?? null, reasoning_tokens: reasoning ?? null, unrecognized_fields_present: unknownUsage,
+      ...(inspection.accepted_placeholders.length ? { accepted_placeholders: inspection.accepted_placeholders } : {}),
+      ...(inspection.unverified_cost_ignored ? { unverified_cost_ignored: true } : {}),
     },
     account_charge_cny: null, account_charge_status: 'UNKNOWN',
     public_tariff_estimate_cny: null,
