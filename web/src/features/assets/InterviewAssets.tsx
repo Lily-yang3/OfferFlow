@@ -261,7 +261,7 @@ function AssetCard({ asset, owner, timeZone, changed }: {
       {asset.can_download && <button className="button button--small button--plain" disabled={download.isPending || action.isPending}
         onClick={() => download.mutate()}>{download.isPending ? '正在核对原件…' : '下载已核验原件'}</button>}
       {asset.can_download && <button className="button button--small button--plain" disabled={action.isPending}
-        aria-expanded={parsingOpen} onClick={() => setParsingOpen(value => !value)}>{parsingOpen ? '收起解析演示' : '查看解析演示'}</button>}
+        aria-expanded={parsingOpen} onClick={() => setParsingOpen(value => !value)}>{parsingOpen ? '收起解析记录' : '查看解析记录'}</button>}
       {asset.can_download && <Link className="button button--small button--plain"
         to={`/applications/${asset.application_id}/interviews/${asset.interview_id}/evidence?asset=${asset.id}`}>整理证据与修订</Link>}
       {asset.can_confirm && <button className="button button--small" disabled={action.isPending} onClick={() => action.mutate('complete')}>提交后台核验</button>}
