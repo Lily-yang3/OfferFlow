@@ -57,8 +57,8 @@ export function WelcomePage() {
         <p>投递看板、面试轮次、日历、学习任务与站内通知已接通本地业务。资料保留版本，冲突和失败明确反馈。</p></article>
       <article className="panel"><span className="section-label">资料与证据</span><h2>让复盘有迹可循</h2>
         <p>本地账号可保存并核验原件，查看媒体、整理证据。删除区分原件与派生清理，不把处理中显示成已完成。</p></article>
-      <article className="panel"><span className="section-label">明确的模拟边界</span><h2>展示流程，不冒充 AI</h2>
-        <p>默认解析、复盘与计划提供确定性模拟。协议适配器默认关闭，须单独配置与授权；本页样例不调用任何模型。不以样例或本机协议桩代表真实识别与模型质量。</p></article>
+      <article className="panel"><span className="section-label">识别与模拟边界</span><h2>区分实际识别与模拟</h2>
+        <p>确定性模拟与本机语音识别分别标明来源。已安装中文资产的 macOS 可明确启用本机识别，保留原始误字；外部协议默认关闭。本页样例不调用任何模型，不以流程或单个合成样本代表识别质量。</p></article>
     </section>
     <section className="panel public-engineering" aria-labelledby="engineering-title">
       <div><h2 id="engineering-title">可追溯的工程记录</h2>
@@ -66,7 +66,7 @@ export function WelcomePage() {
         <div className="project-facts"><span>React · TypeScript</span><span>Spring Boot · MySQL</span><span>真实本地业务 + 标记清晰的流程模拟</span></div>
       </div>
       <div><a className="button button--plain" href="https://github.com/Lily-yang3/OfferFlow" target="_blank" rel="noopener noreferrer">查看代码仓库</a>
-        <p className="public-caption">这是已有仓库入口；本机最新改动尚未推送，不是线上演示地址。</p></div>
+        <p className="public-caption">源码仓库不是线上演示地址；实际运行版本以本机演示指南为准。</p></div>
     </section>
   </main>
 }

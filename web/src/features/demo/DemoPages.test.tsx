@@ -52,7 +52,7 @@ describe('isolated in-memory visitor sample (not layout or backend acceptance)',
     expect(await screen.findByRole('heading', { name: /把每次投递/ })).toBeVisible()
     const repository = screen.getByRole('link', { name: '查看代码仓库' })
     expect(repository).toHaveAttribute('href', 'https://github.com/Lily-yang3/OfferFlow')
-    expect(screen.getByText(/本机最新改动尚未推送/)).toBeVisible()
+    expect(screen.getByText(/实际运行版本以本机演示指南为准/)).toBeVisible()
     await events.click(screen.getByRole('link', { name: '免登录体验样例' }))
     expect(await screen.findByRole('heading', { name: '临时演示工作区' })).toBeVisible()
     expect(screen.queryByText(canary.company_name)).not.toBeInTheDocument()
