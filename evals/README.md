@@ -138,6 +138,15 @@ Fixture exports explicitly identify `loopback-fixture/qwen-plus-contract`, not a
 measured qwen-plus model; the classification does not bypass any admission or fee
 gate. A launch-proof review, not the label alone, establishes the actual transport.
 
+The local slice was exercised at `163946c7f98e9531b6ebaf629068de5dfc126ade`:
+five Node cases and one native API/MySQL/S3/Worker case passed. The native case
+used six synthetic loopback replies, not a supplier run, and retained its UNKNOWN
+reservations after observation and re-entry without creating another run/draft.
+Earlier native compile and login-bootstrap failures, their fixes, commands and
+raw receipts are preserved in
+`.cache/verification/text-candidate-adapter-2026-12-10/`; see [task §56](../task.md#56-文字候选产品适配器默认不发送2026-12-10-utc).
+This is not 23 or 32 executed model-quality scenarios or the later 60-design check.
+
 ## Preserved inputs
 
 - `protocol.md`: unchanged, unfrozen handoff protocol and annotation/split guidance.

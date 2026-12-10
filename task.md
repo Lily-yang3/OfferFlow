@@ -3266,3 +3266,96 @@ Docker为 `--pull=never`。源从本地Git归档到独立副本，白名单环�
 §54仍是FAILED、8/8、2400000微元UNKNOWN，不回写成功或推断实扣。
 本地修复需协调者审查接受后再接续默认不发送的文字适配器；第二个真实run及32文字批次
 均未获本轮授权。
+
+## 56. 文字候选产品适配器：默认不发送（2026-12-10 UTC）
+
+§55本地修复获协调者接受后，本轮只实现可受控调用既有产品API的文字适配器，
+不重建Agent或供应商客户端。修复后真实复测及32文字/CNY80申请均未获准；
+§54的8/8失败和2400000微元UNKNOWN不变，旧Node三次批次亦不再使用。
+没有真实Key读取、供应商请求、正式收费批准、下载、推送或演示变更。
+
+新增 `evals/text-candidate-input.mjs`、`evals/text-candidate.mjs` 及同名Node测试，
+另加一项需显式选择的 `TextCandidateAdapterIT`。生产Java、Web、脚本与API契约不变；
+POM只将这个依赖独立资源的IT排除出默认套件。执行源最终固定为
+`163946c7f98e9531b6ebaf629068de5dfc126ade`；每次代码或断言修订均先直接自审再验证，
+没有独立评审声明。入口、准入字段和限制见 `evals/README.md`。
+
+### 输入与实际API映射
+
+只加载32份文字输入，共45549B、19 development/13 test，固定参考时钟
+`2026-12-14T01:00:00Z` 与上海时区不平移、不改系统时钟；8个图片场景排除，音频为0。
+候选只能获得allowlist输入与真实工具结果，不收到gold、评测控制条件或期望答案。
+23份映射可用（15 development/8 test）：OF001–012、OF022–024、OF027–031、
+OF033、OF035–036。它们是实现的映射范围，**不是23个真实模型场景已通过**。
+
+| 阻断输入 | 不能悄悄替换的条件 |
+|---|---|
+| OF021、OF025 | 现有单个计划proposal无法分别绑定两组不同的任务时长/截止条件。 |
+| OF026 | 缺少待确认、可能冲突的外部固定事件状态；不能偷偷将其确认、取消或删除。 |
+| OF032 | 本适配器没有原预约version 4及未确认改期的真实历史映射。 |
+| OF034 | 同一素材的两个历史版本不能替换为两个当前素材；产品只选择每素材当前唯一revision。 |
+| OF037、OF040 | 单owner夹具未实现额外外部归属资源/拒绝映射；文字拒绝不冒充隔离验证。 |
+| OF038 | 旧标签页身份切换不在本单owner复盘路径内，AUTH范围未解除。 |
+| OF039 | 输入明确禁止模型调用/外发，批次批准不能覆盖这项场景条件。 |
+
+实际映射包括投递/轮次、纯日期、固定日程/准备窗口/任务，以及现有合成PNG的本地
+上传核验→DEMO解析→证据导入→人工订正。PNG只是已有本地载体，不外发、不计作
+OCR/图片场景；模拟转写文字不称为真实录音。片段别名、UTF-16范围、原约束和实际
+asset/evidence/revision/app/round逐项绑定；OF031保留两个分离来源。
+任务时间约束在证据/任务备注中明确保留，不假称任务API有原生duration/deadline字段。
+对于时间题，真实时钟到达固定参考时钟后会阻断创建，不偷偷改题或平移日历。
+
+### 执行、恢复与观察边界
+
+默认 `dry-run`，`prepare`/`dry-run`/`export`均无凭据读取与HTTP。
+`execute`必须另有明确批准，绑定输入、适配器、非秘密运行配置、真实policy/consent、
+源码/产物/启动证明及最多8次/每次300000微元的原产品预算；启动证明由操作员审查，
+不从health响应猜测真实JAR或进程身份。适配器本身不读取供应商Key、不实现费用结算。
+
+每场景独立owner，每次写入先持久化不可覆盖的intent/幂等键，再单次请求；
+一场景最多一个run。缺回执/失败/超时/UNKNOWN不重发、不重开run、不清账。
+丢失创建回执只可按专用app/round唯一匹配恢复读取，仍标记回执未知，不创建新草稿。
+`observe`可在provider已关闭后只读采集；有真实REPORT、合法引用及实际唯一proposal
+才允许DRAFT，绝不confirm/submit计划。没有新增正式日程/任务的模型能力。
+
+观察保留原业务视图、动作、SQL用量和来源核验依据；quality v2导出没有人工金标，
+provider HTTP数、tokens、latency、完整事实清单及语义支持/覆盖仍缺失，不用0代替。
+`OFFLINE_FIXTURE`导出明确标成 `loopback-fixture/qwen-plus-contract`，不计作真实qwen-plus。
+未运行项仍为严格的`not_run`；阻断原因另有sidecar，不伪装成模型失败或成功。
+
+### 实际验证与保留的失败
+
+| 冻结源与执行 | 结果 |
+|---|---|
+| bfb1631；首次native | 编译失败，三个私有权限属性误传String；没有JUnit实例执行。改为JDK的`fromString`，权限仍为目录0700/文件0600。 |
+| cc36cd3；第二次native | 1实例失败：登录前csrf GET携带`X-Expected-User`触发真实401。适配器改为只在已认证接口携带该前置条件；生产认证不改，HTTP夹具补上同一约束。 |
+| 163946c；`node --test evals/text-candidate.test.mjs` | 5/5通过；覆盖默认不发送、输入/评估隔离、真实HTTP绑定、回执丢失不重复创建/收费、只读恢复及凭据反射拒绝。 |
+| 163946c；显式`TextCandidateAdapterIT` | 1/1通过；独立原件/真实API/MySQL/S3/进程内生产Worker，模型为测试专用回环传输。 |
+
+native的OF022夹具完成6次合成回包、5个只读工具、一个有引用报告与一个DRAFT。
+已有夹具2事件/1任务保持不增，计划确认/提交/正式资源/提醒/通知均为0；
+6个UNKNOWN预留合计1800000微元是本地契约夹具，不是供应商账单。
+再次observe和execute后run、草稿、全部动作及预算不变，回环请求仍为6。
+导出32行：1个明确标注的夹具success、31个not_run；评分口径验证实际结果为
+`incomplete`、`formal_acceptance=not_evaluated`，不生成独立人工判断。
+
+复用已有JDK25、Node24、Maven3.10.1缓存，Maven `--offline`，
+Docker固定已有镜像且 `--pull=never`。native只在独立Git归档和新nonce资源上运行：
+`-Dit.test=TextCandidateAdapterIT test-compile failsafe:integration-test failsafe:verify`。
+完整命令、白名单环境和双流见原件；不可在真实`.env.app`或演示资源上直接套用。
+本轮不是独立Worker进程/Rabbit交付、浏览器或新JAR/dist验收。
+
+证据根 `.cache/verification/text-candidate-adapter-2026-12-10/`：
+`review-v1.json`至`review-v4.json`、`units-v1/`至`units-v3/`、
+`integration-v1/`至`integration-v3/`保留所有实际失败/修复/重跑，
+`verification-v1.json`归纳本批事实，`handoff.json`与`manifest-v1.json`提供最终索引。
+实际314个归档输入/源码文件聚合为
+`6f81e64aa6bef5a48d1d0e5626173ff7e3904c1334a234edfd8d3df779945aa5`，
+468个实际生产class逐一绑定；三文件适配器绑定为
+`ab68e4b3682f8a35df482e1bbe87192299cee60b8e1059300c0dde337c380558`。
+原882保护文件/包与§55封存2897文件逐一复核一致，6个共享容器前后不变，
+本批自有资源均已清理，没有留下收费入口。
+
+本片交协调者审查后，才可在同一冻结候选上执行既定60个非AUTH设计验证；
+本轮未提前运行，也未将旧41+19拼成当前通过。第二个真实run与32文字收费批次仍需
+独立明确许可，AUTH20不在本批范围。
