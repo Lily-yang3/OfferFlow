@@ -56,7 +56,7 @@ class TextCandidateAdapterIT extends AgentIntegrationSupport {
 		db.update("UPDATE users SET password_hash=? WHERE id=?", passwords.encode(applicationPassword), alice.id.toString());
 		root = Path.of(Objects.requireNonNull(System.getenv("OFFERFLOW_TEXT_ADAPTER_ROOT"))).toRealPath();
 		output = Path.of(Objects.requireNonNull(System.getenv("OFFERFLOW_AGENT_EVIDENCE_DIR"))).resolve("text-adapter");
-		Files.createDirectory(output, PosixFilePermissions.asFileAttribute("rwx------"));
+		Files.createDirectory(output, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
 		stub.reset();
 	}
 
@@ -219,7 +219,7 @@ class TextCandidateAdapterIT extends AgentIntegrationSupport {
 		write(name + ".command.json", Map.of("command", command, "cwd", root.toString(), "environment", List.of("OFFERFLOW_TEXT_PASSWORD_OF022"),
 			"credential", "Fresh test account only; value and digest are not recorded."));
 		for (var extension : List.of(".stdout", ".stderr")) {
-			Files.createFile(output.resolve(name + extension), PosixFilePermissions.asFileAttribute("rw-------"));
+			Files.createFile(output.resolve(name + extension), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
 		}
 		var process = new ProcessBuilder(command).directory(root.toFile())
 			.redirectOutput(output.resolve(name + ".stdout").toFile()).redirectError(output.resolve(name + ".stderr").toFile());
@@ -252,7 +252,7 @@ class TextCandidateAdapterIT extends AgentIntegrationSupport {
 	}
 	private void write(String name, Object value) throws Exception {
 		var path = output.resolve(name);
-		Files.createFile(path, PosixFilePermissions.asFileAttribute("rw-------"));
+		Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
 		Files.writeString(path, json.writeValueAsString(value), StandardCharsets.UTF_8);
 	}
 }
