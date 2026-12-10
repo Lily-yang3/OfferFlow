@@ -3206,3 +3206,63 @@ JAR和35文件dist，没有替换测试传输或重建包。
 32份旧预检原件前后不变，原4218/8088演示未改。未下载、推送或部署。
 本批已关闭，内部剩余预算不是新增调用许可；后续文字适配器只可本地实现和验证，
 32场景执行仍未获准。
+
+## 55. DMX Decision契约与拒绝反馈修复（2026-12-10 UTC）
+
+在§54失败原件和文档 `a7340126a0309ccad351dc3b09d998e82efc778a` 封存后，
+先暂停文字批次适配器，仅本地处理两个可独立复现的产品缺陷：
+DMX所发schema没有表达按kind的互斥关系；REJECTED模型动作被历史构造器全部跳过，
+下一请求没有结构修复反馈。真实8次拒绝正文没有保留，因此不能认定首次实际拒绝
+就是某个字段，也不能认定缺少反馈是本次失败的唯一原因。
+
+实现与测试先固定在 `933d91afb0dfa173e289241ff2d43ab3910eab14`，直接自审后执行。
+没有独立评审声明，没有更改计价、8次调用/活动时间上限、真实凭据、外联保护或旧台账。
+本轮只修改3个生产Java文件及3个直接相关测试文件：
+
+- `OpenAiReviewSchema` 仅在DMX业务工具分支增加按kind约束；TOOLS、CONTINUE、
+  WAIT、REPORT的未用字段必须为null，WAIT信息必须非空。提示明确所有5字段必需，
+  顶层缺失信息与报告内证据局限不能混淆。OpenAI原协议分支不变。
+- `AgentHandler` 在原严格解码/业务拒绝后，以既有动作summary保存固定诊断，
+  不再丢弃所有可安全定位的信息；response/provider state仍为null。
+- `DmxApiReview` 只从受限摘要重建错误分类、6个已知根路径及固定类型，不反射
+  任意字段名/值、异常、拒绝正文、cost或Key。无法安全细分、旧摘要或不合法摘要均为
+  固定未细分分类。下一请求包含最多8条拒绝反馈和固定修复指导，继续检查
+  owner/run/input绑定，保留已完成模型与只读工具回执。没有自动纠正或新网络重试。
+
+| 本轮实际执行源/范围 | 实际结果 |
+|---|---|
+| a734012旧生产源 + 933d91a的两个新单元测试文件；3个定向负例 | 3个行为断言失败、0错误；分别复现缺少分支约束、缺少拒绝反馈、缺少持久安全诊断，不是编译失败代替负例。 |
+| 933d91a；DmxApiReviewTest 14 + AgentProtocolHandlerTest 3 + OpenAiReviewTest 2 | 19/19通过，0失败/错误/跳过；覆盖互斥反例、出现/缺失/错型、安全字段与恶意值、归属/数量限制及UNKNOWN持有。 |
+| 933d91a；DmxApiTextContractIT的同一修改方法、false/true两个参数实例 | 2/2通过；独立真实HTTP/MySQL、生产进程内Worker/ChatClient和仅回环测试传输。不是新增真实模型样本。 |
+
+回环实例分别走原5次响应路径，以及1次非法TOOLS+顶层缺失信息空数组后再走合法路径
+（共6次）。后一实例持久保留拒绝，下一请求实际带固定反馈，随后4个只读工具、
+有已选来源引用的报告和DRAFT成立；没有正式任务/日程/提醒/通知写入。
+两实例均在完成检查点后注入任务失败再恢复，模型/工具动作和UNKNOWN账本不变，
+没有重发已完成动作。回包是合成fixture，不是供应商或模型质量结论。
+
+全部使用已有JDK25、Maven3.10.1缓存和本地固定MySQL镜像，Maven为offline，
+Docker为 `--pull=never`。源从本地Git归档到独立副本，白名单环境不含真实Key；
+集成使用新nonce库和自有临时配置，没有读取原 `.env.app`。精确选择器为：
+
+```text
+-Dtest=DmxApiReviewTest,AgentProtocolHandlerTest,OpenAiReviewTest test
+-Dit.test=DmxApiTextContractIT#textContractReachesACitedDraftAndUnknownChargesSurviveCheckpointReplay test-compile failsafe:integration-test failsafe:verify
+```
+
+完整命令、环境和双流以原始回执为准，不应把集成命令指向演示库或真实配置。
+证据根为 `.cache/verification/dmx-decision-repair-2026-12-10/`：
+`review-v1.json`、`integration-review-v1.json` 为直接自审；
+`old-source-red-v1/` 保存旧源负例与JUnit原件；
+`units-v1/` 保存新源19项实际单元回执；
+`integration-v1/` 保存2项Failsafe原件、两个业务/请求/检查点快照及资源清理；
+`before-v1.json` 绑定278个server/既有控制助手文件，聚合SHA256为
+`4805aea11502776c9a4486a3383337b77e8057c5fc1d28351a1be42813e05747`。
+集成编译class与本轮单元产物逐字节相同，没有重建或替换演示JAR/dist。
+
+自有验证资源已清理；882个受保护文件（含旧预检、封存真实失败、两套既有包/dist）
+及6个共享容器前后未改。没有新增真实供应商请求、凭据读取、下载、推送或部署；
+没有重跑旧系统/19场景/40场景/认证专项，不能把本轮19个单元与那些历史场景合并。
+§54仍是FAILED、8/8、2400000微元UNKNOWN，不回写成功或推断实扣。
+本地修复需协调者审查接受后再接续默认不发送的文字适配器；第二个真实run及32文字批次
+均未获本轮授权。

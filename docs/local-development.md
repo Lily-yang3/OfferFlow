@@ -362,3 +362,31 @@ WAIT、失败、超时或UNKNOWN都如实保留，不人工重试或另建第二
 原件见 [task.md §54](../task.md#54-首个真实文字产品run结构拒绝与有界停止2026-12-10-utc)。
 所有本批收费入口已停，剩余内部预算不允许另建run；32文字批次尚未批准。
 没有新授权就不读取真实Key、不启动供应商请求，不能用前一批批准重跑。
+
+### Decision合同与结构修复
+
+DMX的每个业务决定都必须包含 `kind`、`tools`、`report`、`missing_information` 和
+非空白 `summary`。不用的字段必须为JSON `null`，不是空数组或省略：
+
+| kind | tools | report | 顶层missing_information |
+|---|---|---|---|
+| TOOLS | 1–5个合法只读工具 | null | null |
+| CONTINUE | null | null | null |
+| WAIT | null | null | 与当前提供的非空缺失信息列表完全相同 |
+| REPORT | null | 合法且引用已选版本的报告 | null |
+
+REPORT的证据局限放在 `report.missing_information`；不能因证据描述不完整而伪造WAIT。
+这些分支只用于DMX业务工具协议，不改变OpenAI的原生工具协议，最终仍由既有
+`AgentRules`、来源校验和检查点规则严格拒绝无效输出，不替模型纠正字段。
+
+结构拒绝现在通过既有动作摘要保存有界诊断，例如
+`NULL_REQUIRED|$.missing_information|ARRAY`。下一请求只收到固定错误分类、
+已知根字段路径/类型及可信修复指导，仍校验owner/run/input归属，最多8条。
+不保存或转发拒绝正文、任意字段名/值、异常消息、cost或凭据。
+旧摘要或无法安全细分的拒绝只给出固定的未细分分类，不猜原始内容。
+后续模型动作继续使用原run的剩余调用/时间/UNKNOWN预留，不增加网络重试或另建run。
+已完成动作保留原检查点，不因修复反馈而重放。
+
+本地旧源负例、19项定向Java单元与2项HTTP/MySQL回环实例的执行来源见
+[task.md §55](../task.md#55-dmx-decision契约与拒绝反馈修复2026-12-10-utc)。
+这不证明修复后真实模型会成功，也不改变已关闭批次的失败或费用记录。
