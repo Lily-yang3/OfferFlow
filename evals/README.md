@@ -13,8 +13,8 @@ local synthetic load measurement and its actual results; it is not an 80-design
 or model-quality run.
 
 The [offline quality scorer](quality.md) adds `score` for supplied observations
-and evaluator-only annotations. It does not run providers or supply the missing
-40-scene dataset, and reports missing records/labels/costs explicitly.
+and evaluator-only annotations. It does not run providers or supply missing
+candidate outputs/judgments, and reports missing records/labels/costs explicitly.
 Its versioned v2 profile adds bounded long Unicode CER, binary-bound image
 catalogs with independent human judgments, imported citation-legality checks
 and group/split/modality/source/audio strata. Version 1 remains supported.
@@ -24,8 +24,38 @@ measures the scorer itself, not real recording quality or application capacity.
 The separate [OfferFlow-Synthetic v0.1](datasets/offerflow-synthetic-v0.1/README.md)
 provides 40 AI-authored, human-unreviewed fictional Chinese scenarios, including
 eight original PNG diagrams. Candidate inputs and AI references are separated.
-Its preparation adapter keeps every observation `not_run`; this is neither the
-missing real-world 40-scene dataset nor model-quality evidence.
+Its preparation adapter keeps every observation `not_run`; preparation is not
+model-quality evidence.
+
+## Current synthetic-only, local delivery
+
+The current user-selected scope is synthetic data and a local-only demonstration.
+Real personal material, independent human annotation and public deployment are
+not prerequisites for that bounded delivery. This does **not** change quality
+v1/v2 provenance: AI-authored references must not be relabelled
+`independent_human`, and missing semantic judgments remain missing.
+
+The separately approved post-repair product retest used **synthetic input +
+an actual provider**, not a `synthetic_vectors` scorer fixture. It made one real
+request: the model decision passed structure validation, then supplied an asset
+UUID where the evidence-detail tool required a fragment UUID. The strict
+`INVALID_CITATION` failure ended the run. There was no report or draft, no semantic
+quality score, and the 300000 micro-CNY reservation remains UNKNOWN, not a billed
+charge. The remaining seven request slots were not used; the batch is closed.
+See [task §58](../task.md#58-修复后真实文字产品复测2026-12-10-utc).
+
+The subsequent ID-contract clarification has only targeted offline/loopback
+evidence. The new persistent local demo uses deterministic Java DEMO responses
+and `DEMO_CREDIT`; its cited report/draft is not a successful rerun of that real
+provider or a model-quality observation. The accepted 60 non-AUTH design result
+remains pinned to its original source, not rerun by this slice.
+
+The 40-scene set remains 32 text and eight PNG inputs, with zero audio inputs.
+A separate locally synthesized `offerflow-synthetic-audio-v0.1` TTS sample is
+55.622 seconds, mono16kHz/16-bit. It is not in that dataset; neither ASR nor review
+has run on it, and its script is not an ASR result. No audio file is added here.
+The 32-text paid batch is still unapproved/unexecuted. No 32/40 pass rate or
+semantic score is inferred from the single failure or the local demo.
 
 ## Controlled text candidate adapter
 
