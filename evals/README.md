@@ -118,9 +118,10 @@ bytes. Writes have durable intent + idempotency key before their first HTTP send
 A missing receipt is not replay permission. A lost run-creation response can only
 be recovered by reading the unique run under its dedicated application/interview;
 the adapter never repeats that POST, retries/resumes a run, clears a budget or
-creates another run for the same scene. A crash lock is retained for operator
+creates another run for the same scene. Recovered reads explicitly retain an
+unconfirmed creation receipt and cannot create a draft. A crash lock is retained for operator
 inspection, not automatically broken. `observe` performs only application reads
-(apart from login) and cannot create a draft. Subsequent snapshots and exports
+(apart from login), works with the provider disabled, and cannot create a draft. Subsequent snapshots and exports
 do not overwrite earlier failures. Non-completed CLI execution returns exit 2.
 The launch owner must still stop/clean up its isolated runtime at the approved
 batch boundary; this adapter never controls unrelated processes or demo services.

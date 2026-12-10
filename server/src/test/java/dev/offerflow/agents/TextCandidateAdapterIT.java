@@ -216,6 +216,9 @@ class TextCandidateAdapterIT extends AgentIntegrationSupport {
 		command.addAll(List.of(arguments));
 		write(name + ".command.json", Map.of("command", command, "cwd", root.toString(), "environment", List.of("OFFERFLOW_TEXT_PASSWORD_OF022"),
 			"credential", "Fresh test account only; value and digest are not recorded."));
+		for (var extension : List.of(".stdout", ".stderr")) {
+			Files.createFile(output.resolve(name + extension), PosixFilePermissions.asFileAttribute("rw-------"));
+		}
 		var process = new ProcessBuilder(command).directory(root.toFile())
 			.redirectOutput(output.resolve(name + ".stdout").toFile()).redirectError(output.resolve(name + ".stderr").toFile());
 		process.environment().clear();

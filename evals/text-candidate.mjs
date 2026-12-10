@@ -79,7 +79,9 @@ function summarize(batch) {
 }
 
 async function loadBatch(path) {
-  const root = await privateDirectory(path), batch = await readJson(join(root, 'batch.json'))
+  const root = await privateDirectory(path)
+  for (const directory of ['inputs', 'control', 'scenes']) await privateDirectory(join(root, directory))
+  const batchBytes = await boundedFile(join(root, 'batch.json'), 2 * 1024 * 1024, true), batch = JSON.parse(batchBytes)
   check(batch.schema_version === 'offerflow-text-batch/1' && uuid(batch.id)
     && isDeepStrictEqual(batch.scenes.map(row => row.id), TEXT_IDS)
     && isDeepStrictEqual(batch.adapter, await adapterIdentity()), 'BATCH_OR_ADAPTER_CHANGED')
@@ -91,7 +93,8 @@ async function loadBatch(path) {
     check(sha256(bytes) === row.input_sha256 && isDeepStrictEqual(mapTextInput(JSON.parse(bytes)), row.mapping), 'PREPARED_INPUT_CHANGED')
   }
   check(hash(batch.scenes.map(({ id, input_sha256 }) => ({ id, input_sha256 }))) === batch.dataset_sha256, 'DATASET_BINDING_CHANGED')
-  return { root, batch, batch_sha256: sha256(await boundedFile(join(root, 'batch.json'), 2 * 1024 * 1024, true)) }
+  check(sha256(await boundedFile(join(root, 'control/protocol.md'), 2 * 1024 * 1024, true)) === batch.protocol_sha256, 'PROTOCOL_BINDING_CHANGED')
+  return { root, batch, batch_sha256: sha256(batchBytes) }
 }
 
 export async function dryRunTextCandidate(path) {
@@ -129,7 +132,7 @@ function policyConsent(policy, maximum) {
 
 async function admission(path, runtimePath, approvalPath, observe) {
   const loaded = await loadBatch(path)
-  const approval = await readJson(resolve(approvalPath))
+  const approvalBytes = await boundedFile(resolve(approvalPath), 64 * 1024, true), approval = JSON.parse(approvalBytes)
   exactKeys(approval, ['schema_version', 'batch_id', 'batch_sha256', 'runtime_sha256', 'adapter_sha256', 'scene_ids',
     'maximum_runs', 'maximum_model_requests', 'maximum_cny_micros', 'execute_one_run_per_scene', 'authorization_reference'])
   check(approval.schema_version === 'offerflow-text-approval/1' && approval.execute_one_run_per_scene === true
@@ -161,7 +164,7 @@ async function admission(path, runtimePath, approvalPath, observe) {
       && account.password_env === `OFFERFLOW_TEXT_PASSWORD_${id}`, 'INVALID_SCENE_ACCOUNT')
   }
   check(new Set(Object.values(runtime.accounts).map(account => account.owner_id)).size === approval.scene_ids.length, 'DISTINCT_SCENE_OWNERS_REQUIRED')
-  const binding = { batch_sha256: loaded.batch_sha256, approval_sha256: sha256(await boundedFile(resolve(approvalPath), 64 * 1024, true)),
+  const binding = { batch_sha256: loaded.batch_sha256, approval_sha256: sha256(approvalBytes),
     runtime_sha256: approval.runtime_sha256, consent }
   const prior = await readJson(join(loaded.root, 'admission.json'), true)
   if (prior) check(isDeepStrictEqual(prior, binding), 'ADMISSION_CHANGED')
@@ -390,6 +393,7 @@ async function observeRun(context, row, api, directory, sources, allowDraft) {
   const request = createRequest(row, sources, context.consent)
   check(isDeepStrictEqual(request, intent.request.body), 'RUN_IDENTITY_CHANGED')
   const receipt = await readJson(join(directory, 'run.receipt.json'), true)
+  if (receipt) check(receipt.intent_sha256 === hash(intent), 'RUN_RECEIPT_BINDING_CHANGED')
   let view = receipt?.value
   if (!view) {
     const page = await api.get(`/api/applications/${sources.application.id}/interviews/${sources.interview.id}/analyses?limit=20`)
@@ -442,16 +446,17 @@ async function observeRun(context, row, api, directory, sources, allowDraft) {
       && Date.parse(proposal.arguments.from) >= Date.parse(task.earliest_start)
       && Date.parse(proposal.arguments.deadline) === Date.parse(task.deadline)
       && view.report.recommendations.length === 1))
-  if (allowDraft && !draft && eligible && !await readJson(join(directory, 'draft.intent.json'), true)) {
+  if (allowDraft && receipt && !draft && eligible && !await readJson(join(directory, 'draft.intent.json'), true)) {
     const settings = await api.get('/api/calendar/settings')
     draft = await operation(directory, api, 'draft', 'POST', '/api/plans', {
       analysis_id: view.id, analysis_version: view.version, input_id: view.input.id, proposal_action_id: proposal.action.id,
       calendar_revision: settings.revision, source_acknowledged: true })
     check(draft.state === 'DRAFT' && draft.analysis_id === view.id && draft.binding.input_id === view.input.id, 'DRAFT_BINDING_MISMATCH')
-  } else if (!draft) draftReason = eligible ? 'OBSERVE_ONLY_OR_PRIOR_DRAFT_INTENT' : 'NO_UNAMBIGUOUS_SOURCE_BOUND_PROPOSAL'
+  } else if (!draft) draftReason = !receipt ? 'CREATE_RECEIPT_UNKNOWN_READ_ONLY'
+    : eligible ? 'OBSERVE_ONLY_OR_PRIOR_DRAFT_INTENT' : 'NO_UNAMBIGUOUS_SOURCE_BOUND_PROPOSAL'
   const after = { calendar: await api.get(calendarPath(row.mapping)), tasks: await api.get('/api/learning/tasks?limit=100') }
   return { state: view.state, view, actions, references, draft, draft_reason: draftReason, sources,
-    reference_clock: TEXT_CLOCK, actual_provider_requests: null, tokens: null, account_charge: 'UNKNOWN',
+    reference_clock: TEXT_CLOCK, create_receipt_confirmed: Boolean(receipt), actual_provider_requests: null, tokens: null, account_charge: 'UNKNOWN',
     provider_request_note: 'usage.calls counts reservations, not independently observed HTTP transmissions.',
     formal_writes: { baseline: sources.baseline, after, unchanged: isDeepStrictEqual(sources.baseline, after) },
     human_semantic_judgment: null }
@@ -473,7 +478,7 @@ export async function runTextCandidate(path, runtimePath, approvalPath, { observ
       }
       const account = context.runtime.accounts[id], api = new ProductApi(context.runtime.base_url, account)
       await api.login(account.username)
-      await capabilities(api, context.consent)
+      if (!observe) await capabilities(api, context.consent)
       let sources = await readJson(join(directory, 'sources.json'), true)
       if (!sources && observe) { results.push({ id, state: 'NOT_STARTED_OR_SETUP_INCOMPLETE' }); continue }
       try {
@@ -496,12 +501,12 @@ export async function runTextCandidate(path, runtimePath, approvalPath, { observ
           result = await observeRun(context, row, api, directory, sources, true)
         }
         const snapshot = `observation-${randomUUID()}.json`
-        await writeNew(join(directory, snapshot), { observed_at: new Date().toISOString(), binding: context.binding, result })
+        await writeNew(join(directory, snapshot), { scene_id: id, observed_at: new Date().toISOString(), binding: context.binding, result })
         results.push({ id, state: result.state, snapshot, run_id: result.view?.id ?? null })
         if (!terminal.has(result.state) || !result.formal_writes?.unchanged) break
       } catch (error) {
         const snapshot = `observation-${randomUUID()}.json`
-        await writeNew(join(directory, snapshot), { observed_at: new Date().toISOString(), binding: context.binding,
+        await writeNew(join(directory, snapshot), { scene_id: id, observed_at: new Date().toISOString(), binding: context.binding,
           result: { state: 'ADAPTER_STOPPED', error_code: code(error), actual_provider_requests: null, automatic_resend: false } })
         results.push({ id, state: 'ADAPTER_STOPPED', error_code: code(error), snapshot })
         break
@@ -530,9 +535,12 @@ export async function exportTextCandidate(path, target) {
     const directory = join(root, 'scenes', scene.id)
     let files
     try { files = await readdir(directory) } catch (error) { if (error.code !== 'ENOENT') throw error; files = [] }
+    if (files.length) await privateDirectory(directory)
     const snapshots = []
     for (const file of files.filter(name => /^observation-[a-f0-9-]{36}\.json$/.test(name))) {
       const value = await readJson(join(directory, file))
+      check(value.scene_id === scene.id && isDeepStrictEqual(value.binding, admitted)
+        && (!value.result.sources || value.result.sources.input_sha256 === scene.input_sha256), 'OBSERVATION_BINDING_CHANGED')
       snapshots.push({ file, value })
     }
     snapshots.sort((a, b) => Date.parse(a.value.observed_at) - Date.parse(b.value.observed_at))
@@ -558,9 +566,11 @@ export async function exportTextCandidate(path, target) {
         selected: result.sources.aliases.sources.map(source => ({ asset_id: source.asset.id, revision_id: source.document.revision.id })) }) : null }
     observations.push(row)
     evidence.push({ scene_id: scene.id, mapping: scene.mapping.supported ? 'SUPPORTED' : scene.mapping.code,
+      blocked_reason: scene.mapping.reason ?? null,
       snapshot: retained ? `scenes/${scene.id}/${retained.file}` : null, snapshot_sha256: retained ? hash(retained.value) : null,
       latest_collection_snapshot: latest ? `scenes/${scene.id}/${latest.file}` : null,
       latest_collection_state: latest?.value.result.state ?? null,
+      latest_collection_error: latest?.value.result.error_code ?? null,
       observation_sha256: hash(row), boundary: 'Product outcome only. No human semantic labels; reservation counts are not provider HTTP counts; ledger amounts are not an invoice.' })
   }
   await writeNew(join(target, 'manifest.json'), manifest)
