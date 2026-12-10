@@ -34,7 +34,7 @@ public final class WorkerProcess {
 		dev.offerflow.providers.OpenAiConfiguration.class, dev.offerflow.providers.OriginalInputs.class,
 		dev.offerflow.providers.OpenAiFileProvider.class, dev.offerflow.providers.OpenAiReview.class,
 		dev.offerflow.providers.DmxApiConfiguration.class, dev.offerflow.providers.DmxApiAudioProvider.class,
-		dev.offerflow.providers.DmxApiReview.class,
+		dev.offerflow.providers.DmxApiReview.class, dev.offerflow.providers.LocalAsrProvider.class,
 		dev.offerflow.evidence.EvidenceService.class, dev.offerflow.applications.ApplicationService.class,
 		dev.offerflow.learning.LearningService.class, dev.offerflow.agents.AgentConfiguration.class,
 		dev.offerflow.agents.AgentService.class, dev.offerflow.agents.AgentSources.class, dev.offerflow.agents.AgentTools.class,
