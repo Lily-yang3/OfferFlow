@@ -134,6 +134,8 @@ Worker with **test-only loopback model transport**, not supplier calls, Rabbit
 delivery, browser verification or model-quality evidence. Its fixture permission
 is not an operative billing approval. This slice does not run the future 32-case
 paid batch or the separate frozen-candidate 60 non-AUTH design verification.
+The subsequent unified acceptance is recorded [below](#unified-frozen-candidate-non-auth-acceptance);
+it does not convert these adapter fixtures into paid model-quality results.
 Fixture exports explicitly identify `loopback-fixture/qwen-plus-contract`, not a
 measured qwen-plus model; the classification does not bypass any admission or fee
 gate. A launch-proof review, not the label alone, establishes the actual transport.
@@ -667,10 +669,12 @@ with their original 13 + 4 assertions and two shared browser checks.
 The coordinator directly accepted this bounded execution; final index sealing
 is separate.
 
-The **older 41** remain results for product `cdb372c`, not `d15d436`.
-All three product trees differ between those sources. They were not rerun,
-so there is no claim that 60 designs passed on the current product revision.
-The 20 restricted AUTH designs remain unadmitted.
+At that historical handoff, the **older 41** remained results for product
+`cdb372c`, not `d15d436`. All three product trees differed between those sources.
+They were not rerun in that batch, so it did not establish a current 60-design
+pass. The later unified execution below has its own source and original results;
+it does not rewrite either historical batch. The 20 restricted AUTH designs
+remain unadmitted.
 
 CONF-009 observed real stale-version 409s and preserved drafts. Its paused
 older calendar GET was **cancelled by the client with `net::ERR_ABORTED`**,
@@ -695,6 +699,63 @@ was fixed, frozen and reviewed again; the old reader and identity assertions
 were not changed. The earlier stale-build-manifest rejection is also retained.
 The existing demonstration, old evidence, supplier restrictions and all quality
 dataset labels remain unchanged. See `task.md` section 50 for commands and limits.
+
+### Unified frozen-candidate non-AUTH acceptance
+
+After acceptance of the Decision repair and text adapter, all **60 non-AUTH
+designs were actually executed and passed** at
+`be2b952ff88559d35b5026ecbf94c297d3221927`. Its `server`, `web`, `scripts` and `api`
+trees equal accepted product `3e8d15da08def75c7731078981b013bff32a519b`.
+This is a new bounded acceptance run, not the old 41+19 results rebound to a
+new revision. Direct self-review preceded the frozen execution; this statement
+does not claim independent review or coordinator acceptance of this new batch.
+
+The explicit mappings are `final-60-calendar-mappings.v1.json`,
+`final-60-parsing-mappings.v1.json` and `final-60-non-auth-mappings.v1.json`,
+with their corresponding records under `records/final-60-*-review-v1.json`.
+Original case oracles, required selector assertions and the AUTH restriction
+were preserved. Thirteen Java recipes cover 55 designs with **123 raw JUnit
+instances: 34 unit and 89 integration**. Real DB/HTTP, independent Worker/Rabbit,
+storage and media-isolation evidence remains in the selected native recipes.
+Each native result still reports `partial` for the whole 80-design registry;
+that is not a failed execution, and unselected cases are not manufactured passes.
+
+Real Chrome contributes four designs: JOB-011/DEL-004 have 14 case assertions
+plus two global guards; CONF-009/JOB-009 have 17 plus two global guards.
+CONF-009's held older read was cancelled with `net::ERR_ABORTED`, not delivered
+late. Expected 401/409 and injected failures remain in the trace. JOB-009 remains
+the generic cleanup/purge job with four SQL/HTTP/DOM checkpoints, not a
+multi-stage Agent. DEL-009's real managed restore contributes the final design:
+**27 total assertions already include 14 browser assertions**, not 41.
+The successful browser/restore evidence contains 29 new layout screenshots.
+Designs, native instances, assertions and screenshots are different populations.
+
+The new JAR SHA256 is
+`e470f4c5274f158fb1d1016887b57effbcb8553f35c3a8402159331da6109f86`;
+the package proof binds 468 production classes at Java 25/class major 69,
+136 packaged libraries and 35 dist files. The existing demonstration's package,
+six shared containers and 4218/8088 services were not replaced. All successful
+and failed controllers removed only their own temporary runtime resources.
+
+Evidence is private under `.cache/verification/final-60-2026-12-10/`.
+`verification-v1.json` (SHA256
+`7b4a4cfb115df22eb7e2a98494b00218ad31080ea6b5d36e6b036ce9efb2a62d`)
+indexes the 17 groups and all 80 statuses, verifies the 13 original native
+seals and confirms 7,215 older protected files unchanged. `execution-freeze.json`,
+`build-v1/package-proof.json`, native run directories, both browser directories
+and `managed-v3/` retain the actual source, commands, streams and cleanup.
+The initial public-`.env.example` preparation rejection, `managed-v1`'s missing
+owned-stage profile import and `managed-v2`'s obsolete submitted-plan label
+remain failures. Only local verification controls were corrected and reviewed;
+no product code or oracle was weakened. See [task §57](../task.md#57-统一冻结候选的60项非auth验收2026-12-10-utc)
+for the exact execution populations and retained limits.
+
+This batch did not read real provider credentials, send supplier requests,
+create billing approvals, download dependencies, run AUTH20, replace the demo,
+or publish anything. Loopback protocol responses are not model-quality or
+settlement evidence. The two previous real-call ledgers remain closed with their
+original failures and UNKNOWN reservations. A second real product run, the
+32-text paid batch, full-80 acceptance, real ASR/OCR and release remain separate.
 
 ### Artifact layout and trust boundary
 

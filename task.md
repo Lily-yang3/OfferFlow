@@ -1,8 +1,8 @@
 # OfferFlow 开发任务与验证计划
 
 版本：1.0  
-更新日期：2026-12-06
-当前状态：阶段 0、手动业务、任务/素材/提醒、模拟解析和版本化证据已有本机分层验收。模拟复盘、正式计划确认、原件工作台、复盘运行/SSE 与介绍/页面内存样例已有后续本机有界验证及协调者直接交接复核，来源见第 30、33–41 节；共享展示仍为第 30 节的 `d590357`，不能把源码交接称为已切换展示。DMX 环境凭据与一次认证模型列表200已核实，真实生成请求仍为0。Spring AI 2.0.3 的受控 DMX 文本复盘已完成本机专项验证，已获协调者直接交接复核，见第 42 节；真实 ASR/OCR/模型、完整系统/质量评测与公网交付仍未完成。仅做本地版本记录，不推送 GitHub。
+更新日期：2026-12-10
+当前状态：阶段 0、手动业务、任务/素材/提醒、模拟解析、版本化证据及复盘/计划已有本机分层验收。DMX Decision修复与默认不发送的文字适配器已获协调者直接交接复核，见第 55–56 节；随后在同一冻结候选上实际通过60项非AUTH设计验收，本批待交接复核，见第 57 节。此前已发生3次独立短文本预检和首个真实产品run的8次请求，不再是“真实生成0”；首个产品run因结构拒绝停止，没有报告/草稿，2.4元仍是UNKNOWN预留而非实扣，见第 54 节。真实复测、32文字收费批次、AUTH20、完整80项/模型质量、真实ASR/OCR及公网交付仍未完成或未获准。共享展示沿用第 44 节的独立本机实例，本轮未切换。仅做本地版本记录，不推送 GitHub。
 
 历史批次（T-10）：日历首次引导和 T-10 离线核心已获协调者直接交接复核，见第 23/24 节。用户随后明确批准固定下载清单并要求自主完成；T-10 私有原件、真实核验/清理与素材页面的本机闭环也已完成直接交接复核，见第 25.7 节；最后登录说明的修正与定向复验另记于第 25.6 节。固定批次之外仍须单独下载同意；本批不是 ASR/OCR/AI 或整个平台完成。
 
@@ -3359,3 +3359,116 @@ Docker固定已有镜像且 `--pull=never`。native只在独立Git归档和新no
 本片交协调者审查后，才可在同一冻结候选上执行既定60个非AUTH设计验证；
 本轮未提前运行，也未将旧41+19拼成当前通过。第二个真实run与32文字收费批次仍需
 独立明确许可，AUTH20不在本批范围。
+
+## 57. 统一冻结候选的60项非AUTH验收（2026-12-10 UTC）
+
+### 范围、版本与审查
+
+§55修复及§56适配器接受后，按原17组判据实际执行60项非AUTH设计，
+不拼接旧41+19、不用单元代理代替真实依赖，也不解除AUTH20限制。
+本批执行者先直接自审生产/测试变化、21个测试文件及78个不同selector，
+保留原设计判据与断言；这是自审，不冒充独立评审。
+新增三份`evals/final-60-*-mappings.v1.json`及三份对应review，
+冻结后才运行单元、构建、集成、浏览器及恢复。
+
+- 产品基线：`3e8d15da08def75c7731078981b013bff32a519b`。
+- 实际统一执行源：`be2b952ff88559d35b5026ecbf94c297d3221927`；
+  `server/web/scripts/api`四棵产品树与基线相同。本批没有生产或已提交测试代码修改。
+- `execution-freeze.json` SHA256：
+  `3a61b37bcfa85ca77c4f386d51ffc9370caf368aa11911565d11ce916f3adc39`。
+- 新JAR：57,702,444B，SHA256
+  `e470f4c5274f158fb1d1016887b57effbcb8553f35c3a8402159331da6109f86`；
+  468个生产class均为major69/Java25，136个打包库、35个dist文件。
+  `build-v1/package-proof.json`绑定实际源码、编译、前端构建和字节。
+- 执行后的本节及README更新只记录结果，不是新的测试源；
+  最终文档提交与执行源的对应关系见私有`handoff.json`。
+
+### 实际结果与分母
+
+| Java recipe | 原生实例 |
+|---|---:|
+| calendar-rules-unit | 8 |
+| parsing-budget-unit | 16 |
+| planning-rules-unit | 10 |
+| calendar-http-integration | 10 |
+| plans-http-integration | 24 |
+| jobs-database-integration | 3 |
+| jobs-rabbit-integration | 8 |
+| parsing-ledger-integration | 7 |
+| agent-contract-integration | 12 |
+| agent-worker-integration | 1 |
+| physical-upload-integration | 10 |
+| physical-deletion-integration | 8 |
+| deletion-publication-integration | 6 |
+
+13组覆盖55设计，实际123个JUnit实例全部通过：单元34实例/9设计，
+集成89实例/46设计。原生结果中的整体`partial`针对80项登记表，
+不是执行失败；每组未选择的条目仍是`not_run`，不改成跳过或通过。
+保留真实MySQL/HTTP、独立Worker/Rabbit、私有对象存储及无网络媒体核验证据。
+
+| 真实浏览器/恢复组 | 设计 | 本次断言 |
+|---|---|---|
+| browser-analysis-recovery | JOB-011、DEL-004 | 14条业务断言及2条全局检查 |
+| browser-calendar-cache | CONF-009 | 13条业务断言 |
+| browser-generic-checkpoint | JOB-009 | 4条业务断言；与上一组合用2条全局检查 |
+| managed-v17-restore | DEL-009 | 总27条，已经包含14条浏览器断言 |
+
+合计是**60个设计通过**，不是123个设计，也不把恢复的27+14重复计数。
+成功浏览器与恢复记录共29张新截图，保留1280/390/320布局和真实网络/DOM证据。
+CONF-009实际发生版本409且保留草稿；拦住的旧GET被客户端以
+`net::ERR_ABORTED`取消，不声称旧响应晚到后被忽略。
+JOB-009仍为真实generic cleanup/purge任务，四个SQL/HTTP/DOM检查点对应
+失败和恢复，不冒充多阶段Agent。预期401/409和注入故障保留原样，
+零外域浏览器请求/JavaScript异常不等于网络从未报错。
+
+DEL-009实际运行原CLI备份、篡改拒绝、SQL导入RESTORING、
+缺失原件暂停/API与Worker拒绝、补齐后resume、独立删除journal重放、
+READY及恢复费用门禁。随后真实手动确认/提交、丢回执原键重放、
+刷新、DISABLED→LOOPBACK重启及合成Key轮换均保持既有判据。
+备份后缺失的2条预留明确记录为缺失，不重建或猜成零费用；
+回环报价和历史USD仍不是供应商实扣。
+
+### 失败、修正与复查
+
+| 原记录 | 真实停点及处理 |
+|---|---|
+| `preparation-v1-failure.json` | 准备脚本过宽拒绝公开`.env.example`，未启动测试或资源。仅精确允许该公开模板，真实私有配置仍拒绝。 |
+| `managed-v1/` | 原local profile强制导入stage的`.env.app`，新隔离stage缺文件，首API未启动。0协议请求；仅在自有stage创建空0600文件，配置仍由隔离环境提供。 |
+| `managed-v2/` | 实际恢复、手动提交和原键重放已完成，最后刷新等待过时标签超时。保存DOM显示现行“已提交 · 历史计划”；独立核对账本/资源/请求不变，只有原4次显式写入。 |
+| `managed-v3/` | 复查后将最后cue对齐当前文案，并增加原COMPLETED回执、历史内容region、写入数仍4的检查。原状态/账本/资源/请求判据未削弱，最终27条全过。 |
+
+这些修正只涉及本轮私有验证控制，不修改产品或原设计oracle。
+三个恢复尝试的原脚本、审查、双流和失败状态均保留，
+不覆盖失败记录，不把前两次失败改成成功。
+每次只使用新stage按原CLI路径规则创建独立compose身份，
+没有读取工作区真实`.env.app/.env.jobs/.env.assets`，
+没有给共享容器伪造ownership标签或复用其数据。
+
+### 原件、清理与剩余边界
+
+证据根为`.cache/verification/final-60-2026-12-10/`。
+`run-java.mjs`的unit/integration阶段及13个原生目录、
+`build.mjs`/`build-v1/`、`run-analysis-browser.mjs`/`analysis-browser-v1/`、
+`run-calendar-browser.mjs`/`calendar-browser-v1/`、
+`run-managed.mjs`/`managed-v1`至`managed-v3`保存精确命令、环境、
+原始双流、退出码、源码/产物绑定及owned-only清理。
+它们是绑定当时源的历史执行入口，不能直接套用到新的HEAD或共享环境。
+使用已有Node24/JDK25/Maven3.10.1缓存、Chrome及固定本机镜像，
+Maven离线、Docker禁止pull/build；没有安装或下载。
+
+只读最终汇总`verification-v1.json`为121,312B，SHA256
+`7b4a4cfb115df22eb7e2a98494b00218ad31080ea6b5d36e6b036ce9efb2a62d`，
+逐一核验13个原native seal、55+4+1无遗漏/重复、
+全部成功/失败控制器清理及7,215份旧保护文件未变。
+`managed-v3`的14个Java子进程均已退出；本轮自有容器、卷、网络及服务
+已清理。6个固定共享容器身份、原展示进程与4218/8088健康检查未变，
+没有替换原JAR/dist或封存台账。
+最终私有清单区分原件与私有配置/依赖缓存，不发布数据库、凭据或浏览器profile。
+
+本批真实供应商请求0，不读取真实Key、不创建收费批准、不执行AUTH20、
+不额外重跑其他系统/模型质量批次、不push/PR/公网部署。
+旧Node3次与首个产品run8次仍封存；分别900000及2400000微元UNKNOWN
+不是实扣，首次实际结构拒绝字段仍未知。
+第二个真实产品run、32文字收费批次、完整80项、40场景质量、
+真人音频/真实ASR/OCR及发布继续未完成或未获准。
+本批仅交付可复核的统一60项验收，尚不宣称整个平台完成或协调者已接受。
