@@ -1,0 +1,225 @@
+{
+  "schema_version": "offerflow-local-mappings/2",
+  "recipe_id": "parsing-budget-unit",
+  "review": {
+    "id": "CR-FINAL60-PARSING-1",
+    "file": "evals/records/final-60-parsing-review-v1.json",
+    "source_revision": "3e8d15da08def75c7731078981b013bff32a519b"
+  },
+  "sources": [
+    {
+      "file": "server/pom.xml",
+      "sha256": "50ee966755cec2f7d3781bafe4a0ff8c51a980b636fc9bcc88b94f759d3e8599"
+    },
+    {
+      "file": "server/.mvn/settings.xml",
+      "sha256": "6b56047497992fa2ad6effb5499655de9c7d0d6f33458918d353499d99a4d00d"
+    },
+    {
+      "file": "server/.mvn/wrapper/maven-wrapper.properties",
+      "sha256": "4e2728a92100d3dea6825d573c1e716c6803f34ba9ae5a43ea967adcd04852c2"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/common/AppException.java",
+      "sha256": "031cb2222ef32b9ee1ba8c98a822d45f73934b3b3f920ef891ea63f26b46f59c"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/TranscriptAssembler.java",
+      "sha256": "383966994b363730ea373fe6e0b6f461b36e014c81ce341319c0a758e1c11544"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingModels.java",
+      "sha256": "44147e350c9062e086ee675ea4f2b3a7c623e0320fd17cb6e298bde12ed09a3d"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingFailure.java",
+      "sha256": "9ba2fe8845590652d1afbe2006f21c927fe9a72147e24d91feca3426688b2fcb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingSettings.java",
+      "sha256": "abcedfa1af7bac1cdc386f296029f6ab28803c53ada543fd3d93238e624af633"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ProviderAdapter.java",
+      "sha256": "7bfbbb3d52071d4e1704809cef048810e8415847d80d97a0333700eb1620f200"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/DemoProvider.java",
+      "sha256": "ccae1ef518b7772f278e3105447192d072f2f607f99c70d3ca68b81c2ddb2cbb"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingHandler.java",
+      "sha256": "18a6905099d4dd50661abf7fe3f70962eb397ae20b5323e42da5e8d6dd4f3dec"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingService.java",
+      "sha256": "22f6f711d802203d68fbc06605f0dadb4c0c9d8b0eaf89287c1bb6f7c7b95109"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/ParsingMapper.java",
+      "sha256": "98395de259e11f24f1ed64345416be5e0a63b23105a46d6268cbffc6a0c839f9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageBudgetRules.java",
+      "sha256": "dad36d5572505f280c81e3b21d597d7396e128d91679253321883cdd790eee9c"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageBudgetService.java",
+      "sha256": "ed2d040efa1960646d93456046ae057f9c661b7ebd12d9208de699919ddb5c79"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageModels.java",
+      "sha256": "4b0a3aec9781904406b7e1ef314fe325fdeb8a1723b8902f9d1e7bed0f215aca"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/parsing/UsageMapper.java",
+      "sha256": "ff845258ad64f192f8cb4271fd127ffa9906d9319c51ae38630b5f2b61e0b223"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobRules.java",
+      "sha256": "ac5bb5aa15b0f8a5a8a2ecc5799b3840e8f3a31d53d4a18e91f810ba3d5d936a"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobModels.java",
+      "sha256": "87c5b84d9880c1301435292feae9041da189f125a79e1d1ea05ce418e37a9260"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobMapper.java",
+      "sha256": "780d6315f73c5aab03d5069d4ea70d9c02b9e469d5abaeb1857ba86a4744e69d"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobService.java",
+      "sha256": "7a389d7a519cb064b7c87c3804febaad1cf5b8f2ec84e8362d9cd9e319af20e9"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobWorker.java",
+      "sha256": "c6164d17bc577c9f9aba5f713e8c750fd66cbf24eb4c6398f0a641bab80a52ea"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/JobLogContext.java",
+      "sha256": "53b7e38aadef4772bbeb308f99ddae129a57e6788d561a0a6fdf1c9a55a51bd6"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/jobs/OutboxDispatcher.java",
+      "sha256": "2cd9504570d75797df1e856f0fe1eb85f07bb36ba84de5c87acad379fdf3c749"
+    },
+    {
+      "file": "server/src/main/java/dev/offerflow/assets/AssetModels.java",
+      "sha256": "d8044a7f116786886d56c2e632a80e003419532e12463e3763588829b40feaa1"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/TranscriptAssemblerTest.java",
+      "sha256": "ef757c35f6bc991ad517d3770c3d34adbe241053b0dcabd79a4061ede9dfd932"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/jobs/JobStateMachineTest.java",
+      "sha256": "cc4b8e78a87abbdf5119c408c16292a9851c4b4b86d79ca09e1a6336db72a837"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ProviderAdapterTest.java",
+      "sha256": "c2f3833cb6d54b4c2af73ba004ded26c11f95969a74b29cc800c522f0202fc63"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ParsingHandlerTest.java",
+      "sha256": "8e4cb325d31cf9447af7b0c0ea4900fed27fc7dc8b17f2f7a816a3266f3d2622"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/UsageBudgetServiceTest.java",
+      "sha256": "47806c6df79fdcc72918e4014bf125b0b9b0c9514b13ec66d0ac6b8649a29e25"
+    },
+    {
+      "file": "server/src/test/java/dev/offerflow/parsing/ParsingAdmissionTest.java",
+      "sha256": "0ea7d70dcd2572ae7ff19804910ccb8afd5fea2c42bdd6fe9e89e5a0efe8cfb5"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "UPLOAD-011",
+      "evidence_level": "unit",
+      "selectors": [
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/TranscriptAssemblerTest.java",
+          "classname": "dev.offerflow.parsing.TranscriptAssemblerTest",
+          "name": "offsetsSortOutOfOrderChunksAndOnlyRemoveExactOverlapDuplicates"
+        },
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/TranscriptAssemblerTest.java",
+          "classname": "dev.offerflow.parsing.TranscriptAssemblerTest",
+          "name": "missingDuplicateOrOutOfRangeChunksCannotBecomePartialSuccess"
+        },
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/TranscriptAssemblerTest.java",
+          "classname": "dev.offerflow.parsing.TranscriptAssemblerTest",
+          "name": "unknownSpeechIsExplicitlyEmptyRatherThanInventedAndBlankSuccessIsRejected"
+        }
+      ],
+      "assertion_review": "Directly reviewed supplied chunk values and actual assertions: reordered inputs produce identical segments and stable IDs; exact text plus original-relative intervals determine overlap deduplication, preserving repeated words at different ranges. Both startMillis and endMillis are asserted (including the unknown-text span). Missing/duplicate/out-of-window chunks and invented unknown speech are rejected with exact problem codes. All three methods are required. This is deterministic merging of supplied synthetic segments, not ASR accuracy, original-audio recognition or persistence."
+    },
+    {
+      "case_id": "JOB-010",
+      "evidence_level": "unit",
+      "selectors": [
+        {
+          "test_file": "server/src/test/java/dev/offerflow/jobs/JobStateMachineTest.java",
+          "classname": "dev.offerflow.jobs.JobStateMachineTest",
+          "name": "backoffIsBoundedAndOnlyTransientFailuresCanConsumeAnotherAttempt"
+        },
+        {
+          "test_file": "server/src/test/java/dev/offerflow/jobs/JobStateMachineTest.java",
+          "classname": "dev.offerflow.jobs.JobStateMachineTest",
+          "name": "retrySchedulingAndAdmissionStopAtTheAttemptLimit"
+        },
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/ProviderAdapterTest.java",
+          "classname": "dev.offerflow.parsing.ProviderAdapterTest",
+          "name": "rateLimitAndTimeoutAreTypedFailuresWithoutAnInternalRetryOrSuccessFallback"
+        },
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/ParsingHandlerTest.java",
+          "classname": "dev.offerflow.parsing.ParsingHandlerTest",
+          "name": "workerInvokesProviderOnlyOnceForEachClaimedAttempt"
+        }
+      ],
+      "assertion_review": "All four selectors across three files are necessary: rule assertions pin bounded exponential delays and transient/permanent classification; real JobService.fail with mocked durable rows schedules exactly one next attempt at the expected due time for attempts 1/2, but stops/cancels for exhausted attempt 3 or permanent/invalid errors, and JobService.claim rejects attempt 4 without claiming. Actual DemoProvider rate-limit/timeout behavior is typed. Actual JobWorker -> ParsingHandler -> spy DemoProvider makes exactly one parse call per admitted delivery, with transient/invalid failure delegation and the rate-limit recovery result checked; preparation/usage/job persistence are mocked in this last boundary test. This is offline orchestration unit evidence, not broker redelivery, DB transactions, an external SDK or provider billing."
+    },
+    {
+      "case_id": "BUD-001",
+      "evidence_level": "unit",
+      "selectors": [
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/UsageBudgetServiceTest.java",
+          "classname": "dev.offerflow.parsing.UsageBudgetServiceTest",
+          "name": "exactBudgetAdmissionIncludesHeldUnknownAmountsAndTheIndependentCallLimit"
+        },
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/ParsingAdmissionTest.java",
+          "classname": "dev.offerflow.parsing.ParsingAdmissionTest",
+          "name": "overBudgetPreparationRejectsBeforeProviderAndCreatesNoUsage"
+        },
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/ParsingAdmissionTest.java",
+          "classname": "dev.offerflow.parsing.ParsingAdmissionTest",
+          "name": "exactBudgetPreparationReservesBeforeInvokingProvider"
+        }
+      ],
+      "assertion_review": "Rules alone are insufficient. The connected real ParsingHandler -> ParsingService.prepare -> UsageBudgetService boundary is required: independently over-budget global/owner/request balances raise PERMANENT_FAILURE and record BUDGET_EXCEEDED before provider.parse; no reservation insert, hold, settlement or UNKNOWN receipt is written. The exact-limit positive boundary reserves/holds before the one provider invocation, then settles the actual simulated units and releases its slot. Durable rows, provider response, assets and lease-renewal are mocked; plain unit construction does not prove transaction rollback or real database concurrency. DEMO_CREDIT is simulated, not a monetary price or authorization to pay."
+    },
+    {
+      "case_id": "BUD-005",
+      "evidence_level": "unit",
+      "selectors": [
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/UsageBudgetServiceTest.java",
+          "classname": "dev.offerflow.parsing.UsageBudgetServiceTest",
+          "name": "unknownPriceCurrencyOrQuoteCannotBeTreatedAsFree"
+        },
+        {
+          "test_file": "server/src/test/java/dev/offerflow/parsing/ParsingAdmissionTest.java",
+          "classname": "dev.offerflow.parsing.ParsingAdmissionTest",
+          "name": "unknownPricingPreparationRejectsBeforeProviderAndCreatesNoUsage"
+        }
+      ],
+      "assertion_review": "Both the price rules and the connected real service/handler preparation boundary must pass. Null quote/price, unsupported currency/unit-price version and zero price are rejected before even requesting a current quote; a valid stored quote that no longer matches the adapter quote is also rejected. The handler emits failure rather than a zero-cost result, persists the exact PRICE_UNKNOWN problem through the mocked mapper, never calls provider.parse and never inserts/holds/settles/fabricates usage. This is an observable unit failure path, not UI messaging, a real tariff check, database integration or billing approval."
+    }
+  ]
+}
