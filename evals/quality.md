@@ -13,6 +13,7 @@ No dependency install, model, network or application service is involved.
 
 ```sh
 node --test --test-timeout=15000 --test-reporter=tap evals/quality.test.mjs evals/quality-v2.test.mjs evals/foundation.test.mjs
+node --test --test-timeout=15000 --test-reporter=tap evals/quality-synthetic.test.mjs
 node evals/cli.mjs score \
   --manifest /path/to/private-batch/control/quality-manifest.json \
   --runs /path/to/private-batch/control/observations.jsonl \
@@ -45,6 +46,76 @@ The report includes hashes of all three input files and the scorer/CLI/contracts
 runtime, protocol/dataset/variant identities and per-scene output/annotation
 bindings. These hashes identify supplied bytes, not proof that their declarations
 are true. Raw source files must be retained separately for reproduction.
+
+## Explicit synthetic-reference profile
+
+`offerflow-quality/synthetic-reference-1` is an explicit, separate schema version
+for **actual observations evaluated against AI-authored references**. It reuses
+the v2 fields, Unicode scorer, binary image binding, deterministic plan/citation
+checks, resource ledger and missing-data rules; it is not another scoring engine.
+The original v1 `human` and v2 `independent_human` requirements remain unchanged.
+Nothing automatically converts old observations, AI references or tool fixtures.
+
+Use this version consistently in the manifest, observations and references.
+`dataset.kind` must be `scene_observations`, never `synthetic_vectors`. Actual
+provider processing of fictional input is still an actual provider observation.
+`B0` and `B1` keep their existing meanings. The separate `LOCAL_ASR` variant is
+only for standalone, audio-only recognition observations with `metrics: ["asr"]`;
+it cannot be mixed into a B0/B1 comparison or labelled an OfferFlow product run.
+
+Each observation additionally requires `execution`, null for `not_run`, otherwise:
+
+| Field | Required meaning |
+|---|---|
+| `id` | A unique execution alias, not reused across scenes/variants |
+| `kind` | `actual_provider` or `actual_local_asr`; null only for an unsuccessful observation whose kind is unknown |
+| `source_sha256`, `receipt_sha256` | Retained execution implementation and actual execution receipt digests |
+| `model_revision` | Published/exposed model revision, or null; do not invent a weights version from an OS version |
+| `product_integration` | Whether the observation actually used the product path |
+| `summary_sha256` | `qualityObservationDigest(observation)`, binding the scored fields and execution metadata |
+
+Set the complete `execution` object with a temporary null `summary_sha256`, then
+compute that field with the exported helper. It serializes the v2 observation
+fields and execution metadata in fixed field order, omitting only the recursive
+`summary_sha256`; nested observation objects retain their supplied key order.
+The independent `output_sha256` still identifies the retained original output,
+not a cleaned transcript. This detects a stale scoring projection; hashes and
+declarations alone do not prove execution. Retain the original receipt and
+source/output artifacts for review. Actual local ASR must have zero provider
+attempts and `product_integration: false`; actual provider execution cannot have
+known-zero attempts. `DEMO_CREDIT` and fixture execution kinds are rejected.
+
+References additionally require `reference_origin`:
+
+| Field | Required meaning |
+|---|---|
+| `source_sha256` | Retained reference-source digest |
+| `text_sha256` | Exact UTF-8 `reference_text` digest, or null when the reference is absent |
+| `human_reviewed` | Explicit true/false, or null when unknown; not independent-human provenance |
+| `semantic_judgments` | `not_supplied` in this bounded mechanical profile |
+
+`provenance` is `ai_authored_reference` or `ai_authored_tts_input`; the latter
+requires audio material. Preserve recognition mistakes and the TTS input's actual
+origin. A script is a reference, never proof that ASR ran. Per-output `support`,
+`coverage` and semantic `image` judgments must remain null. No string matching,
+model self-grading or relabelling creates a complete factual-claim inventory,
+semantic support, coverage or independent human judgment.
+
+CER and exact-term counts are mechanically scored when the bound transcript and
+reference exist. Plan and citation checks still require their original
+deterministic evidence/output/context bindings. Unknown tokens, costs and timing
+remain null, so a partially measurable observation can correctly produce an
+`incomplete` report. The scorer does not infer a supplier charge of zero from a
+local execution. Mark post-hoc term selection as diagnostic, not preregistered or
+held-out, and keep the original punctuation/case normalization rules.
+
+The existing CLI accepts this schema without a new sending command. The pure
+in-memory API can score already retained source files without copying their full
+reference/transcript into a new dataset. Candidate `text-candidate.mjs export`
+continues to produce v2 observations with evaluator data excluded. A new
+synthetic-reference evaluation must explicitly supply and verify the additional
+execution/reference bindings; it must not upgrade `OFFLINE_FIXTURE` to an actual
+model run. Neither scoring nor preparation authorizes or sends any request.
 
 ## Version 1 input contract
 

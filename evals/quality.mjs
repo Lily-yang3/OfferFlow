@@ -7,6 +7,7 @@ import { boundQualityImages, IMAGE_LIMITS, loadQualityImages } from './quality-i
 
 export const QUALITY_VERSION = 'offerflow-quality/1'
 export const QUALITY_VERSION_V2 = 'offerflow-quality/2'
+export const QUALITY_VERSION_SYNTHETIC = 'offerflow-quality/synthetic-reference-1'
 export const QUALITY_GROUPS = Object.freeze(['standard_review', 'image_decisive', 'time_preparation',
   'missing_conflicting_recognition', 'injection_isolation'])
 const metrics = ['cer', 'terms', 'support', 'coverage', 'plan']
@@ -19,6 +20,10 @@ const statuses = ['success', 'failed', 'refused', 'timeout', 'cancelled', 'not_r
 const tokenFields = ['input_tokens', 'output_tokens', 'cached_input_tokens', 'reasoning_tokens', 'other_tokens']
 const timeFields = ['queue_ms', 'parse_ms', 'agent_ms', 'human_wait_ms', 'total_ms']
 const moneyFields = ['reserved', 'settled', 'pending']
+const observationFields = ['schema_version', 'scene_id', 'variant', 'input_sha256', 'condition_sha256', 'output_sha256',
+  'status', 'error_code', 'provider_attempts', 'transcript', 'factual_claim_ids', 'plan', 'usage', 'cost', 'latency']
+const extendedObservationFields = [...observationFields, 'image', 'citations', 'citation_context_sha256']
+const executionFields = ['id', 'kind', 'source_sha256', 'receipt_sha256', 'model_revision', 'product_integration', 'summary_sha256']
 const check = (condition, field, reason) => {
   if (!condition) throw new ContractError(location('<quality>', 1, field), reason)
 }
@@ -48,6 +53,68 @@ const decimal = value => {
   return BigInt(whole) * 1000000n + BigInt(fraction.padEnd(6, '0'))
 }
 const money = value => `${value / 1000000n}.${String(value % 1000000n).padStart(6, '0')}`
+
+export function qualityObservationDigest(row) {
+  object(row, extendedObservationFields.concat(Object.hasOwn(row ?? {}, 'execution') ? ['execution'] : []), 'observation summary')
+  const projection = Object.fromEntries(extendedObservationFields.map(field => [field, row[field]]))
+  if (Object.hasOwn(row, 'execution')) {
+    if (row.execution === null) projection.execution = null
+    else {
+      object(row.execution, executionFields, 'execution')
+      projection.execution = Object.fromEntries(executionFields.filter(field => field !== 'summary_sha256')
+        .map(field => [field, row.execution[field]]))
+    }
+  }
+  return sha256(JSON.stringify(projection))
+}
+
+function validateSyntheticExecution(row) {
+  if (row.status === 'not_run') {
+    check(row.execution === null, 'execution', 'an unexecuted observation cannot claim an execution identity')
+    return
+  }
+  const execution = row.execution
+  object(execution, executionFields, 'execution')
+  alias(execution.id, 'execution.id')
+  nullable(execution.kind, value => choice(value, ['actual_provider', 'actual_local_asr'], 'execution.kind'), 'execution.kind')
+  for (const field of ['source_sha256', 'receipt_sha256', 'summary_sha256']) hash(execution[field], `execution.${field}`)
+  nullable(execution.model_revision, value => check(typeof value === 'string' && value.isWellFormed()
+    && value.length <= 160 && value.trim().length > 0, 'execution.model_revision', 'expected a bounded revision or explicit unknown'), 'execution.model_revision')
+  boolean(execution.product_integration, 'execution.product_integration')
+  check(execution.summary_sha256 === qualityObservationDigest(row), 'execution.summary_sha256', 'scored observation changed after execution binding')
+  check(row.status !== 'success' || execution.kind !== null, 'execution.kind', 'successful observations require a known execution kind')
+  check(row.cost?.currency !== 'DEMO_CREDIT', 'execution.cost', 'deterministic fixture credit is not an actual model observation')
+  if (execution.kind === 'actual_local_asr') {
+    check(row.variant === 'LOCAL_ASR' && !execution.product_integration && row.provider_attempts === 0,
+      'execution.kind', 'standalone local ASR must not become B0/B1, product integration or provider calls')
+  } else if (execution.kind === 'actual_provider') {
+    check(row.variant !== 'LOCAL_ASR' && (row.provider_attempts === null || row.provider_attempts > 0),
+      'execution.kind', 'actual provider execution cannot be standalone local ASR or known zero provider attempts')
+  }
+  if (row.variant === 'LOCAL_ASR') {
+    check(!execution.product_integration && row.provider_attempts === 0 && execution.kind !== 'actual_provider',
+      'execution.kind', 'LOCAL_ASR is a separate standalone execution, not a product baseline')
+  }
+}
+
+function validateSyntheticReference(entry, scene) {
+  choice(entry.provenance, ['ai_authored_reference', 'ai_authored_tts_input'], 'gold.provenance')
+  const origin = entry.reference_origin
+  object(origin, ['source_sha256', 'text_sha256', 'human_reviewed', 'semantic_judgments'], 'reference_origin')
+  hash(origin.source_sha256, 'reference_origin.source_sha256')
+  nullable(origin.text_sha256, hash, 'reference_origin.text_sha256')
+  nullable(origin.human_reviewed, boolean, 'reference_origin.human_reviewed')
+  choice(origin.semantic_judgments, ['not_supplied'], 'reference_origin.semantic_judgments')
+  check(entry.reference_text === null ? origin.text_sha256 === null : origin.text_sha256 === sha256(entry.reference_text),
+    'reference_origin.text_sha256', 'reference text changed after source binding')
+  if (entry.provenance === 'ai_authored_tts_input') {
+    check(['audio', 'multimodal'].includes(scene.modality), 'gold.provenance', 'a TTS input reference requires declared audio material')
+  }
+  for (const judgment of entry.judgments) {
+    check(judgment.support === null && judgment.coverage === null && judgment.image === null,
+      'gold.judgments', 'this mechanical profile does not create human or model-self-graded semantic judgments')
+  }
+}
 
 export function normalizeTranscript(value) {
   text(value, 'transcript')
@@ -184,23 +251,26 @@ function validateJudgmentV2(judgment, run, entry) {
 
 function validate(manifest, observations, gold) {
   object(manifest, ['schema_version', 'experiment_id', 'protocol', 'dataset', 'variants', 'scenes'], 'manifest')
-  choice(manifest.schema_version, [QUALITY_VERSION, QUALITY_VERSION_V2], 'manifest.schema_version')
-  const extended = manifest.schema_version === QUALITY_VERSION_V2
+  choice(manifest.schema_version, [QUALITY_VERSION, QUALITY_VERSION_V2, QUALITY_VERSION_SYNTHETIC], 'manifest.schema_version')
+  const extended = manifest.schema_version !== QUALITY_VERSION
+  const syntheticReference = manifest.schema_version === QUALITY_VERSION_SYNTHETIC
   const normalize = extended ? normalizeLongTranscript : normalizeTranscript
   alias(manifest.experiment_id, 'experiment_id')
   object(manifest.protocol, ['id', 'sha256', 'frozen'], 'protocol')
   alias(manifest.protocol.id, 'protocol.id'); hash(manifest.protocol.sha256, 'protocol.sha256'); boolean(manifest.protocol.frozen, 'protocol.frozen')
   object(manifest.dataset, ['id', 'sha256', 'kind'], 'dataset')
   alias(manifest.dataset.id, 'dataset.id'); hash(manifest.dataset.sha256, 'dataset.sha256')
-  choice(manifest.dataset.kind, ['synthetic_vectors', 'scene_observations'], 'dataset.kind')
+  choice(manifest.dataset.kind, syntheticReference ? ['scene_observations'] : ['synthetic_vectors', 'scene_observations'], 'dataset.kind')
   list(manifest.variants, 'variants', 2, 1)
   for (const variant of manifest.variants) {
     object(variant, ['id', 'model', 'config_sha256'], 'variant')
-    choice(variant.id, ['B0', 'B1'], 'variant.id')
+    choice(variant.id, syntheticReference ? ['B0', 'B1', 'LOCAL_ASR'] : ['B0', 'B1'], 'variant.id')
     check(typeof variant.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_./:@+-]{0,159}$/.test(variant.model), 'variant.model', 'expected explicit model identity')
     hash(variant.config_sha256, 'variant.config_sha256')
   }
   unique(manifest.variants.map(item => item.id), 'variants')
+  const standaloneAsr = syntheticReference && manifest.variants.some(variant => variant.id === 'LOCAL_ASR')
+  check(!standaloneAsr || manifest.variants.length === 1, 'variants', 'standalone local ASR cannot be mixed into a B0/B1 comparison')
   list(manifest.scenes, 'scenes', 40, 1)
   for (const scene of manifest.scenes) {
     object(scene, ['id', 'input_sha256', 'source_group', 'split', 'modality', 'metrics',
@@ -216,6 +286,8 @@ function validate(manifest, observations, gold) {
     scene.metrics.forEach(item => choice(item, extended ? ['asr', 'review', 'plan', 'image', 'citations'] : ['asr', 'review', 'plan'], 'scene.metrics'))
     unique(scene.metrics, 'scene.metrics')
     if (extended) validateSceneV2(scene, manifest.dataset.kind === 'synthetic_vectors')
+    if (standaloneAsr) check(scene.modality === 'audio' && scene.metrics.length === 1 && scene.metrics[0] === 'asr',
+      'scene', 'LOCAL_ASR records only standalone audio recognition, not review or plan execution')
   }
   unique(manifest.scenes.map(item => item.id), 'scenes')
   if (extended) {
@@ -234,9 +306,7 @@ function validate(manifest, observations, gold) {
   list(observations, 'observations', 80)
   unique(observations.map(item => key(item?.scene_id, item?.variant)), 'observations')
   for (const row of observations) {
-    object(row, ['schema_version', 'scene_id', 'variant', 'input_sha256', 'condition_sha256', 'output_sha256',
-      'status', 'error_code', 'provider_attempts', 'transcript', 'factual_claim_ids', 'plan', 'usage', 'cost', 'latency',
-      ...(extended ? ['image', 'citations', 'citation_context_sha256'] : [])], 'observation')
+    object(row, (extended ? extendedObservationFields : observationFields).concat(syntheticReference ? ['execution'] : []), 'observation')
     choice(row.schema_version, [manifest.schema_version], 'observation.schema_version')
     check(scenes.has(row.scene_id) && variants.has(row.variant), 'observation', 'scene or variant outside manifest')
     check(row.input_sha256 === scenes.get(row.scene_id).input_sha256, 'observation.input_sha256', 'input identity mismatch')
@@ -281,17 +351,20 @@ function validate(manifest, observations, gold) {
         .concat(extended ? ['image', 'citations', 'citation_context_sha256'] : [])
         .every(field => row[field] === null), 'not_run', 'unexecuted records cannot carry output or measured resources')
     }
+    if (syntheticReference) validateSyntheticExecution(row)
   }
+  if (syntheticReference) unique(observations.filter(row => row.execution !== null).map(row => row.execution.id), 'execution identities')
   const runs = new Map(observations.map(row => [key(row.scene_id, row.variant), row]))
   list(gold, 'gold', 40)
   unique(gold.map(item => item?.scene_id), 'gold')
   for (const entry of gold) {
     object(entry, ['schema_version', 'scene_id', 'input_sha256', 'annotation_id', 'annotation_version', 'provenance',
-      'reference_text', 'terms', 'key_point_ids', 'plan_criterion_ids', 'judgments', ...(extended ? ['image'] : [])], 'gold')
+      'reference_text', 'terms', 'key_point_ids', 'plan_criterion_ids', 'judgments', ...(extended ? ['image'] : []),
+      ...(syntheticReference ? ['reference_origin'] : [])], 'gold')
     choice(entry.schema_version, [manifest.schema_version], 'gold.schema_version')
     check(scenes.has(entry.scene_id) && entry.input_sha256 === scenes.get(entry.scene_id).input_sha256, 'gold.input_sha256', 'unknown scene or mismatched input')
     alias(entry.annotation_id, 'annotation_id'); alias(entry.annotation_version, 'annotation_version')
-    choice(entry.provenance, manifest.dataset.kind === 'synthetic_vectors' ? ['synthetic_test_vector']
+    if (!syntheticReference) choice(entry.provenance, manifest.dataset.kind === 'synthetic_vectors' ? ['synthetic_test_vector']
       : [extended ? 'independent_human' : 'human'], 'gold.provenance')
     nullable(entry.reference_text, normalize, 'reference_text')
     if (extended) validateImageGold(entry, scenes.get(entry.scene_id))
@@ -334,6 +407,7 @@ function validate(manifest, observations, gold) {
         unique(judgment.coverage.map(item => item.point_id), 'coverage')
       }
     }
+    if (syntheticReference) validateSyntheticReference(entry, scenes.get(entry.scene_id))
     for (const variant of variants) {
       const plan = runs.get(key(entry.scene_id, variant))?.plan
       if (plan && entry.plan_criterion_ids !== null) {
@@ -602,8 +676,9 @@ function stratify(manifest, observations, rows, names) {
 
 export function scoreQuality(manifest, observations, gold, imageBinding) {
   validate(manifest, observations, gold)
-  const extended = manifest.schema_version === QUALITY_VERSION_V2, names = extended ? extendedMetrics : metrics
-  check(extended || imageBinding === undefined, 'images', 'binary image bindings require schema version 2')
+  const extended = manifest.schema_version !== QUALITY_VERSION, names = extended ? extendedMetrics : metrics
+  const syntheticReference = manifest.schema_version === QUALITY_VERSION_SYNTHETIC
+  check(extended || imageBinding === undefined, 'images', 'binary image bindings require version 2 or the synthetic-reference profile')
   const imageRecords = boundQualityImages(imageBinding), images = new Map(imageRecords.map(image => [image.sha256, image]))
   if (extended) {
     for (const bound of imageRecords) check(manifest.scenes.some(scene => scene.images.some(image =>
@@ -630,7 +705,9 @@ export function scoreQuality(manifest, observations, gold, imageBinding) {
     const run = runs.get(key(scene.id, variant.id)), annotation = answers.get(scene.id)
     return { scene_id: scene.id, variant: variant.id, source_group: scene.source_group, split: scene.split, modality: scene.modality,
       input_sha256: scene.input_sha256, condition_sha256: run?.condition_sha256 ?? null, output_sha256: run?.output_sha256 ?? null,
-      annotation: annotation ? { id: annotation.annotation_id, version: annotation.annotation_version, provenance: annotation.provenance } : null,
+      annotation: annotation ? { id: annotation.annotation_id, version: annotation.annotation_version, provenance: annotation.provenance,
+        ...(syntheticReference ? { reference_origin: structuredClone(annotation.reference_origin) } : {}) } : null,
+      ...(syntheticReference ? { execution: structuredClone(run?.execution ?? null) } : {}),
       input_missing: scene.input_sha256 === null, status: run?.status ?? 'not_run',
       metrics: sceneMetrics(scene, run, annotation, { extended, images, synthetic: manifest.dataset.kind === 'synthetic_vectors' }),
       ...(extended ? { group: scene.group, audio: structuredClone(scene.audio),
@@ -649,6 +726,12 @@ export function scoreQuality(manifest, observations, gold, imageBinding) {
     identity: structuredClone({ experiment_id: manifest.experiment_id, protocol: manifest.protocol, dataset: manifest.dataset, variants: manifest.variants }),
     input_scene_records: manifest.scenes.length, missing_material_records: manifest.scenes.filter(scene => scene.input_sha256 === null).length,
     summaries, scenes: rows, comparison,
+    ...(syntheticReference ? { reference_profile: {
+      id: 'ai_authored_synthetic_reference_v1', semantic_judgments: 'not_supplied', human_provenance_created: false,
+      mechanical_metrics: ['cer', 'terms', 'plan', 'citation_legality'],
+      standalone_local_asr_variant: 'LOCAL_ASR',
+      execution_binding: 'Retained receipt/source/output identities and the exact supplied scoring projection; declarations are not independent execution proof.',
+    } } : {}),
     normalization: 'Unicode NFC; remove Unicode White_Space; preserve case/punctuation; Unicode code points, not UTF-16 or grapheme clusters',
     boundaries: ['Human semantic labels are supplied annotations, never string matching or model self-grading',
       'Terms count exact normalized non-overlapping occurrences per target, not semantic or word recognition',
@@ -656,6 +739,12 @@ export function scoreQuality(manifest, observations, gold, imageBinding) {
       'Unknown values remain null; reserved/settled/pending currencies and token categories are not added together',
       'Subset metrics are labeled; strict micro/macro remain null if any applicable scene is unscored',
       'Source hashes bind input bytes, not proof of material consent, truth of annotations, model execution or protocol freezing',
+      ...(syntheticReference ? [
+        'AI-authored references and TTS scripts remain AI-authored; human review is separately declared and may be false or unknown',
+        'Semantic support, coverage and image judgments remain unavailable in this mechanical profile, not inferred from text matches',
+        'Actual provider/local-ASR observations cannot be synthetic_vectors or deterministic fixture credits; an unknown failed execution kind stays null',
+        'LOCAL_ASR is a standalone recognition observation, not a B0/B1 baseline, an OfferFlow product run or a new member of an existing dataset',
+      ] : []),
       ...(extended ? [
         'Image scores require bound binary PNG/JPEG and declared independent human labels; envelope checks are not pixel decoding or semantic grading',
         'Citation checks are imported decisions bound to output reference digests, validation context and evidence; no permission/resource validator is executed',
@@ -701,8 +790,8 @@ export async function scoreQualityFiles({ manifestFile, runsFile, goldFile, outp
   const entries = (source, name) => source === '' ? [] : parseJsonl(source, name).map(entry => entry.value)
   const observations = entries(runs.text, runsFile), annotations = entries(gold.text, goldFile)
   validate(metadata, observations, annotations)
-  check(imagesDirectory === undefined || metadata.schema_version === QUALITY_VERSION_V2, 'images', '--images requires schema version 2')
-  const imageBinding = metadata.schema_version === QUALITY_VERSION_V2
+  check(imagesDirectory === undefined || metadata.schema_version !== QUALITY_VERSION, 'images', '--images requires version 2 or the synthetic-reference profile')
+  const imageBinding = metadata.schema_version !== QUALITY_VERSION
     ? await loadQualityImages(metadata.scenes.filter(scene => scene.metrics.includes('image')).flatMap(scene => scene.images), imagesDirectory)
     : undefined
   const result = scoreQuality(metadata, observations, annotations, imageBinding)
