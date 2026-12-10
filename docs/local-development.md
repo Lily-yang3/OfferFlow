@@ -208,7 +208,7 @@ APT 只访问复制进镜像的 `file:` 仓库，保留 Debian keyring 的签名
 
 准备齐全后，在 `.env.app` 中开启 `OFFERFLOW_PARSING_DEMO_ENABLED=true` 与 `OFFERFLOW_AGENTS_DEMO_ENABLED=true`，由 `.env.assets` 提供启用的素材配置；API 与 Worker 一起重启。继续保持 OpenAI/DMX 为 `DISABLED`。
 
-模拟解析与复盘用确定性本地实现，不能当成语音/图片识别或模型质量证明；`DEMO_CREDIT` 不是人民币账单。Spring AI 标志只表示受控文本适配代码接线，不能代表实际外联成功。DMX 的 `EXTERNAL` 当前仍被代码禁用；OpenAI 外联要求显式端点、费率/预算和策略确认，尚未完成真实验收。本指南保持两者关闭，本地演示不需要真实 Key。
+模拟解析与复盘用确定性本地实现，不能当成语音/图片识别或模型质量证明；`DEMO_CREDIT` 不是人民币账单。Spring AI 标志只表示受控文本适配代码接线，不能代表实际外联成功。DMX 的 `EXTERNAL` 默认关闭，仅下述明确批准的文字契约可准入；OpenAI 外联要求显式端点、费率/预算和策略确认，尚未完成真实验收。本指南保持两者关闭，本地演示不需要真实 Key。
 
 真实协议的估算、预留、未知用量和供应商账单含义不同；超时或用量未知不能按零费用重试。相关实现见 [UsageBudgetService](../server/src/main/java/dev/offerflow/parsing/UsageBudgetService.java) 和 [providers/](../server/src/main/java/dev/offerflow/providers/)。
 
@@ -355,6 +355,10 @@ DmxApiChatModel → DmxApiClient。复用每run最多8模型请求、20只读工
 实际素材ID、证据版本、policy、幂等键与run ID须在该隔离环境中绑定。
 WAIT、失败、超时或UNKNOWN都如实保留，不人工重试或另建第二个run充作成功。
 
-本轮只完成离线/回环验证（[task.md §53](../task.md#53-java-文字复盘契约与本地产品链路2026-12-09-utc)）。
+最初完成的离线/回环验证见 [task.md §53](../task.md#53-java-文字复盘契约与本地产品链路2026-12-09-utc)。
 独立短文本三次预检已关闭，不能再调用其 `send` 或重置台账。
-新的1个run/最多8请求/总CNY3仍待单独批准；没有授权就不读取真实Key、不启动供应商请求。
+随后单独批准的1个run/最多8请求/总CNY3已执行并关闭：8次业务决定结构拒绝，
+最终MODEL_LIMIT，UNKNOWN持有2400000微元，无有效报告或草稿；实际费用未知。
+原件见 [task.md §54](../task.md#54-首个真实文字产品run结构拒绝与有界停止2026-12-10-utc)。
+所有本批收费入口已停，剩余内部预算不允许另建run；32文字批次尚未批准。
+没有新授权就不读取真实Key、不启动供应商请求，不能用前一批批准重跑。
