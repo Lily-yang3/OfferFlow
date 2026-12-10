@@ -4,6 +4,7 @@ import java.util.List;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import dev.offerflow.agents.AgentModels.DecisionKind;
 import dev.offerflow.agents.AgentRules;
 
 final class OpenAiReviewSchema {
@@ -76,9 +77,9 @@ final class OpenAiReviewSchema {
 		reports.addObject().put("$ref", "#/$defs/report");
 		var missing = properties.putObject("missing_information");
 		missing.putArray("type").add("array").add("null");
-		missing.putObject("items").put("type", "string").put("maxLength", 500);
+		var missingItem = missing.putObject("items").put("type", "string").put("maxLength", 500);
 		missing.put("maxItems", 20);
-		properties.putObject("summary").put("type", "string").put("maxLength", 500);
+		var summary = properties.putObject("summary").put("type", "string").put("maxLength", 500);
 		requireAll(schema);
 
 		var definitions = schema.putObject("$defs");
@@ -107,6 +108,20 @@ final class OpenAiReviewSchema {
 		array(reportProperties, "sources", "#/$defs/citation", 1, 20);
 		requireAll(report);
 		definitions.set("report", report);
+		if (businessTools) {
+			summary.put("minLength", 1).put("description", "Nonblank text without NUL characters.");
+			missingItem.put("minLength", 1).put("description", "Nonblank text without NUL characters.");
+			var branches = schema.putArray("anyOf");
+			for (var kind : DecisionKind.values()) {
+				var fields = branches.addObject().putObject("properties");
+				fields.putObject("kind").putArray("enum").add(kind.name());
+				fields.putObject("tools").put("type", kind == DecisionKind.TOOLS ? "array" : "null");
+				fields.putObject("report").put("type", kind == DecisionKind.REPORT ? "object" : "null");
+				var information = fields.putObject("missing_information")
+					.put("type", kind == DecisionKind.WAIT ? "array" : "null");
+				if (kind == DecisionKind.WAIT) information.put("minItems", 1);
+			}
+		}
 		return schema;
 	}
 

@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.ChatOptions;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import dev.offerflow.agents.*;
 import dev.offerflow.agents.AgentModels.*;
@@ -16,6 +17,113 @@ import static dev.offerflow.providers.DmxApiClientTest.*;
 import static org.assertj.core.api.Assertions.*;
 
 class DmxApiReviewTest {
+	@Test void sentDecisionContractRejectsPerKindNullabilityCounterexamples() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = stub.externalDmxClient(stub.externalDmxSettings())) {
+			var settings = stub.externalDmxSettings();
+			var read = new ToolRequest("get_case_context", JSON.createObjectNode());
+			var citation = new Citation(UUID.randomUUID(), UUID.randomUUID());
+			var statement = new Statement("Synthetic cited statement.", List.of(citation));
+			var report = new Report(1, DmxApiSettings.REVIEW_VERSION, false, List.of(statement), List.of(statement),
+				List.of(statement), List.of(), List.of(citation));
+			var decisions = List.of(
+				new Decision(DecisionKind.TOOLS, List.of(read), null, null, "Read context."),
+				new Decision(DecisionKind.CONTINUE, null, null, null, "Continue."),
+				new Decision(DecisionKind.WAIT, null, null, List.of("REQUIRED_EVIDENCE"), "Wait for evidence."),
+				new Decision(DecisionKind.REPORT, null, report, null, "Cited report."));
+			stub.respond(request -> qwenChat(JSON.writeValueAsString(decisions.get(1))));
+			new DmxApiReview(settings, client, JSON).request(context(settings), new ProviderCall(() -> {}));
+			var input = JSON.readTree(stub.requests().getFirst().json().path("messages").get(1).path("content").asString());
+			var schema = input.path("decision_schema");
+			for (var decision : decisions) {
+				AgentRules.decision(decision, DmxApiSettings.REVIEW_VERSION, false);
+				assertThat(permittedKindBranch(schema, JSON.valueToTree(decision))).isTrue();
+				for (var field : List.of("tools", "report", "missing_information")) {
+					var invalid = (ObjectNode) JSON.valueToTree(decision);
+					if (invalid.path(field).isNull()) {
+						invalid.set(field, switch (field) {
+							case "tools" -> JSON.valueToTree(List.of(read));
+							case "report" -> JSON.valueToTree(report);
+							default -> JSON.createArrayNode();
+						});
+					} else invalid.putNull(field);
+					assertThatExceptionOfType(AgentFailure.class).isThrownBy(() ->
+						AgentRules.decision(JSON.treeToValue(invalid, Decision.class), DmxApiSettings.REVIEW_VERSION, false));
+					assertThat(permittedKindBranch(schema, invalid)).as("%s with invalid %s", decision.kind(), field).isFalse();
+				}
+			}
+			var emptyWait = (ObjectNode) JSON.valueToTree(decisions.get(2));
+			emptyWait.putArray("missing_information");
+			assertThat(permittedKindBranch(schema, emptyWait)).isFalse();
+			assertThat(stub.requests().getFirst().json().path("messages").get(0).path("content").asString())
+				.contains("while still including kind and summary", "Unused fields must be JSON null");
+			assertThat(OpenAiReviewSchema.decision(JSON, OpenAiSettings.REVIEW_VERSION, true, false).has("anyOf")).isFalse();
+		}
+	}
+
+	@Test void rejectedHistoryAddsOnlyBoundedSafeFeedbackAndKeepsCompletedReceipts() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = stub.externalDmxClient(stub.externalDmxSettings())) {
+			var settings = stub.externalDmxSettings();
+			var review = new DmxApiReview(settings, client, JSON);
+			var context = context(settings);
+			var decision = new Decision(DecisionKind.TOOLS, List.of(new ToolRequest("get_case_context", JSON.createObjectNode())),
+				null, null, "Read the actual context.");
+			stub.respond(request -> qwenChat(JSON.writeValueAsString(decision)));
+			var first = review.request(context, new ProviderCall(() -> {}));
+			var completed = OpenAiReviewTest.action(context, Kind.MODEL, 1, null, null, first.content(), first.providerState());
+			var receipt = "{\"fixture\":\"actual read-only result\"}";
+			var tool = OpenAiReviewTest.action(context, Kind.TOOL, 2, completed.id(), 0, receipt, null);
+			var rejected = rejected(context, 3,
+				"DMX decision rejected [NULL_REQUIRED|$.missing_information|ARRAY]; follow decision_schema.", "");
+			var hostile = rejected(context, 4,
+				"DMX decision rejected [TYPE_MISMATCH|$.SYNTHETIC_PRIVATE_REJECTED_BODY|STRING]; follow decision_schema.", "");
+			var old = rejected(context, 5, "Model response rejected; any structural repair uses the same remaining allowance.", "");
+			stub.reset();
+			stub.respond(request -> qwenChat(JSON.writeValueAsString(
+				new Decision(DecisionKind.CONTINUE, null, null, null, "Continue after fixed feedback."))));
+			var result = review.request(new ModelContext(context.run(), context.input(), context.sources(), context.missingInformation(),
+				context.limitations(), List.of(completed, tool, rejected, hostile, old)), new ProviderCall(() -> {}));
+			review.validateState(result.providerState(), JSON.readValue(result.content(), Decision.class));
+			assertThat(result.units()).isNull();
+			var input = JSON.readTree(stub.requests().getFirst().json().path("messages").get(1).path("content").asString());
+			assertThat(input.path("rejected_model_actions")).hasSize(3);
+			var diagnostic = input.path("rejected_model_actions").get(0).path("diagnostic");
+			assertThat(diagnostic.path("code").asString()).isEqualTo("NULL_REQUIRED");
+			assertThat(diagnostic.path("field").asString()).isEqualTo("$.missing_information");
+			assertThat(diagnostic.path("observed_type").asString()).isEqualTo("ARRAY");
+			for (int index : List.of(1, 2)) {
+				assertThat(input.path("rejected_model_actions").get(index).path("diagnostic").path("code").asString())
+					.isEqualTo("INVALID_STRUCTURE");
+			}
+			assertThat(input.path("structure_repair_guidance").asString()).contains("not [] or omitted", "Never repeat");
+			assertThat(input.path("completed_actions")).hasSize(2);
+			assertThat(input.path("completed_actions").get(0).path("result")).isEqualTo(JSON.valueToTree(decision));
+			assertThat(input.path("completed_actions").get(1).path("result")).isEqualTo(JSON.readTree(receipt));
+			assertThat(JSON.writeValueAsString(input)).doesNotContain("SYNTHETIC_PRIVATE_REJECTED_BODY", "UNVERIFIED_COST",
+				"synthetic-external-contract-token");
+			assertThat(stub.requests()).hasSize(1);
+		}
+	}
+
+	@Test void rejectedFeedbackMustRemainOwnerRunInputBoundAndLimitedBeforeSending() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = stub.externalDmxClient(stub.externalDmxSettings())) {
+			var settings = stub.externalDmxSettings();
+			var review = new DmxApiReview(settings, client, JSON);
+			var context = context(settings);
+			for (var changed : List.of("owner", "run", "input")) {
+				var foreign = rejected(context, 1, "untrusted diagnostic", changed);
+				assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> review.request(
+					new ModelContext(context.run(), context.input(), context.sources(), List.of(), List.of(), List.of(foreign)),
+					new ProviderCall(() -> {}))).satisfies(failure -> assertThat(failure.chargedMicros()).isZero());
+			}
+			var tooMany = java.util.stream.IntStream.rangeClosed(1, AgentRules.MODEL_LIMIT + 1)
+				.mapToObj(index -> rejected(context, index, "untrusted diagnostic", "")).toList();
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> review.request(
+				new ModelContext(context.run(), context.input(), context.sources(), List.of(), List.of(), tooMany),
+				new ProviderCall(() -> {}))).satisfies(failure -> assertThat(failure.chargedMicros()).isZero());
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
 	@Test void approvedExternalContractRunsThroughSpringAiWithUnknownChargeAndWithoutPersistingUnverifiedCost() throws Exception {
 		try (var stub = new OpenAiFixture(); var client = stub.externalDmxClient(stub.externalDmxSettings())) {
 			var settings = stub.externalDmxSettings();
@@ -220,5 +328,34 @@ class DmxApiReviewTest {
 		var input = new InputRequest("Synthetic text-only review", 0L, 0L, 1,
 			List.of(new Selection(selected.assetId(), null, true)), false, false, now, now.plusSeconds(86400));
 		return new ModelContext(run, input, List.of(selected), List.of("REQUIRED_EVIDENCE:" + selected.assetId()), List.of(), List.of());
+	}
+
+	private static boolean permittedKindBranch(JsonNode schema, JsonNode decision) {
+		if (!schema.has("anyOf")) return true;
+		return schema.path("anyOf").valueStream().anyMatch(branch -> {
+			var fields = branch.path("properties");
+			if (!fields.path("kind").path("enum").get(0).equals(decision.path("kind"))) return false;
+			for (var field : List.of("tools", "report", "missing_information")) {
+				var type = fields.path(field).path("type").asString();
+				var value = decision.path(field);
+				if (!(switch (type) {
+					case "null" -> value.isNull();
+					case "object" -> value.isObject();
+					case "array" -> value.isArray() && value.size() >= fields.path(field).path("minItems").asInt(0);
+					default -> throw new AssertionError("Unexpected branch constraint");
+				})) return false;
+			}
+			return true;
+		});
+	}
+
+	private static Action rejected(ModelContext context, int sequence, String summary, String changed) {
+		var action = OpenAiReviewTest.action(context, Kind.MODEL, sequence, null, null, null, null);
+		return new Action(action.id(), changed.equals("owner") ? UUID.randomUUID() : action.ownerId(),
+			changed.equals("run") ? UUID.randomUUID() : action.runId(), action.executionId(),
+			changed.equals("input") ? UUID.randomUUID() : action.inputId(), action.sequence(), action.kind(), action.name(),
+			action.parentId(), action.toolIndex(), action.stepId(), action.generation(), action.workerId(), action.reservationId(),
+			ActionState.REJECTED, action.requestJson(), "SYNTHETIC_PRIVATE_REJECTED_BODY", summary, Problem.INVALID_STRUCTURE,
+			action.allowanceMillis(), action.elapsedMillis(), action.startedAt(), action.finishedAt(), "SYNTHETIC_PRIVATE_REJECTED_BODY");
 	}
 }

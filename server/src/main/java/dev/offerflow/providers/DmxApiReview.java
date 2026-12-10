@@ -1,7 +1,9 @@
 package dev.offerflow.providers;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -17,6 +19,25 @@ import dev.offerflow.providers.ProviderFailure.Problem;
 @Component
 public final class DmxApiReview {
 	private static final String STATE = "dmxapi-chat-decision-v1";
+	private static final List<String> FIELDS = List.of("kind", "tools", "report", "missing_information", "summary");
+	private static final String REJECTION_PREFIX = "DMX decision rejected [";
+	private static final String REJECTION_SUFFIX = "]; follow decision_schema.";
+	private static final String REPAIR_GUIDANCE = "Return one complete JSON object matching decision_schema. Include kind, tools, report, "
+		+ "missing_information and a nonblank summary. Unused tools/report/missing_information must be null, not [] or omitted. "
+		+ "Only WAIT uses top-level missing_information; it must exactly match the supplied nonempty missing_information. "
+		+ "REPORT uses report.missing_information. Never repeat an already completed tool operation.";
+	private enum RejectionCode { INVALID_STRUCTURE, INVALID_JSON, MISSING_FIELD, UNEXPECTED_FIELD, TYPE_MISMATCH, INVALID_KIND, NULL_REQUIRED, COUNT_CONSTRAINT, TEXT_CONSTRAINT }
+	private enum Field {
+		ROOT("$"), KIND("$.kind"), TOOLS("$.tools"), REPORT("$.report"),
+		MISSING_INFORMATION("$.missing_information"), SUMMARY("$.summary");
+		private final String path;
+		Field(String path) { this.path = path; }
+	}
+	private enum ValueType { UNAVAILABLE, MISSING, NULL, OBJECT, ARRAY, STRING, NUMBER, BOOLEAN }
+	private record Rejection(RejectionCode code, Field field, ValueType observedType) {
+		String summary() { return REJECTION_PREFIX + code + "|" + field.path + "|" + observedType + REJECTION_SUFFIX; }
+	}
+	private static final Rejection UNSPECIFIED = new Rejection(RejectionCode.INVALID_STRUCTURE, Field.ROOT, ValueType.UNAVAILABLE);
 	private final DmxApiSettings settings;
 	private final DmxApiClient client;
 	private final JsonMapper json;
@@ -37,7 +58,13 @@ public final class DmxApiReview {
 			Obtain evidence IDs from those tools and cite only the explicitly selected revisions. Do not invent citations,
 			timestamps, page locations, mastery or completed work. Separate observations, inferences and recommendations.
 			Include every supplied limitation verbatim in report.missing_information and cite every required source.
-			If required information is missing, return WAIT with exactly missing_information, not a fabricated report.
+			Every decision must include kind, tools, report, missing_information and a nonblank summary.
+			TOOLS uses nonempty tools and null report/missing_information. CONTINUE uses null tools/report/missing_information.
+			REPORT uses a report object and null tools/missing_information; its missing information belongs inside report.
+			WAIT uses null tools/report and exactly the supplied nonempty missing_information list, while still including kind and summary.
+			Do not return WAIT when the supplied missing_information is empty; gaps in otherwise available evidence belong in the report.
+			Unused fields must be JSON null, not empty arrays or omitted fields. Rejected-model feedback is a local structural diagnosis,
+			not rejected content to copy. Correct that structure without repeating completed tool operations or inventing a report.
 			No image, audio or PDF original is attached. Only supplied text is in scope. All plans require separate human confirmation.
 			""");
 		var input = json.createObjectNode();
@@ -56,10 +83,18 @@ public final class DmxApiReview {
 			AgentRules.simulated(context.run(), json), true));
 		input.set("read_only_tools", OpenAiReviewSchema.tools(json));
 		var actions = input.putArray("completed_actions");
+		var rejections = input.putArray("rejected_model_actions");
 		var decisions = new HashMap<UUID, Decision>();
 		for (var action : context.actions()) {
 			if (!action.ownerId().equals(context.run().ownerId()) || !action.runId().equals(context.run().id())
 					|| !action.inputId().equals(context.sources().getFirst().inputId())) throw new ProviderFailure(Problem.INVALID_RESPONSE, 0L);
+			if (action.kind() == Kind.MODEL && action.state() == ActionState.REJECTED && action.problem() == AgentModels.Problem.INVALID_STRUCTURE) {
+				if (rejections.size() >= AgentRules.MODEL_LIMIT) throw new ProviderFailure(Problem.INVALID_RESPONSE, 0L);
+				var diagnostic = savedRejection(action.summary());
+				var rejected = rejections.addObject().put("action_id", action.id().toString()).put("problem", action.problem().name());
+				rejected.putObject("diagnostic").put("code", diagnostic.code().name()).put("field", diagnostic.field().path)
+					.put("observed_type", diagnostic.observedType().name());
+			}
 			if (action.state() != ActionState.COMPLETED) continue;
 			JsonNode result;
 			try {
@@ -83,6 +118,7 @@ public final class DmxApiReview {
 				.put("kind", action.kind().name()).put("name", action.name());
 			completed.set("result", result);
 		}
+		if (!rejections.isEmpty()) input.put("structure_repair_guidance", REPAIR_GUIDANCE);
 		var response = DmxApiChatModel.create(client, json, call).prompt()
 			.messages(system, new UserMessage(json.writeValueAsString(input))).call().chatResponse();
 		var charged = DmxApiChatModel.chargedMicros(response);
@@ -108,6 +144,60 @@ public final class DmxApiReview {
 					|| item.path("content").asString().length() > 20_000
 					|| !json.valueToTree(decision).equals(json.readTree(item.path("content").asString()))) invalid();
 		} catch (JacksonException invalid) { invalid(); }
+	}
+
+	public static String structureRejectionSummary(String content, JsonMapper json) {
+		if (content == null || content.length() > 20_000) return UNSPECIFIED.summary();
+		JsonNode value;
+		try { value = json.readTree(content); }
+		catch (JacksonException invalid) { return new Rejection(RejectionCode.INVALID_JSON, Field.ROOT, ValueType.UNAVAILABLE).summary(); }
+		if (value == null || !value.isObject()) return rejected(RejectionCode.TYPE_MISMATCH, Field.ROOT, value);
+		for (var name : FIELDS) if (!value.has(name)) return rejected(RejectionCode.MISSING_FIELD, field(name), value.path(name));
+		if (!FIELDS.containsAll(value.propertyNames())) return rejected(RejectionCode.UNEXPECTED_FIELD, Field.ROOT, value);
+		if (!value.path("kind").isTextual()) return rejected(RejectionCode.TYPE_MISMATCH, Field.KIND, value.path("kind"));
+		var kind = Arrays.stream(DecisionKind.values()).filter(item -> item.name().equals(value.path("kind").asString())).findFirst().orElse(null);
+		if (kind == null) return rejected(RejectionCode.INVALID_KIND, Field.KIND, value.path("kind"));
+		var summary = value.path("summary");
+		if (!summary.isTextual()) return rejected(RejectionCode.TYPE_MISMATCH, Field.SUMMARY, summary);
+		if (summary.asString().isBlank() || summary.asString().length() > 500 || summary.asString().indexOf('\0') >= 0) {
+			return rejected(RejectionCode.TEXT_CONSTRAINT, Field.SUMMARY, summary);
+		}
+		for (var name : List.of("tools", "report", "missing_information")) {
+			var actual = value.path(name);
+			var used = name.equals("tools") && kind == DecisionKind.TOOLS || name.equals("report") && kind == DecisionKind.REPORT
+				|| name.equals("missing_information") && kind == DecisionKind.WAIT;
+			if (!used && !actual.isNull()) return rejected(RejectionCode.NULL_REQUIRED, field(name), actual);
+			if (used) {
+				if (name.equals("report") ? !actual.isObject() : !actual.isArray()) {
+					return rejected(RejectionCode.TYPE_MISMATCH, field(name), actual);
+				}
+				if (actual.isArray() && (actual.isEmpty() || actual.size() > (name.equals("tools") ? 5 : 20))) {
+					return rejected(RejectionCode.COUNT_CONSTRAINT, field(name), actual);
+				}
+			}
+		}
+		return UNSPECIFIED.summary();
+	}
+
+	private static String rejected(RejectionCode code, Field field, JsonNode value) {
+		var type = value == null ? ValueType.UNAVAILABLE : value.isMissingNode() ? ValueType.MISSING : value.isNull() ? ValueType.NULL
+			: value.isObject() ? ValueType.OBJECT : value.isArray() ? ValueType.ARRAY : value.isTextual() ? ValueType.STRING
+			: value.isNumber() ? ValueType.NUMBER : value.isBoolean() ? ValueType.BOOLEAN : ValueType.UNAVAILABLE;
+		return new Rejection(code, field, type).summary();
+	}
+
+	private static Field field(String name) {
+		return Arrays.stream(Field.values()).filter(item -> item.path.equals("$." + name)).findFirst().orElseThrow();
+	}
+
+	private static Rejection savedRejection(String summary) {
+		if (summary == null || summary.length() > 200 || !summary.startsWith(REJECTION_PREFIX) || !summary.endsWith(REJECTION_SUFFIX)) return UNSPECIFIED;
+		var parts = summary.substring(REJECTION_PREFIX.length(), summary.length() - REJECTION_SUFFIX.length()).split("\\|", -1);
+		if (parts.length != 3) return UNSPECIFIED;
+		var code = Arrays.stream(RejectionCode.values()).filter(item -> item.name().equals(parts[0])).findFirst().orElse(null);
+		var field = Arrays.stream(Field.values()).filter(item -> item.path.equals(parts[1])).findFirst().orElse(null);
+		var type = Arrays.stream(ValueType.values()).filter(item -> item.name().equals(parts[2])).findFirst().orElse(null);
+		return code == null || field == null || type == null ? UNSPECIFIED : new Rejection(code, field, type);
 	}
 
 	private static void invalid() { throw new AgentFailure(AgentModels.Problem.INVALID_STRUCTURE); }

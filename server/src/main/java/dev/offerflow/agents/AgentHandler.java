@@ -99,8 +99,11 @@ public final class AgentHandler implements JobWorker.Handler {
 		if (response.units() == null) usage.unknown(prepared.reservation(),
 			problem == null ? ParsingModels.Problem.USAGE_UNAVAILABLE : ParsingModels.Problem.INVALID_RESPONSE);
 		else usage.settle(prepared.reservation(), response.units(), problem == null ? null : ParsingModels.Problem.INVALID_RESPONSE);
-		var result = agents.checkpoint(lease, prepared.action().id(), problem == null ? json.writeValueAsString(decision) : null,
-			problem == null ? decision.summary() : "Model response rejected; any structural repair uses the same remaining allowance.",
+		var summary = problem == null ? decision.summary()
+			: problem == Problem.INVALID_STRUCTURE && DmxApiSettings.REVIEW_VERSION.equals(prepared.run().modelVersion())
+				? DmxApiReview.structureRejectionSummary(response.content(), json)
+				: "Model response rejected; any structural repair uses the same remaining allowance.";
+		var result = agents.checkpoint(lease, prepared.action().id(), problem == null ? json.writeValueAsString(decision) : null, summary,
 			problem, problem == null ? response.providerState() : null);
 		if (result != null && result != Problem.INVALID_STRUCTURE) throw new AgentFailure(result);
 	}

@@ -59,7 +59,8 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 		stub.assertHealthy();
 	}
 
-	@Test void textContractReachesACitedDraftAndUnknownChargesSurviveCheckpointReplay() throws Exception {
+	@ParameterizedTest @ValueSource(booleans = {false, true})
+	void textContractReachesACitedDraftAndUnknownChargesSurviveCheckpointReplay(boolean repair) throws Exception {
 		var capability = alice.get("/api/agents/capabilities");
 		status(capability, 200);
 		assertThat(json.readTree(capability.body()).path("dmxapi").path("enabled").booleanValue()).isTrue();
@@ -69,7 +70,8 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 		var request = request(sample, consent);
 		status(alice.write("/api/analyses", request(sample, stub.dmxSettings().consent(DmxApiSettings.Channel.REVIEW, json)), UUID.randomUUID()), 409);
 		assertThat(count("agent_runs", alice.id)).isZero();
-		replies(sample);
+		replies(sample, repair);
+		var expectedCalls = repair ? 6 : 5;
 		var key = UUID.randomUUID();
 		var queued = parsed(alice.write("/api/analyses", request, key), 202);
 		worker(lease -> {
@@ -79,8 +81,8 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 		var retained = mapper.actions(alice.id, queued.id());
 		var before = agents.get(alice.id, queued.id());
 		assertThat(before.state()).isEqualTo(State.RETRY_WAIT);
-		assertThat(before.usage().calls()).isEqualTo(5);
-		assertThat(before.usage().unknownMicros()).isEqualTo(1_500_000);
+		assertThat(before.usage().calls()).isEqualTo(expectedCalls);
+		assertThat(before.usage().unknownMicros()).isEqualTo(expectedCalls * 300_000);
 		due(queued.job().id());
 		var done = execute(before);
 		assertThat(done.state()).isEqualTo(State.COMPLETED);
@@ -91,13 +93,14 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 		assertThat(mapper.actions(alice.id, done.id())).isEqualTo(retained);
 		var receipts = retained.stream().filter(action -> action.kind() == Kind.MODEL)
 			.map(action -> usageMapper.row(alice.id, action.reservationId())).toList();
-		assertThat(receipts).hasSize(5).allSatisfy(receipt -> {
+		assertThat(receipts).hasSize(expectedCalls).allSatisfy(receipt -> {
 			assertThat(receipt.state()).isEqualTo(UsageModels.State.UNKNOWN);
 			assertThat(receipt.reservedMicros()).isEqualTo(300_000);
 			assertThat(receipt.settledMicros()).isNull();
 			assertThat(receipt.actualUnits()).isNull();
-			assertThat(receipt.problem()).isEqualTo(ParsingModels.Problem.USAGE_UNAVAILABLE);
-			usage.unknown(receipt, ParsingModels.Problem.USAGE_UNAVAILABLE);
+			assertThat(receipt.problem()).isEqualTo(repair && receipt.id().equals(retained.getFirst().reservationId())
+				? ParsingModels.Problem.INVALID_RESPONSE : ParsingModels.Problem.USAGE_UNAVAILABLE);
+			usage.unknown(receipt, receipt.problem());
 		});
 		assertThat(parsed(alice.write("/api/analyses", request, key), 202)).isEqualTo(done);
 		assertThat(parsed(alice.get("/api/analyses/" + done.id()), 200)).isEqualTo(done);
@@ -108,7 +111,7 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 		var draft = json.readValue(draftResponse.body(), PlanModels.View.class);
 		assertThat(draft.analysisId()).isEqualTo(done.id());
 		assertThat(draft.state()).isEqualTo(PlanModels.State.DRAFT);
-		assertThat(stub.requests()).hasSize(5).allSatisfy(sent -> {
+		assertThat(stub.requests()).hasSize(expectedCalls).allSatisfy(sent -> {
 			assertThat(sent.path()).isEqualTo("/v1/chat/completions");
 			assertThat(sent.json().path("enable_thinking").booleanValue()).isFalse();
 			assertThat(sent.json().path("enable_search").booleanValue()).isFalse();
@@ -116,9 +119,17 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 			assertThat(sent.json().path("response_format").path("type").asString()).isEqualTo("json_object");
 			assertThat(sent.json().has("tools")).isFalse();
 		});
-		assertThat(json.writeValueAsString(retained)).doesNotContain("UNVERIFIED_COST", "synthetic-external-contract-token", "\"cost\"");
+		assertThat(json.writeValueAsString(retained)).doesNotContain("UNVERIFIED_COST", "synthetic-external-contract-token", "\"cost\"", "REJECTED_BODY_SENTINEL");
+		if (repair) {
+			assertThat(retained.stream().filter(action -> action.state() == ActionState.REJECTED).toList()).singleElement()
+				.satisfies(action -> {
+					assertThat(action.summary()).contains("NULL_REQUIRED|$.missing_information|ARRAY");
+					assertThat(action.responseJson()).isNull();
+					assertThat(action.providerStateJson()).isNull();
+				});
+		}
 		noFormalWrites();
-		record("text-contract-draft", Map.of("completed", done, "draft", draft, "reservations", receipts,
+		record(repair ? "text-contract-repaired-draft" : "text-contract-draft", Map.of("completed", done, "draft", draft, "reservations", receipts,
 			"checkpoints", retained, "requests", stub.requests()));
 	}
 
@@ -185,11 +196,22 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 			Scenario.SUCCESS, null, ProviderChoice.DMXAPI, true, consent);
 	}
 
-	private void replies(Sample sample) {
+	private void replies(Sample sample, boolean repair) {
 		var turn = new AtomicInteger();
 		stub.respond(request -> {
 			var index = turn.getAndIncrement();
 			var input = json.readTree(request.json().path("messages").get(1).path("content").asString());
+			if (repair && index == 0) {
+				return qwenChat(json.writeValueAsString(new Decision(DecisionKind.TOOLS,
+					List.of(new ToolRequest("get_case_context", json.createObjectNode())), null, List.of(), "REJECTED_BODY_SENTINEL")));
+			}
+			if (repair) {
+				index--;
+				assertThat(input.path("rejected_model_actions")).hasSize(1);
+				assertThat(input.path("rejected_model_actions").get(0).path("diagnostic").path("code").asString()).isEqualTo("NULL_REQUIRED");
+				assertThat(input.path("rejected_model_actions").get(0).path("diagnostic").path("field").asString()).isEqualTo("$.missing_information");
+				assertThat(input.toString()).doesNotContain("REJECTED_BODY_SENTINEL", "UNVERIFIED_COST", "synthetic-external-contract-token");
+			}
 			Decision decision;
 			if (index < 4) {
 				var name = switch (index) {
