@@ -193,7 +193,8 @@ class ProductApi {
   }
   async request(method, path, body, key, format = 'json', sensitive = false) {
     check(path.startsWith('/api/') && !path.includes('..') && !path.includes('\\') && !path.includes('#'), 'INVALID_API_PATH')
-    const headers = { 'X-Expected-User': this.#owner }
+    // The stale-tab precondition requires an authenticated principal, not the login bootstrap.
+    const headers = ['/api/auth/csrf', '/api/auth/login'].includes(path) ? {} : { 'X-Expected-User': this.#owner }
     if (this.#cookie) headers.Cookie = this.#cookie
     if (method !== 'GET' && this.#csrf) headers[this.#csrf.header_name] = this.#csrf.token
     if (key) headers['Idempotency-Key'] = key

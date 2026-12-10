@@ -45,6 +45,7 @@ async function httpFixture(t, id, { loseCreateReceipt = false, reflectCredential
       const raw = Buffer.concat(chunks)
       const body = req.headers['content-type'] === 'application/json' ? JSON.parse(raw) : null
       const respond = value => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(value)) }
+      if (['/api/auth/csrf', '/api/auth/login'].includes(path)) assert.equal(req.headers['x-expected-user'], undefined)
       if (path === '/api/auth/csrf') return respond({ header_name: 'X-CSRF-TOKEN', token: 'synthetic-csrf-token' })
       if (path === '/api/auth/login') {
         assert.equal(new URLSearchParams(raw.toString()).get('password'), PASSWORD)
