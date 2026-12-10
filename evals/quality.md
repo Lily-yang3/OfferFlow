@@ -117,6 +117,37 @@ synthetic-reference evaluation must explicitly supply and verify the additional
 execution/reference bindings; it must not upgrade `OFFLINE_FIXTURE` to an actual
 model run. Neither scoring nor preparation authorizes or sends any request.
 
+### Retained standalone ASR observation
+
+The profile and six new behavior tests were frozen at
+`4766c6fcc4bf082a43bc82fc902f5f8621e24481`. Direct author review preceded the
+26/26 native Node tests across `quality.test.mjs`, `quality-v2.test.mjs` and
+`quality-synthetic.test.mjs`. These are scoring-tool regressions, not 26 model
+scenes. A preparation-only path guard initially rejected already-protected
+public helpers/build files; that receipt was kept, the guard was corrected, and
+no tests or scoring had occurred in that first preparation attempt.
+
+The retained `OF-AUDIO-SYN-001` observation is one real on-device Apple
+SpeechTranscriber execution on a separate 55.622-second synthetic TTS WAV.
+This scorer only read the existing output and AI-authored input script in place:
+zero new recognition/provider calls, no audio/reference/transcript copies, and
+no changes to the original 40-scene dataset. The native implementation, receipt,
+WAV, exact output and exact script digests are retained with the score.
+
+| Mechanical measure | Observed value |
+|---|---|
+| CER | 33 edits / 239 normalized reference code points = 13.81%; hypothesis 219 code points |
+| Exact diagnostic term occurrences | 10 / 14 = 71.43%, from ten post-hoc selected terms |
+| Reference provenance | `ai_authored_tts_input`; `human_reviewed: false`; no semantic judgments |
+| Execution identity | `actual_local_asr`, `LOCAL_ASR`, `product_integration: false`; weights revision unknown |
+
+This is not a human listening reference, blind test, product pipeline,
+multi-speaker benchmark or acceptance result. The duration is outside the
+protocol's 1–5 minute and 15–30 minute strata, and no threshold is applied.
+Tokens, costs and product-stage timings are not invented: the overall report is
+`incomplete` even though its two mechanical metrics are available.
+See [task §61](../task.md#61-显式合成参考评分与独立本地asr观察2026-12-10-utc).
+
 ## Version 1 input contract
 
 All three files use `schema_version: "offerflow-quality/1"`. Unknown fields,

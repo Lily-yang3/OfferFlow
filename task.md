@@ -3584,3 +3584,113 @@ API/代理/Worker已以正规detached入口保留，临时Chrome/profile已关�
 精确入口、私有密码文件相对位置与启停命令见[演示指南](docs/demo-guide.md)。
 当前口径只涵盖本片定向验证和本机模拟展示，不将旧60升级到新源、
 不声明完整80或32/40模型质量通过，不开展音频外发/多Agent或公网部署。
+
+## 60. 七次文字复测与空检索合同修复（2026-12-10 UTC）
+
+### 单独批准的有界run：失败原件保留
+
+§58的批次已关闭。本次另获准同一个合成文字场景、一个新run、最多新增7次请求，
+与§58已执行的1次合计不超过8次、应用预算CNY3。执行源
+`0ce5453d770b41b4cd6b6e5f4836136aeed6d508`，实际构建仍是§59的`55a201b`/
+`dbcff3a5…e5f2`JAR及35dist。新run/owner/global三层采用更严的2100000微元上限，
+以每请求300000预留保证不能再开始第8次新发送；未清除原300000 UNKNOWN。
+
+run `a26cbe04-7f96-4bea-bf4f-78a95a541c38`最终
+`FAILED / BUDGET_EXCEEDED`：7个MODEL动作均COMPLETED、结构合法，
+14个`search_evidence`均COMPLETED但`items=[]/total_matches=0/truncated=false`。
+实际查询只有`selected fictional notes`、`fictional notes`、`case evidence`，
+每次`per_source=1`。没有detail、proposal、REPORT、WAIT或DRAFT，
+没有正式任务、日程、通知、确认或提交。
+本次UNKNOWN2100000，加§58为8次/UNKNOWN2400000；均不是实扣。
+剩余预算不是重开run或发送更多请求的许可，更早批次保持独立封存。
+
+收费API/Worker、自有三个容器/卷、网络及临时浏览器已关闭清理。
+1280/390页面和原始动作/预留记录保留，4218/8088、4220/8090及九个共享容器未动。
+`.cache/verification/dmx-product-retest2-2026-12-10/`封存311份原件，
+八项私有配置/缓存明确排除；`execution-v1/result.json`为120498B，SHA256
+`0396772c27507c6e664e3ed24b6ffd7696ee2ed70484896c4396e1a629397db7`。
+`seal.json` SHA256为
+`355f79a266aac1c0d0d9bc7573a0ca1d792ecd6e3e3769490d545e6339f81ba9`。
+
+### 已证明的局部缺口与本地修复
+
+当前搜索原本就是对所选修订片段做大小写无关的连续字面匹配；
+空字符串原本已支持每所选来源1–3条有界浏览。
+这三个查询在所选文字中没有连续匹配，返回0符合现有实现。
+完成的模型决定和工具结果原本已进入同一run的历史，不能说整个工具历史丢失，
+也不能将一次本地诊断推断为模型内部重复行为的唯一原因。
+
+冻结修复源`c93b41bef1e504a545ed2a4914ea0a57d11f9d24`只明确搜索合同，
+并为工具回执增加已验证的`parent_action_id/tool_index/arguments`关联。
+参数来自相同owner/run/input、匹配父决定与工具索引的实际已完成动作，
+不更改匹配器、自动改ID、自动发空查询、网络重试、计价或授权。
+旧版已给ID获取提示，本片进一步说明0命中不是来源不存在、不重复同一查询。
+
+作者直接自审后：旧0ce生产配同一新测试得到2个原生断言负例；
+新源5个单元、4个真实HTTP/MySQL/进程内生产Worker回环集成实例通过。
+新增路径实取0命中→空查询仅浏览选定来源→真实ID/detail→合法报告，
+另设同owner未选素材与另一owner素材验证范围；原检查点/UNKNOWN保持与错误ID终止仍通过。
+这是回环合同证据，不证明真实qwen已遵守。未重建JAR、替换展示或再发真实模型请求。
+证据根`.cache/verification/dmx-search-contract-2026-12-10/`，
+`seal.json` SHA256
+`948a27d181fda800ab6f4960d3e51dc63ee0afbb9daa6b272f82128c1fc572e8`；
+自有测试资源已清理，2243份旧保护文件保持。
+
+## 61. 显式合成参考评分与独立本地ASR观察（2026-12-10 UTC）
+
+### 版本、边界与直接回归
+
+冻结源`4766c6fcc4bf082a43bc82fc902f5f8621e24481`引入
+`offerflow-quality/synthetic-reference-1`，复用现有质量评分器，
+不更改quality v1/v2的人类来源语义、B0/B1定义、候选export或40份源集。
+新版本显式记录AI原创参考/TTS输入、是否人审、真实执行种类、
+source/receipt/input/output及评分投影摘要。
+`LOCAL_ASR`仅表示独立本地识别，不能伪装成B0/B1产品run；
+fixture、`DEMO_CREDIT`、重复执行身份及失配绑定拒绝。
+支持率、覆盖率和图像语义判定仍缺失，不用词匹配或模型自评分补齐。
+计划/引用只接纳原有带证据的确定性检查，不执行正式写入。
+
+先作者直接自审，再在该冻结源实际运行
+`quality.test.mjs`、`quality-v2.test.mjs`和`quality-synthetic.test.mjs`，
+原生26/26通过，其中6项覆盖新增来源/缺失、执行隔离、摘要防陈旧、
+重复身份、原人评门禁及离线文件输出。它们是评分器行为回归，不是26个模型场景。
+第一版私有验证助手的路径守卫误把已有保护清单中的公开helper/JAR/dist当成越界，
+在测试与评分之前停止；保留失败原件，明确允许这些已知公开路径后才执行第二版。
+产品/测试代码与断言没有因该准备错误变动。
+
+### 一份已执行的独立本地ASR观察
+
+协调者此前以已安装的Apple SpeechTranscriber中文资产识别了一次
+`OF-AUDIO-SYN-001`：55.622秒、mono16kHz/16-bit、Tingting单声线合成录音。
+本片只原地读取保留的真实输出和AI原创TTS脚本，没有再次运行识别、
+下载资产、读取真实Key、调用供应商或复制原WAV/完整参考/转写。
+原始误字保留，脚本不是ASR结果；原合成manifest中的`asr_status=not_run`
+是生成当时的历史记录，未追改，后续识别由独立receipt证明。
+
+原ASR输出SHA256
+`647e6f8c96e8df75f1c980904101bea9438ffa7ca316b5283e401bf64823fa3a`，
+实际Swift执行源SHA256
+`6006b1acd265d65ffa246e4e6096c6ba9110a1a286273b91add10b1bc28da5e2`；
+WAV仍为`685167cc…2f4fa6`。3个最终片段，原转写222字符。
+`product_integration=false`，权重revision未公开；不能据OS版本发明模型权重版本，
+也不是OfferFlow上传→Worker→报告链路通过。
+
+| 实际机械指标 | 分子/分母与结果 |
+|---|---|
+| CER | 33次编辑 / 239个标准化参考码点 = 13.81%；标准化假设219码点 |
+| 诊断术语出现次数 | 10 / 14 = 71.43%；共10个事后选定词条，不是语义覆盖率 |
+
+术语为缓存、数据库、热点键、压测、随机偏移、并发回源、吞吐量、响应时间、
+查询次数、负载；已先见过输出，因此明确是事后诊断，不是预注册或盲测。
+沿用NFC/去Unicode空白/保留标点与大小写的原口径，没有为降低CER删标点或改误字。
+参考`ai_authored_tts_input/human_reviewed=false`，语义判断未提供。
+原生分析1145ms、独立进程2676ms，不冒充产品端到端延迟；
+模型token、费用与产品账本仍缺失，没有填成0。
+55.622秒处于原短/长音频目标分层之外，未套用15%阈值；
+整体评分`incomplete`、正式验收`not_evaluated`，不宣称质量通过。
+
+证据根`.cache/verification/synthetic-reference-2026-12-10/`保留准备失败、
+冻结源自审、原生TAP/退出、输入原件摘要和`validation-v2/asr-score.json`。
+7份原ASR/TTS文件、2280份旧保护文件、九个共享容器和四个展示监听保持；
+本片没有新增ASR或供应商调用，没有重跑60/AUTH20、推送或替换展示。
+40集仍为32文字8PNG、音频0；单独样本不并入源集，不生成32/40批次通过或语义分数。

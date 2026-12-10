@@ -18,6 +18,9 @@ candidate outputs/judgments, and reports missing records/labels/costs explicitly
 Its versioned v2 profile adds bounded long Unicode CER, binary-bound image
 catalogs with independent human judgments, imported citation-legality checks
 and group/split/modality/source/audio strata. Version 1 remains supported.
+The separate [synthetic-reference profile](quality.md#explicit-synthetic-reference-profile)
+accepts explicitly AI-authored references for mechanical scoring of bound actual
+observations; it does not change v1/v2 human provenance or invent semantic labels.
 The [bounded long-text measurement command](quality.md#long-transcript-bounds)
 measures the scorer itself, not real recording quality or application capacity.
 
@@ -50,12 +53,31 @@ and `DEMO_CREDIT`; its cited report/draft is not a successful rerun of that real
 provider or a model-quality observation. The accepted 60 non-AUTH design result
 remains pinned to its original source, not rerun by this slice.
 
+Another separately approved run then used the seven newly permitted requests.
+All model decisions passed structure validation, but all 14 literal
+`search_evidence` calls returned zero matches; the run ended `BUDGET_EXCEEDED`
+with no report or draft. The two recent runs together used eight requests and
+retain 2400000 micro-CNY UNKNOWN, not a billed charge or permission to send again.
+Completed tool history was present. A subsequent local-only repair makes literal
+matching, bounded empty-query browsing and tool argument/parent bindings explicit;
+it has not been rerun against the provider. See
+[task §60](../task.md#60-七次文字复测与空检索合同修复2026-12-10-utc).
+
 The 40-scene set remains 32 text and eight PNG inputs, with zero audio inputs.
 A separate locally synthesized `offerflow-synthetic-audio-v0.1` TTS sample is
-55.622 seconds, mono16kHz/16-bit. It is not in that dataset; neither ASR nor review
-has run on it, and its script is not an ASR result. No audio file is added here.
+55.622 seconds, mono16kHz/16-bit. Installed Apple SpeechTranscriber recognized it
+once on-device; the existing unmodified observation was scored, not transcribed
+again. It remains outside that dataset and outside the OfferFlow product path.
+Against the AI-authored TTS input, CER is **33/239 (13.81%)**, preserving case and
+punctuation. Ten post-hoc diagnostic terms yield **10/14 (71.43%)** exact
+occurrence matches; this is not semantic coverage or a preregistered blind test.
+The reference has `human_reviewed: false`, the model weights revision is unknown,
+and missing tokens/costs/product accounting stay null. Overall scoring remains
+`incomplete`, with no formal acceptance. No audio or full reference/transcript
+is copied here; a TTS script is not an ASR result.
+See [task §61](../task.md#61-显式合成参考评分与独立本地asr观察2026-12-10-utc).
 The 32-text paid batch is still unapproved/unexecuted. No 32/40 pass rate or
-semantic score is inferred from the single failure or the local demo.
+semantic score is inferred from these failures, standalone ASR or the local demo.
 
 ## Controlled text candidate adapter
 
@@ -84,6 +106,9 @@ semantic judgments remain `null`. `gold.jsonl` is empty: no artificial human lab
 or quality-pass claim is produced. Usage `calls` counts **reservations**, not proven
 HTTP transmissions. Exported CNY amounts are the application's durable ledger,
 not the supplier invoice; UNKNOWN remains pending.
+Synthetic-reference scoring is a separate explicit evaluator step with additional
+source/receipt/output/reference bindings; export does not relabel fixture runs or
+send evaluator annotations to the candidate.
 
 **Supported mapping (23 scenes):** OF001–012, OF022–024, OF027–031, OF033, OF035–036.
 Sources become real uploaded/verified assets, DEMO imports and manual revisions.
