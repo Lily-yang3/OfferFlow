@@ -707,8 +707,10 @@ designs were actually executed and passed** at
 `be2b952ff88559d35b5026ecbf94c297d3221927`. Its `server`, `web`, `scripts` and `api`
 trees equal accepted product `3e8d15da08def75c7731078981b013bff32a519b`.
 This is a new bounded acceptance run, not the old 41+19 results rebound to a
-new revision. Direct self-review preceded the frozen execution; this statement
-does not claim independent review or coordinator acceptance of this new batch.
+new revision. Direct self-review preceded the frozen execution. The coordinator
+subsequently directly reviewed and accepted handoff `97d845b`; that acceptance
+does not convert the execution's self-review into independent review or expand
+its scope. The original source identities and sealed evidence remain unchanged.
 
 The explicit mappings are `final-60-calendar-mappings.v1.json`,
 `final-60-parsing-mappings.v1.json` and `final-60-non-auth-mappings.v1.json`,
