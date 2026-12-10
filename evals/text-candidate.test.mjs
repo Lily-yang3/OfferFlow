@@ -172,7 +172,7 @@ async function fixtureAdmission(directory, id, fixture) {
   const batchPath = join(directory, 'batch')
   await prepareTextCandidate(batchPath)
   const batchBytes = await readFile(join(batchPath, 'batch.json')), batch = JSON.parse(batchBytes)
-  const runtime = { schema_version: 'offerflow-text-runtime/1', base_url: fixture.base,
+  const runtime = { schema_version: 'offerflow-text-runtime/1', execution_kind: 'OFFLINE_FIXTURE', base_url: fixture.base,
     source_sha256: '1'.repeat(64), product_artifact_sha256: '2'.repeat(64), launch_proof_sha256: '4'.repeat(64),
     policy: POLICY, accounts: { [id]: { owner_id: fixture.owner, username: fixture.username, password_env: `OFFERFLOW_TEXT_PASSWORD_${id}` } } }
   const runtimePath = join(directory, 'offline-fixture-runtime.json'), approvalPath = join(directory, 'offline-fixture-permission.json')
@@ -267,6 +267,7 @@ test('actual HTTP mapping binds manual sources and a draft; repeated execution d
   assert.deepEqual(row.cost, { currency: 'CNY', reserved: '0.000000', settled: '0.000000', pending: '0.300000' })
   assert.equal(row.factual_claim_ids, null); assert.equal(row.citations.length, 1)
   const score = scoreQuality(await read(join(directory, 'quality/manifest.json')), observations, [])
+  assert.equal((await read(join(directory, 'quality/manifest.json'))).variants[0].model, 'loopback-fixture/qwen-plus-contract')
   assert.ok(JSON.stringify(score).includes('incomplete'))
 })
 

@@ -93,7 +93,8 @@ node evals/text-candidate.mjs observe BATCH PRIVATE_RUNTIME_JSON PRIVATE_APPROVA
 
 The runtime record is `offerflow-text-runtime/1`: `base_url` (literal loopback,
 not the protected demo ports), `source_sha256`, `product_artifact_sha256`,
-`launch_proof_sha256`, the complete non-secret Java DMX REVIEW `policy`, and
+`launch_proof_sha256`, `execution_kind` (`MODEL_EXPERIMENT` or `OFFLINE_FIXTURE`),
+the complete non-secret Java DMX REVIEW `policy`, and
 `accounts` keyed by selected scene ID. The operator's reviewed launch proof binds
 the actual owned API/Worker processes, frozen source/artifacts and configuration;
 the adapter does not infer a process/JAR identity from a health response. Account
@@ -133,6 +134,9 @@ Worker with **test-only loopback model transport**, not supplier calls, Rabbit
 delivery, browser verification or model-quality evidence. Its fixture permission
 is not an operative billing approval. This slice does not run the future 32-case
 paid batch or the separate frozen-candidate 60 non-AUTH design verification.
+Fixture exports explicitly identify `loopback-fixture/qwen-plus-contract`, not a
+measured qwen-plus model; the classification does not bypass any admission or fee
+gate. A launch-proof review, not the label alone, establishes the actual transport.
 
 ## Preserved inputs
 

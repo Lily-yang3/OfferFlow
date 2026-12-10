@@ -80,7 +80,7 @@ class TextCandidateAdapterIT extends AgentIntegrationSupport {
 			"worker", "In-process production JobWorker; direct owned outbox envelopes, not a Rabbit delivery test.",
 			"model_transport", stub.endpoint().toString(), "real_credentials", false);
 		write("launch.json", launch);
-		var runtime = Map.of("schema_version", "offerflow-text-runtime/1", "base_url", "http://127.0.0.1:" + port,
+		var runtime = Map.of("schema_version", "offerflow-text-runtime/1", "execution_kind", "OFFLINE_FIXTURE", "base_url", "http://127.0.0.1:" + port,
 			"source_sha256", source, "product_artifact_sha256", digest(json.writeValueAsBytes(product)),
 			"launch_proof_sha256", digest(Files.readAllBytes(output.resolve("launch.json"))),
 			"policy", settings.policy(DmxApiSettings.Channel.REVIEW),
@@ -166,6 +166,8 @@ class TextCandidateAdapterIT extends AgentIntegrationSupport {
 				assertThat(exported.path("usage").isNull()).isTrue();
 				assertThat(exported.path("factual_claim_ids").isNull()).isTrue();
 				assertThat(exported.path("cost").path("pending").asString()).isEqualTo("1.800000");
+				assertThat(json.readTree(Files.readString(output.resolve("quality/manifest.json"))).path("variants").get(0).path("model").asString())
+					.isEqualTo("loopback-fixture/qwen-plus-contract");
 				write("native-result.json", Map.of("source", source, "view", view, "actions", before,
 					"reservations", db.queryForList("SELECT state,reserved_micros,settled_micros,actual_units FROM usage_reservations WHERE agent_run_id=?", id.toString()),
 					"requests", stub.requests(), "scope", "One synthetic loopback integration instance, not a real OF022 model-quality result.",

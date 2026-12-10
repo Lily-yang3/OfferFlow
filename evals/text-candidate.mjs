@@ -148,8 +148,9 @@ async function admission(path, runtimePath, approvalPath, observe) {
   const runtimeBytes = await boundedFile(resolve(runtimePath), 64 * 1024, true)
   check(sha256(runtimeBytes) === approval.runtime_sha256, 'RUNTIME_CHANGED')
   const runtime = JSON.parse(runtimeBytes)
-  exactKeys(runtime, ['schema_version', 'base_url', 'source_sha256', 'product_artifact_sha256', 'launch_proof_sha256', 'policy', 'accounts'])
+  exactKeys(runtime, ['schema_version', 'execution_kind', 'base_url', 'source_sha256', 'product_artifact_sha256', 'launch_proof_sha256', 'policy', 'accounts'])
   check(runtime.schema_version === 'offerflow-text-runtime/1'
+    && ['MODEL_EXPERIMENT', 'OFFLINE_FIXTURE'].includes(runtime.execution_kind)
     && ['source_sha256', 'product_artifact_sha256', 'launch_proof_sha256'].every(field => digest(runtime[field])), 'RUNTIME_BINDINGS_REQUIRED')
   const url = new URL(runtime.base_url)
   check(url.protocol === 'http:' && url.hostname === '127.0.0.1' && Number(url.port) >= 1024
@@ -165,7 +166,7 @@ async function admission(path, runtimePath, approvalPath, observe) {
   }
   check(new Set(Object.values(runtime.accounts).map(account => account.owner_id)).size === approval.scene_ids.length, 'DISTINCT_SCENE_OWNERS_REQUIRED')
   const binding = { batch_sha256: loaded.batch_sha256, approval_sha256: sha256(approvalBytes),
-    runtime_sha256: approval.runtime_sha256, consent }
+    runtime_sha256: approval.runtime_sha256, execution_kind: runtime.execution_kind, consent }
   const prior = await readJson(join(loaded.root, 'admission.json'), true)
   if (prior) check(isDeepStrictEqual(prior, binding), 'ADMISSION_CHANGED')
   else {
@@ -516,7 +517,7 @@ export async function runTextCandidate(path, runtimePath, approvalPath, { observ
     check(sha256(await boundedFile(lock, 4096, true)) === sha256(lockBytes), 'LOCK_CHANGED')
     await unlink(lock)
   }
-  return { batch_id: context.batch.id, observe_only: observe, results }
+  return { batch_id: context.batch.id, execution_kind: context.runtime.execution_kind, observe_only: observe, results }
 }
 
 const money = value => `${Math.floor(value / 1000000)}.${String(value % 1000000).padStart(6, '0')}`
@@ -528,7 +529,8 @@ export async function exportTextCandidate(path, target) {
   const manifest = { schema_version: 'offerflow-quality/2', experiment_id: `Text-${batch.id}`,
     protocol: { id: 'offerflow-eval-draft', sha256: batch.protocol_sha256, frozen: false },
     dataset: { id: 'OfferFlow-Synthetic-v0_1-text', sha256: batch.dataset_sha256, kind: 'scene_observations' },
-    variants: [{ id: 'B1', model: 'qwen-plus', config_sha256: admitted?.runtime_sha256 ?? batch.adapter.sha256 }],
+    variants: [{ id: 'B1', model: admitted?.execution_kind === 'OFFLINE_FIXTURE' ? 'loopback-fixture/qwen-plus-contract' : 'qwen-plus',
+      config_sha256: admitted?.runtime_sha256 ?? batch.adapter.sha256 }],
     scenes: batch.scenes.map(row => ({ ...row.meta, input_sha256: row.input_sha256, audio: null, images: [] })) }
   const observations = [], evidence = []
   for (const scene of batch.scenes) {
@@ -566,6 +568,7 @@ export async function exportTextCandidate(path, target) {
         selected: result.sources.aliases.sources.map(source => ({ asset_id: source.asset.id, revision_id: source.document.revision.id })) }) : null }
     observations.push(row)
     evidence.push({ scene_id: scene.id, mapping: scene.mapping.supported ? 'SUPPORTED' : scene.mapping.code,
+      execution_kind: admitted?.execution_kind ?? null,
       blocked_reason: scene.mapping.reason ?? null,
       snapshot: retained ? `scenes/${scene.id}/${retained.file}` : null, snapshot_sha256: retained ? hash(retained.value) : null,
       latest_collection_snapshot: latest ? `scenes/${scene.id}/${latest.file}` : null,
