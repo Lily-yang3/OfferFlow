@@ -38,8 +38,13 @@ final class OpenAiReviewSchema {
 						+ "evidence_id, revision_id, asset_id, text and simulated, plus total_matches and truncated. "
 						+ "Only evidence_id identifies a fragment; asset_id identifies its file/material. "
 						+ "Use the evidence_id/revision_id pair from the same returned item for detail requests and citations.");
-					properties.putObject("query").put("type", "string").put("maxLength", 200);
-					properties.putObject("per_source").put("type", "integer").put("minimum", 1).put("maximum", 3);
+					properties.putObject("query").put("type", "string").put("maxLength", 200)
+						.put("description", "Case-insensitive literal substring of recognized fragment text, not semantic search "
+							+ "or asset metadata/goal matching. An empty string browses recognized fragments in only the selected revisions. "
+							+ "Zero matches do not establish that a selected source is missing.");
+					properties.putObject("per_source").put("type", "integer").put("minimum", 1).put("maximum", 3)
+						.put("description", "Maximum matching fragments per selected source. Start with 1. total_matches counts all "
+							+ "matching recognized fragments; truncated indicates matches omitted by this limit.");
 				}
 				case "get_evidence_detail" -> {
 					tool.put("description", tool.path("description").asString()

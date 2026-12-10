@@ -34,7 +34,9 @@ class DmxApiReviewTest {
 			var messages = stub.requests().getFirst().json().path("messages");
 			assertThat(messages.get(0).path("content").asString()).contains(
 				"selected_sources.asset_id is the file/material ID, not an evidence_id",
-				"First call search_evidence", "unchanged from the same returned item");
+				"Before IDs are known, call search_evidence", "unchanged from the same returned item",
+				"Continue this same run using completed_actions", "case-insensitive literal substring",
+				"use query \"\" and per_source 1", "Do not repeat a completed lookup with identical arguments");
 			var input = JSON.readTree(messages.get(1).path("content").asString());
 			assertThat(input.path("selected_sources").get(0).path("asset_id").asString()).isEqualTo(source.assetId().toString());
 			assertThat(input.path("selected_sources").get(0).has("evidence_id")).isFalse();
@@ -42,6 +44,13 @@ class DmxApiReviewTest {
 				.filter(tool -> "search_evidence".equals(tool.path("name").asString())).findFirst().orElseThrow();
 			for (var field : searchResult.propertyNames()) assertThat(search.path("description").asString()).contains(field);
 			for (var field : searchResult.path("items").get(0).propertyNames()) assertThat(search.path("description").asString()).contains(field);
+			assertThat(search.path("parameters").path("properties").path("query").path("description").asString())
+				.contains("literal substring", "not semantic search", "An empty string", "only the selected revisions");
+			var searchChoice = input.path("decision_schema").path("properties").path("tools").path("anyOf").get(1)
+				.path("items").path("anyOf").valueStream()
+				.filter(tool -> "search_evidence".equals(tool.path("properties").path("name").path("enum").get(0).asString()))
+				.findFirst().orElseThrow();
+			assertThat(searchChoice.path("properties").path("arguments")).isEqualTo(search.path("parameters"));
 			var detail = input.path("read_only_tools").valueStream()
 				.filter(tool -> "get_evidence_detail".equals(tool.path("name").asString())).findFirst().orElseThrow();
 			var parameters = detail.path("parameters").path("properties");
@@ -55,6 +64,46 @@ class DmxApiReviewTest {
 				.findFirst().orElseThrow();
 			assertThat(choice.path("properties").path("arguments")).isEqualTo(detail.path("parameters"));
 			assertThat(input.path("decision_schema").path("$defs").path("citation").path("properties")).isEqualTo(parameters);
+		}
+	}
+
+	@Test void emptySearchHistoryCarriesValidatedArgumentsAndParentBeforeTheNextDecision() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = stub.externalDmxClient(stub.externalDmxSettings())) {
+			var settings = stub.externalDmxSettings();
+			var review = new DmxApiReview(settings, client, JSON);
+			var context = context(settings);
+			var arguments = JSON.valueToTree(Map.of("query", "selected fictional notes", "per_source", 1));
+			var decision = new Decision(DecisionKind.TOOLS, List.of(new ToolRequest("search_evidence", arguments)),
+				null, null, "Synthetic initial lookup.");
+			stub.respond(request -> qwenChat(JSON.writeValueAsString(decision)));
+			var first = review.request(context, new ProviderCall(() -> {}));
+			var parent = OpenAiReviewTest.action(context, Kind.MODEL, 1, null, null, first.content(), first.providerState());
+			var receipt = JSON.writeValueAsString(new AgentTools.SearchResult(List.of(), 0, false));
+			var toolRow = (ObjectNode) JSON.valueToTree(OpenAiReviewTest.action(context, Kind.TOOL, 2, parent.id(), 0, receipt, null));
+			toolRow.put("name", "search_evidence").put("request_json", JSON.writeValueAsString(arguments));
+			var tool = JSON.treeToValue(toolRow, Action.class);
+			stub.reset();
+			stub.respond(request -> qwenChat(JSON.writeValueAsString(
+				new Decision(DecisionKind.CONTINUE, null, null, null, "Synthetic continued decision."))));
+			review.request(new ModelContext(context.run(), context.input(), context.sources(), context.missingInformation(),
+				context.limitations(), List.of(parent, tool)), new ProviderCall(() -> {}));
+			assertThat(stub.requests()).hasSize(1);
+			var input = JSON.readTree(stub.requests().getFirst().json().path("messages").get(1).path("content").asString());
+			var completed = input.path("completed_actions");
+			assertThat(completed).hasSize(2);
+			assertThat(completed.get(0).path("result")).isEqualTo(JSON.valueToTree(decision));
+			assertThat(completed.get(1).path("parent_action_id").asString()).isEqualTo(parent.id().toString());
+			assertThat(completed.get(1).path("tool_index").intValue()).isZero();
+			assertThat(completed.get(1).path("arguments")).isEqualTo(arguments);
+			assertThat(completed.get(1).path("result")).isEqualTo(JSON.readTree(receipt));
+			assertThat(completed.get(0).has("arguments")).isFalse();
+			toolRow.put("request_json", "{\"query\":\"unbound changed query\",\"per_source\":1}");
+			var changed = JSON.treeToValue(toolRow, Action.class);
+			stub.reset();
+			assertThatExceptionOfType(ProviderFailure.class).isThrownBy(() -> review.request(
+				new ModelContext(context.run(), context.input(), context.sources(), List.of(), List.of(), List.of(parent, changed)),
+				new ProviderCall(() -> {}))).satisfies(failure -> assertThat(failure.chargedMicros()).isZero());
+			assertThat(stub.requests()).isEmpty();
 		}
 	}
 

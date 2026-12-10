@@ -12,6 +12,7 @@ import org.springframework.context.annotation.*;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import dev.offerflow.agents.AgentModels.*;
 import dev.offerflow.calendar.CalendarService;
@@ -148,6 +149,77 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 		assertThat(stub.requests()).hasSize(8);
 		noFormalWrites();
 		record("text-contract-call-limit", done);
+	}
+
+	@Test void emptySubstringLookupUsesSelectedSourcesAndContinuesFromStoredSearchReceipts() throws Exception {
+		var selected = sample(alice);
+		sample(alice);
+		sample(bob);
+		var literal = "selected fictional notes";
+		assertThat(selected.document().items()).noneMatch(item -> !item.unrecognized()
+			&& item.text().toLowerCase(Locale.ROOT).contains(literal));
+		var turn = new AtomicInteger();
+		stub.respond(request -> {
+			var index = turn.getAndIncrement();
+			var input = json.readTree(request.json().path("messages").get(1).path("content").asString());
+			var searches = input.path("completed_actions").valueStream()
+				.filter(action -> "TOOL".equals(action.path("kind").asString()) && "search_evidence".equals(action.path("name").asString()))
+				.toList();
+			assertThat(searches).hasSize(Math.min(index, 2));
+			if (index > 0) {
+				assertThat(searches.getFirst().path("arguments")).isEqualTo(json.valueToTree(Map.of("query", literal, "per_source", 1)));
+				assertThat(searches.getFirst().path("result")).isEqualTo(json.valueToTree(new AgentTools.SearchResult(List.of(), 0, false)));
+			}
+			JsonNode hit = null;
+			if (index >= 2) {
+				var search = searches.get(1);
+				assertThat(search.path("arguments")).isEqualTo(json.valueToTree(Map.of("query", "", "per_source", 1)));
+				var items = search.path("result").path("items");
+				assertThat(items).hasSize(1);
+				hit = items.get(0);
+				assertThat(hit.path("asset_id").asString()).isEqualTo(selected.asset().id().toString());
+				assertThat(hit.path("revision_id").asString()).isEqualTo(selected.document().revision().id().toString());
+				assertThat(hit.path("evidence_id").asString()).isNotEqualTo(hit.path("asset_id").asString());
+				var parent = input.path("completed_actions").valueStream()
+					.filter(action -> action.path("action_id").equals(search.path("parent_action_id"))).findFirst().orElseThrow();
+				assertThat(parent.path("result").path("tools").get(search.path("tool_index").intValue()).path("arguments"))
+					.isEqualTo(search.path("arguments"));
+			}
+			Decision decision;
+			if (index == 0) {
+				decision = new Decision(DecisionKind.TOOLS, List.of(
+					new ToolRequest("get_case_context", json.createObjectNode()),
+					new ToolRequest("search_evidence", json.valueToTree(Map.of("query", literal, "per_source", 1)))),
+					null, null, "Synthetic context and literal lookup.");
+			} else if (index == 1) {
+				decision = new Decision(DecisionKind.TOOLS, List.of(new ToolRequest("search_evidence",
+					json.valueToTree(Map.of("query", "", "per_source", 1)))), null, null, "Synthetic bounded selected-source browse.");
+			} else if (index == 2) {
+				decision = new Decision(DecisionKind.TOOLS, List.of(new ToolRequest("get_evidence_detail", json.valueToTree(Map.of(
+					"evidence_id", hit.path("evidence_id").asString(), "revision_id", hit.path("revision_id").asString())))),
+					null, null, "Synthetic use of the actual returned pair.");
+			} else {
+				assertThat(index).isEqualTo(3);
+				var citations = List.of(new Citation(UUID.fromString(hit.path("evidence_id").asString()), UUID.fromString(hit.path("revision_id").asString())));
+				var statement = new Statement("Synthetic fixture statement, not an actual model assessment.", citations);
+				var limitations = input.path("limitations").valueStream().map(value -> value.asString()).toList();
+				decision = new Decision(DecisionKind.REPORT, null, new Report(1, DmxApiSettings.REVIEW_VERSION, false,
+					List.of(statement), List.of(statement), List.of(statement), limitations, citations), null, "Synthetic cited fixture report.");
+			}
+			return qwenChat(json.writeValueAsString(decision));
+		});
+		var done = execute(parsed(alice.write("/api/analyses",
+			request(selected, settings.consent(DmxApiSettings.Channel.REVIEW, json)), UUID.randomUUID()), 202));
+		assertThat(done.state()).isEqualTo(State.COMPLETED);
+		assertThat(done.usage().calls()).isEqualTo(4);
+		assertThat(done.usage().unknownMicros()).isEqualTo(1_200_000);
+		assertThat(done.usage().settledMicros()).isZero();
+		assertThat(done.report().sources()).singleElement()
+			.satisfies(citation -> assertThat(citation.revisionId()).isEqualTo(selected.document().revision().id()));
+		assertThat(stub.requests()).hasSize(4);
+		noFormalWrites();
+		record("text-contract-empty-search-continuation", Map.of(
+			"completed", done, "checkpoints", mapper.actions(alice.id, done.id()), "requests", stub.requests()));
 	}
 
 	@Test void assetIdCannotReplaceAFragmentOrTriggerAnotherModelRequest() throws Exception {
