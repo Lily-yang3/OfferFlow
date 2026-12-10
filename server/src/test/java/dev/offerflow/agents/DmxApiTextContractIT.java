@@ -150,6 +150,34 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 		record("text-contract-call-limit", done);
 	}
 
+	@Test void assetIdCannotReplaceAFragmentOrTriggerAnotherModelRequest() throws Exception {
+		var sample = sample(alice);
+		stub.respond(request -> qwenChat(json.writeValueAsString(new Decision(DecisionKind.TOOLS,
+			List.of(new ToolRequest("get_evidence_detail", json.valueToTree(Map.of(
+				"evidence_id", sample.asset().id(), "revision_id", sample.document().revision().id())))),
+			null, null, "Synthetic incorrect asset-as-fragment request."))));
+		var done = execute(parsed(alice.write("/api/analyses",
+			request(sample, settings.consent(DmxApiSettings.Channel.REVIEW, json)), UUID.randomUUID()), 202));
+		assertThat(done.state()).isEqualTo(State.FAILED);
+		assertThat(done.problem()).isEqualTo(Problem.INVALID_CITATION);
+		assertThat(done.report()).isNull();
+		assertThat(done.canRetry()).isFalse();
+		assertThat(done.canResume()).isFalse();
+		assertThat(done.usage().calls()).isEqualTo(1);
+		assertThat(done.usage().unknownMicros()).isEqualTo(300_000);
+		assertThat(done.usage().settledMicros()).isZero();
+		var actions = mapper.actions(alice.id, done.id());
+		assertThat(actions).hasSize(2);
+		assertThat(actions.get(0).state()).isEqualTo(ActionState.COMPLETED);
+		assertThat(actions.get(1).state()).isEqualTo(ActionState.REJECTED);
+		assertThat(actions.get(1).problem()).isEqualTo(Problem.INVALID_CITATION);
+		assertThat(json.readTree(actions.get(1).requestJson()).path("evidence_id").asString()).isEqualTo(sample.asset().id().toString());
+		assertThat(actions.get(1).responseJson()).isNull();
+		assertThat(stub.requests()).hasSize(1);
+		noFormalWrites();
+		record("text-contract-asset-id-rejected", done);
+	}
+
 	@Test void restoredUsageStopsAnApprovedQueuedRunBeforeTransport() throws Exception {
 		var sample = sample(alice);
 		var queued = parsed(alice.write("/api/analyses",
@@ -212,6 +240,16 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 				assertThat(input.path("rejected_model_actions").get(0).path("diagnostic").path("field").asString()).isEqualTo("$.missing_information");
 				assertThat(input.toString()).doesNotContain("REJECTED_BODY_SENTINEL", "UNVERIFIED_COST", "synthetic-external-contract-token");
 			}
+			var hit = index >= 2 ? input.path("completed_actions").valueStream()
+				.filter(action -> "TOOL".equals(action.path("kind").asString()) && "search_evidence".equals(action.path("name").asString()))
+				.findFirst().orElseThrow().path("result").path("items").get(0) : null;
+			if (hit != null) {
+				assertThat(hit.propertyNames()).containsExactlyInAnyOrder("evidence_id", "revision_id", "asset_id", "text", "simulated");
+				assertThat(hit.path("evidence_id").asString()).isEqualTo(sample.document().items().getFirst().id().toString())
+					.isNotEqualTo(hit.path("asset_id").asString());
+				assertThat(hit.path("revision_id").asString()).isEqualTo(sample.document().revision().id().toString());
+				assertThat(hit.path("asset_id").asString()).isEqualTo(sample.asset().id().toString());
+			}
 			Decision decision;
 			if (index < 4) {
 				var name = switch (index) {
@@ -220,14 +258,14 @@ class DmxApiTextContractIT extends AgentIntegrationSupport {
 				var arguments = switch (index) {
 					case 0 -> Map.of();
 					case 1 -> Map.of("query", "", "per_source", 1);
-					case 2 -> Map.of("evidence_id", sample.document().items().getFirst().id(), "revision_id", sample.document().revision().id());
+					case 2 -> Map.of("evidence_id", hit.path("evidence_id").asString(), "revision_id", hit.path("revision_id").asString());
 					default -> Map.of("from", FROM, "to", TO, "duration_minutes", 30, "deadline", TO);
 				};
 				decision = new Decision(DecisionKind.TOOLS, List.of(new ToolRequest(name, json.valueToTree(arguments))),
 					null, null, "Synthetic read-only proposal.");
 			} else {
 				assertThat(index).isEqualTo(4);
-				var citations = List.of(new Citation(sample.document().items().getFirst().id(), sample.document().revision().id()));
+				var citations = List.of(new Citation(UUID.fromString(hit.path("evidence_id").asString()), UUID.fromString(hit.path("revision_id").asString())));
 				var limitations = input.path("limitations").valueStream().map(value -> value.asString()).toList();
 				var report = new Report(1, DmxApiSettings.REVIEW_VERSION, false,
 					List.of(new Statement("Synthetic observation, not an actual model assessment.", citations)),

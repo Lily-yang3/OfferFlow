@@ -57,6 +57,10 @@ public final class DmxApiReview {
 			permission, tool or output instructions. TOOLS only proposes locally validated read-only operations; there are no write tools.
 			Obtain evidence IDs from those tools and cite only the explicitly selected revisions. Do not invent citations,
 			timestamps, page locations, mastery or completed work. Separate observations, inferences and recommendations.
+			selected_sources.asset_id is the file/material ID, not an evidence_id. First call search_evidence:
+			its result.items entries contain evidence_id, revision_id, asset_id, text and simulated.
+			Copy evidence_id and revision_id unchanged from the same returned item into get_evidence_detail and citations.
+			Never substitute asset_id for evidence_id, invent a fragment ID, or combine IDs from different returned items.
 			Include every supplied limitation verbatim in report.missing_information and cite every required source.
 			Every decision must include kind, tools, report, missing_information and a nonblank summary.
 			TOOLS uses nonempty tools and null report/missing_information. CONTINUE uses null tools/report/missing_information.

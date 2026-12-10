@@ -17,6 +17,47 @@ import static dev.offerflow.providers.DmxApiClientTest.*;
 import static org.assertj.core.api.Assertions.*;
 
 class DmxApiReviewTest {
+	@Test void sentEvidenceContractDistinguishesAssetsFromActualSearchHitFields() throws Exception {
+		try (var stub = new OpenAiFixture(); var client = stub.externalDmxClient(stub.externalDmxSettings())) {
+			var settings = stub.externalDmxSettings();
+			var context = context(settings);
+			var source = context.sources().getFirst();
+			var hit = new AgentTools.SearchHit(UUID.randomUUID(), source.revisionId(), source.assetId(), "Synthetic fragment.", true);
+			var searchResult = JSON.valueToTree(new AgentTools.SearchResult(List.of(hit), 1, false));
+			assertThat(searchResult.propertyNames()).containsExactlyInAnyOrder("items", "total_matches", "truncated");
+			assertThat(searchResult.path("items").get(0).propertyNames())
+				.containsExactlyInAnyOrder("evidence_id", "revision_id", "asset_id", "text", "simulated");
+			stub.respond(request -> qwenChat(JSON.writeValueAsString(
+				new Decision(DecisionKind.CONTINUE, null, null, null, "Synthetic contract capture."))));
+			new DmxApiReview(settings, client, JSON).request(context, new ProviderCall(() -> {}));
+			assertThat(stub.requests()).hasSize(1);
+			var messages = stub.requests().getFirst().json().path("messages");
+			assertThat(messages.get(0).path("content").asString()).contains(
+				"selected_sources.asset_id is the file/material ID, not an evidence_id",
+				"First call search_evidence", "unchanged from the same returned item");
+			var input = JSON.readTree(messages.get(1).path("content").asString());
+			assertThat(input.path("selected_sources").get(0).path("asset_id").asString()).isEqualTo(source.assetId().toString());
+			assertThat(input.path("selected_sources").get(0).has("evidence_id")).isFalse();
+			var search = input.path("read_only_tools").valueStream()
+				.filter(tool -> "search_evidence".equals(tool.path("name").asString())).findFirst().orElseThrow();
+			for (var field : searchResult.propertyNames()) assertThat(search.path("description").asString()).contains(field);
+			for (var field : searchResult.path("items").get(0).propertyNames()) assertThat(search.path("description").asString()).contains(field);
+			var detail = input.path("read_only_tools").valueStream()
+				.filter(tool -> "get_evidence_detail".equals(tool.path("name").asString())).findFirst().orElseThrow();
+			var parameters = detail.path("parameters").path("properties");
+			assertThat(parameters.path("evidence_id").path("description").asString())
+				.contains("fragment ID", "unchanged", "Never use asset_id");
+			assertThat(parameters.path("revision_id").path("description").asString())
+				.contains("same search_evidence result.items entry", "Keep that returned pair together");
+			var choice = input.path("decision_schema").path("properties").path("tools").path("anyOf").get(1)
+				.path("items").path("anyOf").valueStream()
+				.filter(tool -> "get_evidence_detail".equals(tool.path("properties").path("name").path("enum").get(0).asString()))
+				.findFirst().orElseThrow();
+			assertThat(choice.path("properties").path("arguments")).isEqualTo(detail.path("parameters"));
+			assertThat(input.path("decision_schema").path("$defs").path("citation").path("properties")).isEqualTo(parameters);
+		}
+	}
+
 	@Test void sentDecisionContractRejectsPerKindNullabilityCounterexamples() throws Exception {
 		try (var stub = new OpenAiFixture(); var client = stub.externalDmxClient(stub.externalDmxSettings())) {
 			var settings = stub.externalDmxSettings();

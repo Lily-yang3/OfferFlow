@@ -8,6 +8,10 @@ import dev.offerflow.agents.AgentModels.DecisionKind;
 import dev.offerflow.agents.AgentRules;
 
 final class OpenAiReviewSchema {
+	private static final String EVIDENCE_ID = "An evidence fragment ID: copy evidence_id unchanged from one search_evidence "
+		+ "result.items entry. Never use asset_id (the file/material ID).";
+	private static final String REVISION_ID = "Copy revision_id unchanged from the same search_evidence result.items entry "
+		+ "as evidence_id. Keep that returned pair together; do not substitute another source or version.";
 	private OpenAiReviewSchema() {}
 
 	static void configure(ObjectNode request, JsonMapper json, boolean simulated) {
@@ -29,12 +33,20 @@ final class OpenAiReviewSchema {
 			switch (name) {
 				case "get_case_context" -> { }
 				case "search_evidence" -> {
+					tool.put("description", tool.path("description").asString()
+						+ " Search the explicitly selected evidence revisions first to obtain fragment IDs. Returns items containing "
+						+ "evidence_id, revision_id, asset_id, text and simulated, plus total_matches and truncated. "
+						+ "Only evidence_id identifies a fragment; asset_id identifies its file/material. "
+						+ "Use the evidence_id/revision_id pair from the same returned item for detail requests and citations.");
 					properties.putObject("query").put("type", "string").put("maxLength", 200);
 					properties.putObject("per_source").put("type", "integer").put("minimum", 1).put("maximum", 3);
 				}
 				case "get_evidence_detail" -> {
-					properties.putObject("evidence_id").put("type", "string");
-					properties.putObject("revision_id").put("type", "string");
+					tool.put("description", tool.path("description").asString()
+						+ " Read one evidence fragment using an unchanged evidence_id/revision_id pair returned by search_evidence. "
+						+ "selected_sources.asset_id is a file/material ID, not an evidence_id. Search first; never guess or convert IDs.");
+					properties.putObject("evidence_id").put("type", "string").put("description", EVIDENCE_ID);
+					properties.putObject("revision_id").put("type", "string").put("description", REVISION_ID);
 				}
 				case "get_calendar", "propose_slots" -> {
 					properties.putObject("from").put("type", "string");
@@ -85,8 +97,8 @@ final class OpenAiReviewSchema {
 		var definitions = schema.putObject("$defs");
 		var citation = object(json);
 		var citationProperties = citation.putObject("properties");
-		citationProperties.putObject("evidence_id").put("type", "string");
-		citationProperties.putObject("revision_id").put("type", "string");
+		citationProperties.putObject("evidence_id").put("type", "string").put("description", EVIDENCE_ID);
+		citationProperties.putObject("revision_id").put("type", "string").put("description", REVISION_ID);
 		requireAll(citation);
 		definitions.set("citation", citation);
 		var statement = object(json);
