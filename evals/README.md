@@ -79,6 +79,16 @@ See [task §61](../task.md#61-显式合成参考评分与独立本地asr观察20
 The 32-text paid batch is still unapproved/unexecuted. No 32/40 pass rate or
 semantic score is inferred from these failures, standalone ASR or the local demo.
 
+A different, newly synthesized 19.831-second recording has now completed one
+actual OfferFlow upload → verification → independent Worker/on-device ASR →
+persisted parse → evidence import → browser observation. Its one 82-character
+segment retains recognition errors; it is neither DEMO output nor a second run
+of the 55.622-second sample. The first preparation attempt exposed missing Worker
+wiring before any recognition; after repair the same new audio was used once.
+The product observation is not fed into the standalone-ASR scoring profile or
+counted in the 40-scene dataset. No semantic/quality pass is inferred.
+See [task §62](../task.md#62-默认关闭的本机asr产品接入).
+
 ## Controlled text candidate adapter
 
 `text-candidate.mjs` is a separate **default-off B1 product API adapter**, not a
