@@ -17,6 +17,7 @@ final class AgentProviders implements AgentModel {
 			case DEMO -> request(context);
 			case OPENAI -> real.request(context, call);
 			case DMXAPI -> dmx.request(context, call);
+			case LOCAL_ASR -> throw new IllegalStateException("Local speech recognition cannot run a review model");
 		};
 	}
 }

@@ -14,7 +14,8 @@ import { recordedAt } from '../learning/shared'
 import { AssetPreview } from '../assets/AssetPreview'
 
 const sourceName = (source: Pick<EvidenceRevision, 'processor_version' | 'simulated'>) => source.processor_version === 'demo-v1'
-  ? '模拟来源' : source.simulated ? '本机协议桩来源' : '协议解析来源'
+  ? '模拟来源' : source.processor_version === 'apple-speech-v1' ? '本机语音识别来源'
+    : source.simulated ? '本机协议桩来源' : '协议解析来源'
 
 function useEvidenceWrite<T>(owner: string, submit: (input: T, key: string) => Promise<EvidenceDocument>,
   saved: (document: EvidenceDocument) => void) {
@@ -94,7 +95,7 @@ function InterviewEvidence({ applicationId, interviewId }: { applicationId: stri
     <div className="page-heading"><div><span className="section-label">保留来源，也保留每一次修订</span><h1>这轮的证据与修订</h1>
       <p className="detail-job">{application.data.job_title} · {interview.data.round_name}</p></div><span className="stage-pill">来源独立保留</span></div>
     <div className="asset-scope-note"><strong>文字可整理，来源不能被改写</strong>
-      <p>每个版本保留模拟、协议桩或协议解析标记，人工修订不会改变来源性质。没有可靠时间或区域，不能据此定位原件内容。选中证据后可手动回听或查看绑定原件，二者不等同。</p></div>
+      <p>每个版本保留模拟、协议桩、协议解析或本机识别标记，人工修订不会改变来源性质。识别器时间也未经人工核对，不提供可信原件跳转。选中证据后可手动回听或查看绑定原件，二者不等同。</p></div>
     <section className="panel evidence-search" aria-labelledby="evidence-search-title">
       <h2 id="evidence-search-title">在当前面试内查找</h2>
       <form className="form-stack" onSubmit={event => { event.preventDefault(); setSearch(text.trim()) }}>
@@ -253,6 +254,7 @@ function EvidenceAsset({ owner, applicationId, interviewId, assetId, timeZone, m
             </option>)}</select></label>
           <label className="evidence-check"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
             {!source || source.processor_version === 'demo-v1' ? '我确认这是模拟文字，整理或修订后仍不代表原件证据。'
+              : source.processor_version === 'apple-speech-v1' ? '我确认采用本机识别文字；字词和时间可能有误，采用或修订不会自动验证它们。'
               : '我已核对协议来源及内容；采用或修订不保证内容真实，也不会产生可靠原件定位。'}</label>
           <button className="button" type="submit" disabled={!acknowledged || !source?.result || current.isPending
             || source.id === current.data?.document?.revision.parse_id}>{adopt.isPending ? '正在建立版本…'
@@ -289,7 +291,7 @@ function EvidenceEditor({ draft, change, allowed, busy, error, save, cancel }: {
 }) {
   return <section className="panel evidence-editor" aria-labelledby="evidence-editor-title">
     <h3 id="evidence-editor-title">修订草稿 · 基于版本 {draft.document_version}</h3>
-    <p className="muted">只追加新版本，不覆盖原文。这里是未保存的草稿，不代表当前服务端内容；人工编辑不会改变模拟或协议来源标记。</p>
+    <p className="muted">只追加新版本，不覆盖原文。这里是未保存的草稿，不代表当前服务端内容；人工编辑不会改变原解析来源标记。</p>
     <form className="form-stack" onSubmit={event => { event.preventDefault(); if (allowed) save() }}>
       <fieldset className="form-stack" disabled={busy}>
         <label>修订文字<textarea rows={6} maxLength={2000} value={draft.unrecognized ? '' : draft.text} disabled={draft.unrecognized}

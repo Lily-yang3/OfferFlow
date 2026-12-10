@@ -141,7 +141,7 @@ class ParsingAdmissionTest {
 			var usage = new UsageBudgetService(ledger, jobMapper, mock(LocalUsageProcess.class), recovery);
 			var service = new ParsingService(parses, assetMapper, assets, jobMapper, jobs, ledger, usage,
 				mock(IdempotencyMapper.class), new ParsingSettings(true), provider, json, protocolSettings,
-				mock(dev.offerflow.providers.DmxApiSettings.class));
+				mock(dev.offerflow.providers.DmxApiSettings.class), mock(LocalAsrProvider.class));
 			handler = new ParsingHandler(service, usage, provider, json);
 		}
 

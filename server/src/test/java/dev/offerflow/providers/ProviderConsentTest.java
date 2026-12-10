@@ -16,6 +16,28 @@ import static dev.offerflow.providers.OpenAiFixture.JSON;
 import static org.assertj.core.api.Assertions.*;
 
 class ProviderConsentTest {
+	@Test void localAsrUsesItsOwnConsentAndCannotBeSelectedAsAReviewModel() throws Exception {
+		try (var stub = new OpenAiFixture(); var factory = Validation.buildDefaultValidatorFactory()) {
+			var policy = "local-" + "a".repeat(40);
+			var valid = new ParsingModels.Create(4L, ParsingModels.Scenario.SUCCESS, null, ProviderChoice.LOCAL_ASR, true, null, policy);
+			assertThat(factory.getValidator().validate(valid)).isEmpty();
+			assertThat(JSON.valueToTree(valid).has("provider_consent")).isFalse();
+			for (var invalid : java.util.List.of(
+				new ParsingModels.Create(4L, ParsingModels.Scenario.SUCCESS, null, ProviderChoice.LOCAL_ASR, true, null),
+				new ParsingModels.Create(4L, ParsingModels.Scenario.SUCCESS, null, ProviderChoice.LOCAL_ASR, true, stub.settings().consent(JSON), policy),
+				new ParsingModels.Create(4L, ParsingModels.Scenario.SUCCESS, true, ProviderChoice.LOCAL_ASR, null, null, policy),
+				new ParsingModels.Create(4L, ParsingModels.Scenario.SUCCESS, true, null, null, null, policy))) {
+				assertThat(factory.getValidator().validate(invalid)).isNotEmpty();
+			}
+			var context = OpenAiReviewTest.context(stub.settings());
+			assertThat(factory.getValidator().validate(new AgentModels.Create(UUID.randomUUID(), UUID.randomUUID(), context.input(),
+				AgentModels.Scenario.SUCCESS, null, ProviderChoice.LOCAL_ASR, true, null))).isNotEmpty();
+			assertThatExceptionOfType(AppException.class).isThrownBy(ProviderChoice.LOCAL_ASR::reviewVersion);
+			assertThat(ProviderChoice.acknowledged(ProviderChoice.LOCAL_ASR, null, true)).isTrue();
+			assertThat(stub.requests()).isEmpty();
+		}
+	}
+
 	@Test void consentBindsModeAndTheWholeNonSecretPricePolicyRatherThanADeployTimeBoolean() throws Exception {
 		try (var stub = new OpenAiFixture()) {
 			var local = stub.settings();

@@ -102,7 +102,7 @@ function base(url: string) {
     const q = request.searchParams.get('q') ?? ''
     const items = !selectedAsset.delete_requested_at ? current?.items.filter(item => !item.unrecognized && item.text.includes(q)).map(item => ({
       id: item.id, document_id: current!.id, asset_id: asset.id, application_id: application.id, interview_id: interview.id,
-      file_name: asset.file_name, modality: 'PDF', current_version: current!.current_version, revision: current!.revision, item,
+      file_name: selectedAsset.file_name, modality: selectedAsset.kind, current_version: current!.current_version, revision: current!.revision, item,
     })) ?? [] : []
     return Response.json({ items, next_cursor: null })
   }
@@ -119,6 +119,23 @@ function fetcher(custom?: (url: string, init?: RequestInit) => Response | Promis
 }
 
 describe('versioned simulated evidence', () => {
+  it('keeps native provenance and unverified timing distinct from demo text without writing on read', async () => {
+    selectedAsset = { ...asset, kind: 'AUDIO', file_name: 'native-synthetic.wav', declared_content_type: 'audio/wav',
+      media: { ...asset.media!, format: 'WAV', duration_millis: 1000, pages: null } }
+    current = { ...initial, file_name: selectedAsset.file_name, modality: 'AUDIO',
+      revision: { ...initial.revision, processor_version: 'apple-speech-v1', simulated: false },
+      items: [{ ...initial.items[0], text: '夹具中的原识别字词未被自动纠正。',
+        locator: { available: false, reason: 'LOCAL_ASR_UNVERIFIED_TIMING' } }] }
+    history = [structuredClone(current)]
+    fetcher()
+    mount()
+    const item = await screen.findByRole('article', { name: '证据片段 1' })
+    expect(item).toHaveTextContent(current.items[0].text)
+    expect(screen.getAllByText(/本机语音识别来源/).length).toBeGreaterThan(0)
+    expect(item).not.toHaveTextContent('模拟内容')
+    expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
+  })
+
   it('does not create evidence on read and requires explicit demo consent before importing a completed source', async () => {
     current = null; history = []
     let submitted: RequestInit | undefined

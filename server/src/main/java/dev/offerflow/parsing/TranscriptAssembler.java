@@ -50,6 +50,18 @@ public final class TranscriptAssembler {
 	}
 
 	public static List<Segment> audio(List<ChunkWindow> expected, List<AudioChunk> chunks) {
+		return audio(expected, chunks, MAX_TEXT);
+	}
+
+	public static List<Segment> localAudio(AssetModels.Media media, ProviderResult response) {
+		if (media.format() != AssetModels.Format.WAV || response.audio() == null
+				|| response.fragments() == null || !response.fragments().isEmpty()) throw invalid();
+		var result = audio(windows(media.durationMillis()), response.audio(), 1000);
+		validateLocalAudio(media, result);
+		return result;
+	}
+
+	private static List<Segment> audio(List<ChunkWindow> expected, List<AudioChunk> chunks, int maxText) {
 		if (expected == null || expected.isEmpty() || expected.size() > 7 || chunks == null) throw invalid();
 		if (chunks.size() != expected.size()) throw new ParsingFailure(Problem.MISSING_CHUNKS);
 		var byIndex = new HashMap<Integer, AudioChunk>();
@@ -73,7 +85,7 @@ public final class TranscriptAssembler {
 			for (var utterance : chunk.utterances()) {
 				if (utterance == null || utterance.startMillis() < 0 || utterance.endMillis() <= utterance.startMillis()
 						|| utterance.endMillis() > window.durationMillis()) throw invalid();
-				text(utterance.text(), utterance.unrecognized());
+				text(utterance.text(), utterance.unrecognized(), maxText);
 				positioned.add(new Located(index, window.offsetMillis() + utterance.startMillis(),
 					window.offsetMillis() + utterance.endMillis(), utterance.text(), utterance.unrecognized()));
 				if (positioned.size() > MAX_SEGMENTS * 2) throw invalid();
@@ -94,6 +106,22 @@ public final class TranscriptAssembler {
 	}
 
 	static void validateSegments(AssetModels.Media media, List<Segment> segments) {
+		validateSegments(media, segments, MAX_TEXT);
+	}
+
+	static void validateLocalAudio(AssetModels.Media media, List<Segment> segments) {
+		if (media.format() != AssetModels.Format.WAV || media.durationMillis() == null
+				|| media.durationMillis() > dev.offerflow.providers.LocalAsrSettings.MAX_DURATION_MILLIS
+				|| segments == null || segments.size() > dev.offerflow.providers.LocalAsrSettings.MAX_SEGMENTS) throw invalid();
+		validateSegments(media, segments, 1000);
+		if (segments.stream().anyMatch(segment -> segment.unrecognized()
+				|| segment.text().codePoints().anyMatch(point -> point >= 0xd800 && point <= 0xdfff)
+				|| segment.text().codePoints().noneMatch(point ->
+					!Character.isWhitespace(point) && !Character.isSpaceChar(point) && point != 0xfeff))) throw invalid();
+		if (segments.stream().mapToInt(segment -> segment.text().length()).sum() > dev.offerflow.providers.LocalAsrSettings.MAX_TEXT) throw invalid();
+	}
+
+	private static void validateSegments(AssetModels.Media media, List<Segment> segments, int maxText) {
 		if (segments == null || segments.isEmpty() || segments.size() > MAX_SEGMENTS) throw invalid();
 		long previousStart = -1;
 		int previousPage = 0;
@@ -101,7 +129,7 @@ public final class TranscriptAssembler {
 		for (int index = 0; index < segments.size(); index++) {
 			var segment = segments.get(index);
 			if (segment == null || !("s" + (index + 1)).equals(segment.id())) throw invalid();
-			text(segment.text(), segment.unrecognized());
+			text(segment.text(), segment.unrecognized(), maxText);
 			if (media.format().kind() == AssetModels.Kind.AUDIO) {
 				if (segment.startMillis() == null || segment.endMillis() == null || segment.page() != null
 						|| segment.startMillis() < 0 || segment.startMillis() < previousStart
@@ -162,7 +190,11 @@ public final class TranscriptAssembler {
 	}
 
 	private static void text(String text, boolean unrecognized) {
-		if (text == null || text.length() > MAX_TEXT || text.codePoints().anyMatch(Character::isISOControl)
+		text(text, unrecognized, MAX_TEXT);
+	}
+	private static void text(String text, boolean unrecognized, int maximum) {
+		if (text == null || text.length() > maximum || text.codePoints().anyMatch(point -> Character.isISOControl(point)
+				&& !(maximum == 1000 && (point == '\n' || point == '\t')))
 				|| (unrecognized ? !text.isEmpty() : text.isBlank())) throw invalid();
 	}
 	private static ParsingFailure invalid() { return new ParsingFailure(Problem.INVALID_RESPONSE); }

@@ -41,11 +41,14 @@ let protocolEnabled = false
 let reconciliationRequired = false
 let protocolPolicy: ProviderConsent
 let dmxMode: 'DISABLED' | 'LOOPBACK' | 'EXTERNAL' = 'DISABLED'
+let localEnabled = false
+let localPolicy = `local-${'a'.repeat(40)}`
 const dmxPolicy: ProviderConsent = { mode: 'LOOPBACK', policy_id: `dmxapi-${'d'.repeat(40)}` }
 
 beforeEach(() => {
   queryClient.clear(); setSession(user); records = []; protocolEnabled = false; reconciliationRequired = false; dmxMode = 'DISABLED'
   protocolPolicy = { mode: 'LOOPBACK', policy_id: `openai-${'a'.repeat(40)}` }
+  localEnabled = false; localPolicy = `local-${'a'.repeat(40)}`
 })
 afterEach(() => { cleanup(); setSession(null); queryClient.clear() })
 function mount(selectedAsset = asset) {
@@ -56,6 +59,9 @@ function base(path: string) {
     provider_mode: protocolEnabled ? protocolPolicy.mode : 'DISABLED', real_processor_version: 'openai-file-v1',
     real_media: ['AUDIO', 'IMAGE', 'PDF'], audio_timestamps_supported: false, provider_policy: protocolEnabled ? protocolPolicy : null,
     usage_reconciliation_required: reconciliationRequired,
+    local_asr: { configured: localEnabled, enabled: localEnabled, processor_version: 'apple-speech-v1',
+      engine: 'Apple SpeechTranscriber (macOS, installed zh_CN)', locale: 'zh_CN', currency: 'LOCAL_NO_FEE',
+      policy_id: localEnabled ? localPolicy : null, unavailable_reason: localEnabled ? null : 'DISABLED' },
     dmxapi: { mode: dmxMode, configured: dmxMode !== 'DISABLED', enabled: dmxMode === 'LOOPBACK' && !reconciliationRequired,
       model_version: 'dmxapi-audio-v1', model: 'synthetic-audio-model', currency: 'CNY', policy: dmxMode === 'LOOPBACK' ? dmxPolicy : null,
       unavailable_reason: dmxMode === 'DISABLED' ? 'DISABLED' : dmxMode === 'EXTERNAL' ? 'CONTRACT_UNVERIFIED'
@@ -66,6 +72,88 @@ function base(path: string) {
 }
 
 describe('explicit synthetic parsing', () => {
+  const audio: Asset = { ...asset, kind: 'AUDIO', file_name: 'synthetic.wav', declared_content_type: 'audio/wav',
+    media: { ...asset.media!, format: 'WAV', duration_millis: 1000, pages: null } }
+  const localResult: MaterialParse = { ...completed, processor_version: 'apple-speech-v1', simulated: false,
+    job: { ...completed.job, processor_version: 'apple-speech-v1',
+      steps: completed.job.steps.map(step => ({ ...step, state: 'COMPLETED', attempt: 1, max_attempts: 1 })) },
+    usage: { currency: 'LOCAL_NO_FEE', limit_micros: 0, settled_micros: 0, reserved_micros: 0,
+      unknown_micros: 0, calls: 1, call_limit: 6, remaining_micros: 0 },
+    result: { ...completed.result!, processor_version: 'apple-speech-v1', simulated: false,
+      segments: [{ id: 's1', text: '合成边界夹具中的原样字词；不是 ASR 质量观察。', unrecognized: false,
+        start_millis: 0, end_millis: 1000, page: null }],
+      local_recognition: { engine: 'apple-speech-transcriber-on-device', locale: 'zh_CN',
+        os_version: 'SYNTHETIC_BOUNDARY_ONLY', executable_sha256: 'a'.repeat(64), output_sha256: 'b'.repeat(64),
+        model_revision: null, analysis_millis: 7 } } }
+
+  it('keeps native recognition unavailable by default even for audio without starting a request', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected default-native request: ${path}`)
+    }))
+    mount(audio)
+    await screen.findByText(/还没有解析演示/)
+    expect(screen.getByRole('option', { name: /本机中文语音识别/ })).toBeDisabled()
+    expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
+  })
+
+  it('binds local consent, replays a lost receipt unchanged, and displays real-native provenance without a supplier ledger', async () => {
+    localEnabled = true
+    const calls: RequestInit[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === `/api/assets/${id}/parses` && init?.method === 'POST') {
+        calls.push(init); records = [localResult]
+        if (calls.length === 1) return apiError(502, 'SYNTHETIC_RECEIPT_LOST', '合成本机回执暂不可用。')
+        return Response.json(localResult)
+      }
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected native request: ${path}`)
+    }))
+    const events = userEvent.setup()
+    mount(audio)
+    await screen.findByText(/还没有解析演示/)
+    await events.selectOptions(screen.getByLabelText('处理方式'), 'LOCAL_ASR')
+    expect(screen.getByRole('button', { name: '开始本机识别' })).toBeDisabled()
+    await events.click(screen.getByRole('checkbox'))
+    await events.click(screen.getByRole('button', { name: '开始本机识别' }))
+    await screen.findByText('合成本机回执暂不可用。')
+    localPolicy = `local-${'b'.repeat(40)}`
+    await events.click(screen.getByRole('button', { name: '刷新解析状态' }))
+    await screen.findByText(new RegExp(localPolicy))
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    await events.click(screen.getByRole('button', { name: '重发同一解析请求' }))
+    await screen.findByRole('heading', { name: '本机转写已保存' })
+    expect(calls).toHaveLength(2)
+    expect(JSON.parse(String(calls[0].body))).toEqual({ asset_version: 4, scenario: 'SUCCESS',
+      provider: 'LOCAL_ASR', real_acknowledged: true, local_policy_id: `local-${'a'.repeat(40)}` })
+    expect(calls[1].body).toBe(calls[0].body)
+    expect(new Headers(calls[1].headers).get('Idempotency-Key')).toBe(new Headers(calls[0].headers).get('Idempotency-Key'))
+    expect(screen.getByText('实际本机识别 · 待核对')).toBeVisible()
+    expect(screen.getByText(/识别时间（未核对）/)).toBeVisible()
+    expect(screen.getByText('供应商费用').parentElement).toHaveTextContent('不产生')
+    expect(screen.queryByText('用量未知 · 仍占额度')).not.toBeInTheDocument()
+    expect(screen.getByText(/模型权重版本未公开/)).toBeVisible()
+    expect(screen.getByText(localResult.result!.segments[0].text)).toBeVisible()
+  })
+
+  it.each(['missing-provenance', 'invented-fee'] as const)('rejects an inconsistent native observation: %s', async mutation => {
+    const invalid = structuredClone(localResult)
+    if (mutation === 'missing-provenance') delete invalid.result!.local_recognition
+    else invalid.usage.unknown_micros = 300_000
+    records = [invalid]
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      const response = base(path)
+      if (response) return response
+      throw new Error(`Unexpected malformed-native request: ${path}`)
+    }))
+    mount(audio)
+    await screen.findByRole('alert')
+    expect(screen.queryByText(localResult.result!.segments[0].text)).not.toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
+  })
+
   it('uses explicit DMX audio consent and replays only the original CNY request after restored accounting closes admission', async () => {
     dmxMode = 'LOOPBACK'
     const audio: Asset = { ...asset, kind: 'AUDIO', file_name: 'synthetic.wav', declared_content_type: 'audio/wav',

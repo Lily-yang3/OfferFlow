@@ -2686,7 +2686,7 @@ components:
         parse_job_version: {type: integer, minimum: 0}
         document_version: {type: integer, minimum: 0, description: Zero only before a document has been created}
         demo_acknowledged: {type: boolean, const: true}
-        source_acknowledged: {type: boolean, const: true, description: Required instead for OpenAI-protocol parsing; text is unverified and has no reliable locator.}
+        source_acknowledged: {type: boolean, const: true, description: Required for non-DEMO parsing, including local ASR. Text and recognizer coordinates remain unverified.}
     EditEvidence:
       type: object
       additionalProperties: false
@@ -2700,10 +2700,10 @@ components:
       type: object
       additionalProperties: false
       required: [available, reason]
-      description: Demo coordinates are synthetic. The current transcription/image protocol supplies no reliable original-content locator either. Neither is exposed as clickable time or page coordinates.
+      description: Demo coordinates are synthetic; protocol outputs have no reliable locator. Local ASR preserves recognizer timing in the parse, but that timing is not human-verified and is not exposed as a trusted original-content jump.
       properties:
         available: {type: boolean, const: false}
-        reason: {type: string, enum: [SIMULATED_SOURCE, PROVIDER_NO_LOCATOR]}
+        reason: {type: string, enum: [SIMULATED_SOURCE, PROVIDER_NO_LOCATOR, LOCAL_ASR_UNVERIFIED_TIMING]}
     EvidenceFragment:
       type: object
       required: [id, position, text, unrecognized, locator]
@@ -2723,7 +2723,7 @@ components:
         previous_id: {type: [string, 'null'], format: uuid}
         source_version: {type: integer, minimum: 0}
         source_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
-        processor_version: {type: string, enum: [demo-v1, openai-file-v1, dmxapi-audio-v1]}
+        processor_version: {type: string, enum: [demo-v1, openai-file-v1, dmxapi-audio-v1, apple-speech-v1]}
         simulated: {type: boolean}
         checkpoint_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
         content_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
@@ -2770,14 +2770,29 @@ components:
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/EvidenceReference'}}
         next_cursor: {type: [string, 'null']}
+    LocalAsrCapability:
+      type: object
+      additionalProperties: false
+      required: [configured, enabled, processor_version, engine, locale, currency, policy_id, unavailable_reason]
+      description: Default-off macOS file-only SpeechTranscriber using already-installed Chinese assets. Readiness runs only a bounded installed-locale probe, not recognition. No credentials, remote fallback, model installation or fee estimate. A changed binary or contract requires new consent.
+      properties:
+        configured: {type: boolean}
+        enabled: {type: boolean}
+        processor_version: {type: string, const: apple-speech-v1}
+        engine: {type: string, maxLength: 100}
+        locale: {type: string, const: zh_CN}
+        currency: {type: string, const: LOCAL_NO_FEE}
+        policy_id: {type: [string, 'null'], pattern: '^local-[0-9a-f]{40}$'}
+        unavailable_reason: {type: [string, 'null'], enum: [DISABLED, UNSUPPORTED_PLATFORM, EXECUTABLE_UNAVAILABLE, ASSETS_UNAVAILABLE, PROBE_FAILED, null]}
     ParsingCapabilities:
       type: object
-      required: [demo_enabled, real_provider_enabled, processor_version, provider_mode, real_processor_version, real_media, audio_timestamps_supported, provider_policy, usage_reconciliation_required, dmxapi]
+      required: [demo_enabled, real_provider_enabled, processor_version, provider_mode, real_processor_version, real_media, audio_timestamps_supported, provider_policy, usage_reconciliation_required, dmxapi, local_asr]
       properties:
         demo_enabled: {type: boolean}
         real_provider_enabled: {type: boolean, description: Legacy OpenAI capability only; DMX audio is described separately.}
         usage_reconciliation_required: {type: boolean, description: Managed recovery may have lost post-backup usage. All new USD/CNY protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503), including loopback and independent of UTC dates, restarts, providers, currencies, modes, policies or renewed consent. No trusted reconciliation or unlock is implemented. Historical amounts remain incomplete snapshot facts, never available paid allowance.}
         dmxapi: {$ref: '#/components/schemas/DmxApiCapability'}
+        local_asr: {$ref: '#/components/schemas/LocalAsrCapability'}
         processor_version: {type: string, const: demo-v1}
         provider_mode: {type: string, enum: [DISABLED, LOOPBACK, EXTERNAL]}
         real_processor_version: {type: string, const: openai-file-v1}
@@ -2797,17 +2812,21 @@ components:
       oneOf:
         - required: [demo_acknowledged]
           properties: {provider: {const: DEMO}}
-          not: {anyOf: [{required: [real_acknowledged]}, {required: [provider_consent]}]}
+          not: {anyOf: [{required: [real_acknowledged]}, {required: [provider_consent]}, {required: [local_policy_id]}]}
         - required: [provider, real_acknowledged, provider_consent]
           properties: {provider: {enum: [OPENAI, DMXAPI]}, scenario: {const: SUCCESS}}
-          not: {required: [demo_acknowledged]}
+          not: {anyOf: [{required: [demo_acknowledged]}, {required: [local_policy_id]}]}
+        - required: [provider, real_acknowledged, local_policy_id]
+          properties: {provider: {const: LOCAL_ASR}, scenario: {const: SUCCESS}}
+          not: {anyOf: [{required: [demo_acknowledged]}, {required: [provider_consent]}]}
       properties:
         asset_version: {type: integer, minimum: 0}
         scenario: {$ref: '#/components/schemas/ParsingScenario'}
         demo_acknowledged: {type: boolean, const: true, description: Explicit acknowledgment that content and locations are fixtures, not recognition}
-        provider: {type: string, enum: [DEMO, OPENAI, DMXAPI], description: Omission selects DEMO for backward compatibility.}
-        real_acknowledged: {type: boolean, const: true, description: Explicit consent to send this verified original to the configured protocol endpoint; this does not assert recognition quality.}
+        provider: {type: string, enum: [DEMO, OPENAI, DMXAPI, LOCAL_ASR], description: Omission selects DEMO. LOCAL_ASR is parse-only and accepts mono 16 kHz 16-bit PCM WAV up to 2 MiB and 60 seconds; one execution attempt per job, no automatic recognition retry.}
+        real_acknowledged: {type: boolean, const: true, description: Explicit consent for the selected verified-original processing path, not recognition quality. LOCAL_ASR does not send the original to a remote provider.}
         provider_consent: {$ref: '#/components/schemas/ProviderConsent'}
+        local_policy_id: {type: string, pattern: '^local-[0-9a-f]{40}$', description: LOCAL_ASR only. Binds the executable SHA-256 and fixed processing boundaries; never upgrades protocol consent.}
     ParsingSegment:
       type: object
       required: [id, start_millis, end_millis, page, text, unrecognized]
@@ -2818,6 +2837,19 @@ components:
         page: {type: [integer, 'null'], minimum: 1, maximum: 100}
         text: {type: string, maxLength: 1000, description: Empty only for explicitly unrecognized content. Demo segments remain at most 120 characters. Protocol text is split losslessly, never given invented time/page locations.}
         unrecognized: {type: boolean}
+    LocalRecognition:
+      type: object
+      additionalProperties: false
+      required: [engine, locale, os_version, executable_sha256, output_sha256, model_revision, analysis_millis]
+      description: Present only for actual native file recognition. Model weights revision is not exposed by Apple; OS version is not a model revision. Output SHA-256 binds the bounded native stdout, not a reference transcript.
+      properties:
+        engine: {type: string, const: apple-speech-transcriber-on-device}
+        locale: {type: string, const: zh_CN}
+        os_version: {type: string, minLength: 1, maxLength: 100}
+        executable_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        output_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        model_revision: {type: 'null'}
+        analysis_millis: {type: integer, minimum: 0, maximum: 25000}
     ParsingResult:
       type: object
       required: [parse_id, asset_id, source_sha256, processor_version, simulated, reservation_id, segments]
@@ -2825,16 +2857,17 @@ components:
         parse_id: {type: string, format: uuid}
         asset_id: {type: string, format: uuid}
         source_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
-        processor_version: {type: string, enum: [demo-v1, openai-file-v1, dmxapi-audio-v1]}
+        processor_version: {type: string, enum: [demo-v1, openai-file-v1, dmxapi-audio-v1, apple-speech-v1]}
         simulated: {type: boolean}
         reservation_id: {type: string, format: uuid}
         segments: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/ParsingSegment'}}
+        local_recognition: {$ref: '#/components/schemas/LocalRecognition'}
     ParsingUsage:
       type: object
       required: [currency, limit_micros, settled_micros, reserved_micros, unknown_micros, calls, call_limit, remaining_micros]
-      description: Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen OpenAI estimates; DMX CNY currently uses an explicit synthetic loopback reservation only. No real DMX audio tariff is established, so text-only audio receipts retain full UNKNOWN. OpenAI free-count behavior is not a DMX contract; DMX never sends a free-count request. UTC-day owner/global limits also apply; no currency conversion occurs. When reconciliation is required, these are incomplete backup-contained facts and remaining_micros cannot authorize another protocol call.
+      description: Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen OpenAI estimates; DMX CNY currently uses an explicit synthetic loopback reservation only. No real DMX audio tariff is established, so text-only audio receipts retain full UNKNOWN. OpenAI free-count behavior is not a DMX contract; DMX never sends a free-count request. UTC-day owner/global limits also apply; no currency conversion occurs. When reconciliation is required, these are incomplete backup-contained facts and remaining_micros cannot authorize another protocol call. LOCAL_NO_FEE is a separate native invocation record with all monetary fields zero, not CNY, simulated credits, UNKNOWN supplier charges or a hardware-cost bill. Native calls still use durable six-call and owner/global concurrency limits; protocol recovery gates are unchanged.
       properties:
-        currency: {type: string, enum: [DEMO_CREDIT, USD, CNY]}
+        currency: {type: string, enum: [DEMO_CREDIT, USD, CNY, LOCAL_NO_FEE]}
         limit_micros: {type: integer, minimum: 0}
         settled_micros: {type: integer, minimum: 0}
         reserved_micros: {type: integer, minimum: 0}
@@ -2852,7 +2885,7 @@ components:
         previous_id: {type: [string, 'null'], format: uuid}
         source_version: {type: integer, minimum: 0}
         source_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
-        processor_version: {type: string, enum: [demo-v1, openai-file-v1, dmxapi-audio-v1]}
+        processor_version: {type: string, enum: [demo-v1, openai-file-v1, dmxapi-audio-v1, apple-speech-v1]}
         simulated: {type: boolean}
         scenario: {$ref: '#/components/schemas/ParsingScenario'}
         created_at: {type: string, format: date-time}

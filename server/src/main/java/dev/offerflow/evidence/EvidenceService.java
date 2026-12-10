@@ -92,6 +92,8 @@ public class EvidenceService {
 			bodies.add(new Body(fragment.id(), fragment.position(), segment.text(), segment.unrecognized()));
 		}
 		var reason = DemoProvider.VERSION.equals(source.processorVersion()) ? "明确采用已完成的模拟解析；不代表原件内容识别或验证。"
+				: dev.offerflow.providers.LocalAsrSettings.VERSION.equals(source.processorVersion())
+					? "采用本机 Apple SpeechTranscriber 的实际识别文字；保留原识别错误，时间来自识别器，未经人工核对，不提供可信原件跳转。"
 				: source.simulated() ? "明确采用本机协议桩的响应；不是外部识别结果，也没有可靠位置。"
 				: "明确采用模型解析结果；文字仍需核对，不具有可靠时间或页码定位。";
 		if (segments.size() != source.result().segments().size()) reason += "纯空白分段不生成证据条目，完整返回文本仍保留在解析记录。";
@@ -210,7 +212,9 @@ public class EvidenceService {
 			if (!fragments.get(index).id().equals(bodies.get(index).id())) throw new IllegalStateException("Evidence identity changed");
 		}
 		var items = bodies.stream().map(body -> new Fragment(body.id(), body.position(), body.text(), body.unrecognized(),
-			new Locator(false, row.simulated() ? "SIMULATED_SOURCE" : "PROVIDER_NO_LOCATOR"))).toList();
+			new Locator(false, row.simulated() ? "SIMULATED_SOURCE"
+				: dev.offerflow.providers.LocalAsrSettings.VERSION.equals(row.processorVersion())
+					? "LOCAL_ASR_UNVERIFIED_TIMING" : "PROVIDER_NO_LOCATOR"))).toList();
 		return new Document(document.id(), original.id(), original.applicationId(), original.interviewId(),
 			original.fileName(), original.kind(), document.version(), revision(row, document.version()), items);
 	}
@@ -232,7 +236,8 @@ public class EvidenceService {
 			throw conflict(unavailable, "解析来源尚未有效完成或已失效，不能返回或建立这份证据正文。");
 		}
 		if (source.simulated() != source.result().simulated() || !(DemoProvider.VERSION.equals(source.processorVersion()) && source.simulated()
-				|| ProviderChoice.parsing(source.processorVersion()).protocol())) {
+				|| ProviderChoice.parsing(source.processorVersion()).protocol()
+				|| dev.offerflow.providers.LocalAsrSettings.VERSION.equals(source.processorVersion()) && !source.simulated())) {
 			throw new IllegalStateException("Unsupported evidence provenance");
 		}
 		return source;

@@ -35,20 +35,22 @@ public class ParsingService {
 	private final JsonMapper json;
 	private final OpenAiSettings openai;
 	private final DmxApiSettings dmx;
+	private final LocalAsrProvider local;
 
 	public ParsingService(ParsingMapper mapper, AssetMapper assetMapper, AssetService assets, JobMapper jobMapper,
 			JobService jobs, UsageMapper usageMapper, UsageBudgetService usage, IdempotencyMapper idempotency,
-			ParsingSettings settings, ProviderAdapter provider, JsonMapper json, OpenAiSettings openai, DmxApiSettings dmx) {
+			ParsingSettings settings, ProviderAdapter provider, JsonMapper json, OpenAiSettings openai, DmxApiSettings dmx,
+			LocalAsrProvider local) {
 		this.mapper = mapper; this.assetMapper = assetMapper; this.assets = assets; this.jobMapper = jobMapper;
 		this.jobs = jobs; this.usageMapper = usageMapper; this.usage = usage; this.idempotency = idempotency;
-		this.settings = settings; this.provider = provider; this.json = json; this.openai = openai; this.dmx = dmx;
+		this.settings = settings; this.provider = provider; this.json = json; this.openai = openai; this.dmx = dmx; this.local = local;
 	}
 
 	public Capabilities capabilities() {
 		var reconciliation = usage.usageReconciliationRequired();
 		return new Capabilities(settings.demoEnabled(), openai.enabled() && !reconciliation, DemoProvider.VERSION, openai.mode().name(),
 			OpenAiSettings.PARSE_VERSION, List.of("AUDIO", "IMAGE", "PDF"), false, openai.consent(json), reconciliation,
-			dmx.capability(DmxApiSettings.Channel.AUDIO, json, reconciliation));
+			dmx.capability(DmxApiSettings.Channel.AUDIO, json, reconciliation), local.capability());
 	}
 	private record CreateCommand(UUID assetId, Create input) {}
 	private record RetryCommand(UUID parseId, JobModels.VersionInput input) {}
@@ -57,14 +59,15 @@ public class ParsingService {
 		var selected = ProviderChoice.selected(input.provider());
 		var version = selected.parseVersion();
 		if (DemoProvider.VERSION.equals(version)) enabled(version);
-		if (selected.protocol() && input.scenario() != Scenario.SUCCESS) {
-			throw new AppException(HttpStatus.BAD_REQUEST, "INVALID_PROVIDER_SCENARIO", "协议适配器不接受模拟故障情景。");
+		if (selected != ProviderChoice.DEMO && input.scenario() != Scenario.SUCCESS) {
+			throw new AppException(HttpStatus.BAD_REQUEST, "INVALID_PROVIDER_SCENARIO", "真实解析通道不接受模拟故障情景。");
 		}
 		var candidate = UUID.randomUUID();
 		var previous = reserve(owner, "CREATE_MATERIAL_PARSE", key, new CreateCommand(asset, input), candidate);
 		if (!candidate.equals(previous)) return get(owner, previous);
 		if (OpenAiSettings.PARSE_VERSION.equals(version)) { enabled(version); openai.requireConsent(input.providerConsent(), json); }
 		else if (DmxApiSettings.PARSE_VERSION.equals(version)) { enabled(version); dmx.requireConsent(DmxApiSettings.Channel.AUDIO, input.providerConsent(), json); }
+		else if (LocalAsrSettings.VERSION.equals(version)) { enabled(version); local.requireConsent(input.localPolicyId()); }
 		var original = lockedOriginal(owner, asset);
 		if (original.version() != input.assetVersion()) throw AppException.conflict();
 		var media = ready(owner, asset);
@@ -161,7 +164,8 @@ public class ParsingService {
 			AssetModels.Media media, Scenario scenario, String version, UsageModels.Quote quote) {
 		UsageBudgetRules.reserve(quote);
 		var input = json.writeValueAsString(new Input(id, original.id(), root, original.sha256(), scenario));
-		var job = jobs.submit(owner, id, new JobModels.Spec(STEP, version, input, List.of(STEP), 3));
+		var job = jobs.submit(owner, id, new JobModels.Spec(STEP, version, input, List.of(STEP),
+			LocalAsrSettings.VERSION.equals(version) ? 1 : 3));
 		mapper.insert(new Row(id, owner, original.id(), root, previous, job.id(), original.version(), original.sha256(),
 			json.writeValueAsString(media), scenario, version, json.writeValueAsString(quote), null, jobMapper.now()));
 		return get(owner, id);
@@ -190,7 +194,11 @@ public class ParsingService {
 					|| !publishable(charge, row.processorVersion())) {
 				throw new IllegalStateException("Invalid parsing checkpoint or usage binding");
 			}
-			if (ProviderChoice.parsing(row.processorVersion()).protocol()) TranscriptAssembler.validateUnlocated(result.segments());
+			if (LocalAsrSettings.VERSION.equals(row.processorVersion())) {
+				LocalAsrProvider.validateRecognition(result.localRecognition(), quote, json);
+				TranscriptAssembler.validateLocalAudio(json.readValue(row.mediaJson(), AssetModels.Media.class), result.segments());
+			} else if (result.localRecognition() != null) throw new IllegalStateException("Unexpected local ASR provenance");
+			else if (ProviderChoice.parsing(row.processorVersion()).protocol()) TranscriptAssembler.validateUnlocated(result.segments());
 			else TranscriptAssembler.validateSegments(json.readValue(row.mediaJson(), AssetModels.Media.class), result.segments());
 			problem = null;
 		} else if (job.state() == JobModels.JobState.FAILED && problem == null) problem = Problem.EXECUTION_FAILED;
@@ -240,7 +248,10 @@ public class ParsingService {
 	}
 	private void enabled(String version) {
 		var provider = ProviderChoice.parsing(version);
-		if (provider.protocol()) {
+		if (provider == ProviderChoice.LOCAL_ASR) {
+			if (!local.ready()) throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "LOCAL_ASR_DISABLED",
+				"本机语音识别未就绪；需要已配置的 macOS 识别器及已安装中文资产，不会下载或回退外部服务。");
+		} else if (provider.protocol()) {
 			usage.requireProtocolUsage();
 			if (!(provider == ProviderChoice.OPENAI ? openai.enabled() : dmx.ready(DmxApiSettings.Channel.AUDIO))) {
 				throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, "REAL_PROVIDER_DISABLED",
@@ -254,7 +265,9 @@ public class ParsingService {
 		try { return DemoProvider.VERSION.equals(version) ? provider.quote(media) : provider.quote(media, version); }
 		catch (ProviderFailure rejected) {
 			throw new AppException(HttpStatus.UNPROCESSABLE_ENTITY, "PROVIDER_" + rejected.problem().name(),
-				"当前协议配置无法处理该原件：请检查支持格式、大小和明确的报价/预算上限。");
+				LocalAsrSettings.VERSION.equals(version)
+					? "本机识别暂只接受 2 MiB 内、60 秒内的单声道 16 kHz 16 位 PCM WAV；请检查本机识别器配置。"
+					: "当前协议配置无法处理该原件：请检查支持格式、大小和明确的报价/预算上限。");
 		}
 	}
 	static boolean publishable(UsageModels.Reservation charge, String version) {

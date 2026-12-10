@@ -44,12 +44,19 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		@Bean(destroyMethod = "close") OpenAiFixture protocolFixture() throws Exception { return new OpenAiFixture(); }
 		@Bean @Primary OpenAiSettings protocolSettings(OpenAiFixture fixture) { return fixture.settings(); }
 		@Bean @Primary DmxApiSettings dmxSettings(OpenAiFixture fixture) { return fixture.dmxSettings(); }
+		@Bean(destroyMethod = "close") LocalAsrFixture nativeFixture() throws Exception {
+			return new LocalAsrFixture(Path.of(Objects.requireNonNull(System.getenv("OFFERFLOW_PROTOCOL_OUTPUT"))).resolve("native-fixture"));
+		}
+		@Bean @Primary LocalAsrProvider nativeBoundaryProvider(LocalAsrFixture fixture, OriginalInputs originals,
+				tools.jackson.databind.json.JsonMapper json) { return fixture.provider(originals, json); }
 	}
 	@Autowired OpenAiFixture stub;
 	@Autowired OpenAiSettings openai;
 	@Autowired OpenAiReview protocol;
 	@Autowired DmxApiSettings dmx;
 	@Autowired DmxApiReview dmxProtocol;
+	@Autowired LocalAsrProvider localAsr;
+	@Autowired LocalAsrFixture nativeFixture;
 	@Autowired ParsingMapper parsingMapper;
 	@Autowired ProviderAdapter providers;
 	@Autowired IdempotencyMapper idempotency;
@@ -73,6 +80,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		assertThat(openai.mode()).isEqualTo(OpenAiSettings.Mode.LOOPBACK);
 		assertThat(dmx.mode()).isEqualTo(OpenAiSettings.Mode.LOOPBACK);
 		stub.reset();
+		nativeFixture.reset();
 		parseReplies("synthetic protocol text", 6L);
 	}
 
@@ -80,7 +88,90 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		super.cleanOwnedRows();
 		db.update("DELETE FROM usage_budgets WHERE owner_id IS NULL AND budget_key LIKE 'openai-loopback:global:%'");
 		db.update("DELETE FROM usage_budgets WHERE owner_id IS NULL AND budget_key LIKE 'dmxapi-loopback:global:%'");
+		db.update("DELETE FROM usage_budgets WHERE owner_id IS NULL AND budget_key LIKE 'apple-local-asr:global:%'");
 		stub.assertHealthy();
+	}
+
+	@Test void localNativeBoundaryUsesVerifiedOriginalsZeroSupplierAccountingAndAnImmutableEvidenceImport() throws Exception {
+		var capability = json.readTree(alice.get("/api/parsing/capabilities").body()).path("local_asr");
+		assertThat(capability.path("enabled").asBoolean()).isTrue();
+		var image = upload(AssetModels.Format.PNG);
+		var rejected = alice.write("/api/assets/" + image.id() + "/parses", localInput(image), UUID.randomUUID());
+		status(rejected, 422);
+		assertThat(nativeFixture.invocations()).isEmpty();
+		var asset = upload(AssetModels.Format.WAV, LocalAsrFixture.wav());
+		status(alice.write("/api/assets/" + asset.id() + "/parses", new ParsingModels.Create(asset.version(),
+			ParsingModels.Scenario.SUCCESS, null, ProviderChoice.LOCAL_ASR, true, null, "local-" + "0".repeat(40)),
+			UUID.randomUUID()), 409);
+		assertThat(nativeFixture.invocations()).isEmpty();
+		var key = UUID.randomUUID();
+		var input = localInput(asset);
+		var queued = decode(alice.write("/api/assets/" + asset.id() + "/parses", input, key), 201, ParsingModels.View.class);
+		assertThat(queued.job().steps().getFirst().maxAttempts()).isEqualTo(1);
+		var done = processParse(queued);
+		assertThat(done.job().state()).isEqualTo(JobModels.JobState.COMPLETED);
+		assertThat(done.simulated()).isFalse();
+		assertThat(done.result().segments()).singleElement().satisfies(segment -> {
+			assertThat(segment.text()).contains("synthetic native-boundary");
+			assertThat(segment.startMillis()).isZero(); assertThat(segment.endMillis()).isEqualTo(500);
+		});
+		assertThat(done.result().localRecognition().executableSha256()).isEqualTo(nativeFixture.settings.executableSha256());
+		assertThat(done.result().localRecognition().modelRevision()).isNull();
+		assertThat(done.usage()).isEqualTo(new UsageModels.Summary(LocalAsrSettings.CURRENCY, 0, 0, 0, 0, 1, 6, 0));
+		assertThat(usageMapper.row(alice.id, done.result().reservationId()).state()).isEqualTo(UsageModels.State.SETTLED);
+		var importKey = UUID.randomUUID();
+		var importInput = new EvidenceModels.Import(done.id(), asset.version(), done.job().version(), 0L, null, true);
+		var document = decode(alice.write("/api/assets/" + asset.id() + "/evidence", importInput, importKey), 201, EvidenceModels.Document.class);
+		assertThat(document.revision().simulated()).isFalse();
+		assertThat(document.revision().processorVersion()).isEqualTo(LocalAsrSettings.VERSION);
+		assertThat(document.revision().sourceSha256()).isEqualTo(asset.media().sha256());
+		assertThat(document.items().getFirst().locator().reason()).isEqualTo("LOCAL_ASR_UNVERIFIED_TIMING");
+		var before = counts(); var accounting = budgetRows();
+		assertThat(decode(alice.write("/api/assets/" + asset.id() + "/parses", input, key), 201, ParsingModels.View.class)).isEqualTo(done);
+		assertThat(decode(alice.write("/api/assets/" + asset.id() + "/evidence", importInput, importKey), 201,
+			EvidenceModels.Document.class).revision().id()).isEqualTo(document.revision().id());
+		assertThat(counts()).isEqualTo(before); assertThat(budgetRows()).isEqualTo(accounting);
+		status(bob.get("/api/parses/" + done.id()), 404);
+		status(bob.get("/api/assets/" + asset.id() + "/evidence"), 404);
+		assertThatThrownBy(() -> db.update("UPDATE evidence_revisions SET simulated=TRUE WHERE id=?", document.revision().id().toString()))
+			.hasMessageContaining("ck_evidence_revision_origin");
+		assertThatThrownBy(() -> db.update("UPDATE usage_reservations SET unit_price_micros=1,reserved_micros=1 WHERE id=?",
+			done.result().reservationId().toString())).hasMessageContaining("ck_usage_quote");
+		assertThat(nativeFixture.invocations()).containsExactly(new LocalAsrFixture.Invocation(asset.media().sha256(), asset.media().bytes()));
+		assertThat(stub.requests()).isEmpty(); noFormalWrites();
+		record("local-native-boundary", Map.of("execution_kind", "controlled_native_output_fixture_not_asr",
+			"asset", asset, "parse", done, "evidence", document, "native_boundary_invocations", nativeFixture.invocations()));
+	}
+
+	@Test void localNativeTimeoutStopsOneJobAttemptWithoutUnknownMoneyOrAutomaticRecognitionReplay() throws Exception {
+		var asset = upload(AssetModels.Format.WAV, LocalAsrFixture.wav());
+		nativeFixture.fail(new ProviderFailure(ProviderFailure.Problem.TIMEOUT_UNKNOWN));
+		var key = UUID.randomUUID();
+		var queued = decode(alice.write("/api/assets/" + asset.id() + "/parses", localInput(asset), key), 201, ParsingModels.View.class);
+		var event = jobMapper.envelope(queued.job().dispatches().getFirst().id());
+		var done = processParse(queued);
+		assertThat(done.job().state()).isEqualTo(JobModels.JobState.FAILED);
+		assertThat(done.problem()).isEqualTo(ParsingModels.Problem.TIMEOUT_UNKNOWN);
+		assertThat(done.result()).isNull();
+		assertThat(done.job().steps().getFirst().attempt()).isEqualTo(1);
+		assertThat(done.job().steps().getFirst().maxAttempts()).isEqualTo(1);
+		assertThat(done.usage()).isEqualTo(new UsageModels.Summary(LocalAsrSettings.CURRENCY, 0, 0, 0, 0, 1, 6, 0));
+		var rows = db.queryForList("SELECT state,actual_units,settled_micros,reserved_micros FROM usage_reservations WHERE parse_id=?", done.id().toString());
+		assertThat(rows).singleElement().satisfies(row -> {
+			assertThat(row.get("state")).isEqualTo("SETTLED");
+			assertThat(((Number) row.get("settled_micros")).longValue()).isZero();
+		});
+		new JobWorker(jobs, Map.of(ParsingService.STEP, parsingHandler), UUID.randomUUID(), json).process(event);
+		assertThat(decode(alice.write("/api/assets/" + asset.id() + "/parses", localInput(asset), key), 201, ParsingModels.View.class)).isEqualTo(done);
+		assertThat(nativeFixture.invocations()).hasSize(1);
+		assertThat(stub.requests()).isEmpty(); noFormalWrites();
+		record("local-native-timeout", Map.of("execution_kind", "controlled_native_output_fixture_not_asr",
+			"parse", done, "usage", rows, "native_boundary_invocations", nativeFixture.invocations()));
+	}
+
+	private ParsingModels.Create localInput(AssetModels.View asset) {
+		return new ParsingModels.Create(asset.version(), ParsingModels.Scenario.SUCCESS, null, ProviderChoice.LOCAL_ASR,
+			true, null, localAsr.capability().policyId());
 	}
 
 	@Test void dmxAudioAndBusinessDecisionsReachAnOwnedCnyDraftWithoutRepeatingCompletedCheckpoints() throws Exception {
@@ -686,7 +777,9 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 		};
 	}
 	private AssetModels.View upload(AssetModels.Format format) throws Exception {
-		var bytes = originalBytes(format);
+		return upload(format, originalBytes(format));
+	}
+	private AssetModels.View upload(AssetModels.Format format, byte[] bytes) throws Exception {
 		var fresh = decode(alice.write("/api/assets", new AssetModels.Initialize(alice.application, alice.interview,
 			"synthetic-protocol." + format.name().toLowerCase(Locale.ROOT), format.contentType(), format.kind(), bytes.length), UUID.randomUUID()), 201, AssetModels.View.class);
 		var stored = decode(alice.send("PUT", "/api/assets/" + fresh.id() + "/content?version=" + fresh.version(), bytes,
@@ -800,7 +893,7 @@ class OpenAiPipelineIT extends AgentIntegrationSupport {
 	}
 	private ParsingService alternateParsing(OpenAiSettings settings, UsageBudgetService allowance, JobMapper clock, DmxApiSettings dmxSettings) {
 		return new ParsingService(parsingMapper, assetMapper, assets, clock, jobs, usageMapper, allowance, idempotency,
-			new ParsingSettings(true), providers, json, settings, dmxSettings);
+			new ParsingSettings(true), providers, json, settings, dmxSettings, localAsr);
 	}
 	private AgentService alternateAgent(OpenAiSettings settings) {
 		return alternateAgent(settings, usage, jobMapper);

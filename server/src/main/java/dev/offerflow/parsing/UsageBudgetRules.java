@@ -14,6 +14,16 @@ final class UsageBudgetRules {
 	private UsageBudgetRules() {}
 
 	static long reserve(Quote quote) {
+		if (quote != null && dev.offerflow.providers.LocalAsrSettings.CURRENCY.equals(quote.currency())) {
+			if (quote.priceVersion() == null || !quote.priceVersion().matches("local-[0-9a-f]{40}")
+					|| !Long.valueOf(0).equals(quote.unitPriceMicros()) || quote.maximumUnits() != 1
+					|| !new Limits(0, 0, 0).equals(quote.limits())
+					|| !dev.offerflow.providers.LocalAsrSettings.SCOPE.equals(quote.scope())
+					|| quote.policyJson() == null || quote.policyJson().isBlank() || quote.policyJson().length() > 8000) {
+				throw new ParsingFailure(Problem.PRICE_UNKNOWN);
+			}
+			return 0;
+		}
 		if (quote != null && ("USD".equals(quote.currency()) || "CNY".equals(quote.currency()))) {
 			var limits = quote.limits();
 			var provider = "USD".equals(quote.currency()) ? "openai" : "dmxapi";

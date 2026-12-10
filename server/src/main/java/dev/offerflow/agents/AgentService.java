@@ -561,6 +561,7 @@ public class AgentService {
 		return switch (ProviderChoice.review(version)) {
 			case OPENAI -> openai.reviewQuote(json);
 			case DMXAPI -> dmx.reviewQuote(json);
+			case LOCAL_ASR -> throw new IllegalStateException("Local speech recognition has no review quote");
 			case DEMO -> throw new IllegalStateException("Demo has no protocol price policy");
 		};
 	}
@@ -568,6 +569,7 @@ public class AgentService {
 		switch (ProviderChoice.review(version)) {
 			case OPENAI -> openai.requireConsent(consent, json);
 			case DMXAPI -> dmx.requireConsent(DmxApiSettings.Channel.REVIEW, consent, json);
+			case LOCAL_ASR -> throw new IllegalStateException("Local speech recognition has no review consent");
 			case DEMO -> throw new IllegalStateException("Demo has no protocol consent");
 		}
 	}

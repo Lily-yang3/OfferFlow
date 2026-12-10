@@ -2649,7 +2649,7 @@ export interface components {
             /** @constant */
             demo_acknowledged?: true;
             /**
-             * @description Required instead for OpenAI-protocol parsing; text is unverified and has no reliable locator.
+             * @description Required for non-DEMO parsing
              * @constant
              */
             source_acknowledged?: true;
@@ -2661,12 +2661,12 @@ export interface components {
             unrecognized: boolean;
             reason: string;
         };
-        /** @description Demo coordinates are synthetic. The current transcription/image protocol supplies no reliable original-content locator either. Neither is exposed as clickable time or page coordinates. */
+        /** @description Demo coordinates are synthetic; protocol outputs have no reliable locator. Local ASR preserves recognizer timing in the parse, but that timing is not human-verified and is not exposed as a trusted original-content jump. */
         EvidenceLocator: {
             /** @constant */
             available: false;
             /** @enum {string} */
-            reason: "SIMULATED_SOURCE" | "PROVIDER_NO_LOCATOR";
+            reason: "SIMULATED_SOURCE" | "PROVIDER_NO_LOCATOR" | "LOCAL_ASR_UNVERIFIED_TIMING";
         };
         EvidenceFragment: {
             /** Format: uuid */
@@ -2687,7 +2687,7 @@ export interface components {
             source_version: number;
             source_sha256: string;
             /** @enum {string} */
-            processor_version: "demo-v1" | "openai-file-v1" | "dmxapi-audio-v1";
+            processor_version: "demo-v1" | "openai-file-v1" | "dmxapi-audio-v1" | "apple-speech-v1";
             simulated: boolean;
             checkpoint_sha256: string;
             content_sha256: string;
@@ -2738,6 +2738,21 @@ export interface components {
             items: components["schemas"]["EvidenceReference"][];
             next_cursor: string | null;
         };
+        /** @description Default-off macOS file-only SpeechTranscriber using already-installed Chinese assets. Readiness runs only a bounded installed-locale probe, not recognition. No credentials, remote fallback, model installation or fee estimate. A changed binary or contract requires new consent. */
+        LocalAsrCapability: {
+            configured: boolean;
+            enabled: boolean;
+            /** @constant */
+            processor_version: "apple-speech-v1";
+            engine: string;
+            /** @constant */
+            locale: "zh_CN";
+            /** @constant */
+            currency: "LOCAL_NO_FEE";
+            policy_id: string | null;
+            /** @enum {string|null} */
+            unavailable_reason: "DISABLED" | "UNSUPPORTED_PLATFORM" | "EXECUTABLE_UNAVAILABLE" | "ASSETS_UNAVAILABLE" | "PROBE_FAILED" | null;
+        };
         ParsingCapabilities: {
             demo_enabled: boolean;
             /** @description Legacy OpenAI capability only; DMX audio is described separately. */
@@ -2745,6 +2760,7 @@ export interface components {
             /** @description Managed recovery may have lost post-backup usage. All new USD/CNY protocol intents and sends are blocked with RECOVERY_USAGE_RECONCILIATION_REQUIRED (503) */
             usage_reconciliation_required: boolean;
             dmxapi: components["schemas"]["DmxApiCapability"];
+            local_asr: components["schemas"]["LocalAsrCapability"];
             /** @constant */
             processor_version: "demo-v1";
             /** @enum {string} */
@@ -2770,22 +2786,29 @@ export interface components {
              */
             demo_acknowledged?: true;
             /**
-             * @description Omission selects DEMO for backward compatibility.
+             * @description Omission selects DEMO. LOCAL_ASR is parse-only and accepts mono 16 kHz 16-bit PCM WAV up to 2 MiB and 60 seconds; one execution attempt per job
              * @enum {string}
              */
-            provider?: "DEMO" | "OPENAI" | "DMXAPI";
+            provider?: "DEMO" | "OPENAI" | "DMXAPI" | "LOCAL_ASR";
             /**
-             * @description Explicit consent to send this verified original to the configured protocol endpoint; this does not assert recognition quality.
+             * @description Explicit consent for the selected verified-original processing path
              * @constant
              */
             real_acknowledged?: true;
             provider_consent?: components["schemas"]["ProviderConsent"];
+            /** @description LOCAL_ASR only. Binds the executable SHA-256 and fixed processing boundaries; never upgrades protocol consent. */
+            local_policy_id?: string;
         } & ({
             /** @constant */
             provider?: "DEMO";
         } | {
             /** @enum {unknown} */
             provider: "OPENAI" | "DMXAPI";
+            /** @constant */
+            scenario?: "SUCCESS";
+        } | {
+            /** @constant */
+            provider: "LOCAL_ASR";
             /** @constant */
             scenario?: "SUCCESS";
         });
@@ -2799,6 +2822,18 @@ export interface components {
             text: string;
             unrecognized: boolean;
         };
+        /** @description Present only for actual native file recognition. Model weights revision is not exposed by Apple; OS version is not a model revision. Output SHA-256 binds the bounded native stdout, not a reference transcript. */
+        LocalRecognition: {
+            /** @constant */
+            engine: "apple-speech-transcriber-on-device";
+            /** @constant */
+            locale: "zh_CN";
+            os_version: string;
+            executable_sha256: string;
+            output_sha256: string;
+            model_revision: null;
+            analysis_millis: number;
+        };
         ParsingResult: {
             /** Format: uuid */
             parse_id: string;
@@ -2806,16 +2841,17 @@ export interface components {
             asset_id: string;
             source_sha256: string;
             /** @enum {string} */
-            processor_version: "demo-v1" | "openai-file-v1" | "dmxapi-audio-v1";
+            processor_version: "demo-v1" | "openai-file-v1" | "dmxapi-audio-v1" | "apple-speech-v1";
             simulated: boolean;
             /** Format: uuid */
             reservation_id: string;
             segments: components["schemas"]["ParsingSegment"][];
+            local_recognition?: components["schemas"]["LocalRecognition"];
         };
-        /** @description Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen OpenAI estimates; DMX CNY currently uses an explicit synthetic loopback reservation only. No real DMX audio tariff is established, so text-only audio receipts retain full UNKNOWN. OpenAI free-count behavior is not a DMX contract; DMX never sends a free-count request. UTC-day owner/global limits also apply; no currency conversion occurs. When reconciliation is required, these are incomplete backup-contained facts and remaining_micros cannot authorize another protocol call. */
+        /** @description Integer micro-units. DEMO_CREDIT is simulated; USD uses frozen OpenAI estimates; DMX CNY currently uses an explicit synthetic loopback reservation only. No real DMX audio tariff is established, so text-only audio receipts retain full UNKNOWN. OpenAI free-count behavior is not a DMX contract; DMX never sends a free-count request. UTC-day owner/global limits also apply; no currency conversion occurs. When reconciliation is required, these are incomplete backup-contained facts and remaining_micros cannot authorize another protocol call. LOCAL_NO_FEE is a separate native invocation record with all monetary fields zero, not CNY, simulated credits, UNKNOWN supplier charges or a hardware-cost bill. Native calls still use durable six-call and owner/global concurrency limits; protocol recovery gates are unchanged. */
         ParsingUsage: {
             /** @enum {string} */
-            currency: "DEMO_CREDIT" | "USD" | "CNY";
+            currency: "DEMO_CREDIT" | "USD" | "CNY" | "LOCAL_NO_FEE";
             limit_micros: number;
             settled_micros: number;
             reserved_micros: number;
@@ -2837,7 +2873,7 @@ export interface components {
             source_version: number;
             source_sha256: string;
             /** @enum {string} */
-            processor_version: "demo-v1" | "openai-file-v1" | "dmxapi-audio-v1";
+            processor_version: "demo-v1" | "openai-file-v1" | "dmxapi-audio-v1" | "apple-speech-v1";
             simulated: boolean;
             scenario: components["schemas"]["ParsingScenario"];
             /** Format: date-time */

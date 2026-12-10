@@ -81,6 +81,9 @@ public class UsageBudgetService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Reservation reserveAgent(UUID owner, UUID run, UUID job, int callIndex, Quote quote, Lease lease) {
 		if (callIndex < 1 || callIndex > AGENT_CALLS) throw new ParsingFailure(Problem.BUDGET_EXCEEDED);
+		if (quote != null && dev.offerflow.providers.LocalAsrSettings.CURRENCY.equals(quote.currency())) {
+			throw new ParsingFailure(Problem.PROVIDER_DISABLED);
+		}
 		requireUsage(quote);
 		acquire(owner, lease);
 		return reserve(owner, null, run, run, job, callIndex, quote, lease, AGENT_LIMIT, AGENT_CALLS);
@@ -140,12 +143,18 @@ public class UsageBudgetService {
 					|| row.problem() != problem) throw new IllegalStateException("Conflicting usage settlement");
 			return;
 		}
-		for (var key : keys(row)) changed(mapper.settleBudget(key, row.reservedMicros(), amount));
+		if (row.reservedMicros() != 0 || amount != 0) {
+			for (var key : keys(row)) changed(mapper.settleBudget(key, row.reservedMicros(), amount));
+		}
 		changed(mapper.settle(row, actualUnits, amount, problem, jobs.now()));
 		observe(row);
 	}
 
 	public void unknown(Reservation receipt, Problem problem) {
+		if (dev.offerflow.providers.LocalAsrSettings.CURRENCY.equals(receipt.currency())) {
+			settle(receipt, 0, problem);
+			return;
+		}
 		var row = locked(receipt);
 		if (row.state() == State.UNKNOWN && row.problem() == problem) return;
 		if (row.state() != State.RESERVED) throw new IllegalStateException("Conflicting unknown usage receipt");

@@ -846,6 +846,14 @@ offerflow/
 
 ## DES-15：参考资料与版本说明
 
+§62 的 `LocalAsrProvider` 在原解析服务内调用受摘要绑定的本机可执行物，
+不依赖外部ProviderConsent或DEMO费率。原件读取前后与执行中保留原围栏，
+子进程不继承模型凭据，具有限时、输出上限和父进程检查，无资产安装入口。
+`LOCAL_NO_FEE` 复用持久调用计数及并发槽，仅金额固定为零；不改变外部未知费用。
+结果保存真实识别区间/字词、可执行物和输出摘要、OS与未知权重revision，
+V19限制其为解析专用、非模拟来源。实际验证状态以task.md §62为准，
+当前不把新增实现声明为产品ASR已经验收。
+
 以下来源已在前版方案中只读核对，当前拆分不重新下载其资源，不把网页示例视为本项目已验证代码：
 
 - [Spring AI Getting Started](https://docs.spring.io/spring-ai/reference/getting-started.html)

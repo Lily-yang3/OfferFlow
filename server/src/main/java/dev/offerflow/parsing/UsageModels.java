@@ -16,6 +16,8 @@ public final class UsageModels {
 			this(currency, priceVersion, unitPriceMicros, maximumUnits, null, null, null);
 		}
 		public boolean simulated() {
+			if (dev.offerflow.providers.LocalAsrSettings.CURRENCY.equals(currency)
+					&& dev.offerflow.providers.LocalAsrSettings.SCOPE.equals(scope) && Long.valueOf(0).equals(unitPriceMicros)) return false;
 			if ("DEMO_CREDIT".equals(currency) && scope == null) return true;
 			if ("USD".equals(currency) && scope != null && java.util.Set.of("openai", "openai-loopback").contains(scope)) return "openai-loopback".equals(scope);
 			if ("CNY".equals(currency) && scope != null && java.util.Set.of("dmxapi", "dmxapi-loopback").contains(scope)) return "dmxapi-loopback".equals(scope);

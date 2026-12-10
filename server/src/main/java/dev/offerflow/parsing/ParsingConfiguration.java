@@ -7,12 +7,16 @@ import tools.jackson.databind.json.JsonMapper;
 import dev.offerflow.jobs.JobWorker;
 import dev.offerflow.providers.OpenAiFileProvider;
 import dev.offerflow.providers.DmxApiAudioProvider;
+import dev.offerflow.providers.LocalAsrProvider;
+import dev.offerflow.providers.LocalAsrSettings;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(ParsingSettings.class)
+@EnableConfigurationProperties({ParsingSettings.class, LocalAsrSettings.class})
 public class ParsingConfiguration {
 	@Bean
-	ProviderAdapter demoParsingProvider(OpenAiFileProvider real, DmxApiAudioProvider dmx) { return new ParsingProviders(new DemoProvider(), real, dmx); }
+	ProviderAdapter demoParsingProvider(OpenAiFileProvider real, DmxApiAudioProvider dmx, LocalAsrProvider local) {
+		return new ParsingProviders(new DemoProvider(), real, dmx, local);
+	}
 
 	@Bean(ParsingService.STEP)
 	JobWorker.Handler parseMaterial(ParsingService parses, UsageBudgetService usage, ProviderAdapter provider, JsonMapper json) {

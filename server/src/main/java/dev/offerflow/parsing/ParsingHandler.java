@@ -30,7 +30,9 @@ public final class ParsingHandler implements JobWorker.Handler {
 		catch (ParsingFailure failure) { throw failed(lease, failure); }
 		var reservation = prepared.reservation();
 		var source = prepared.source();
-		var real = dev.offerflow.providers.ProviderChoice.parsing(source.row().processorVersion()).protocol();
+		var selected = ProviderChoice.parsing(source.row().processorVersion());
+		var real = selected != ProviderChoice.DEMO;
+		var local = selected == ProviderChoice.LOCAL_ASR;
 		var call = real ? new ProviderCall(OpenAiSettings.CALL_MILLIS, () -> parses.fence(lease, source)) : null;
 		ProviderResult response;
 		try {
@@ -55,12 +57,21 @@ public final class ParsingHandler implements JobWorker.Handler {
 		}
 		String result;
 		try {
-			var segments = real ? TranscriptAssembler.unlocated(response) : TranscriptAssembler.assemble(source.media(), response);
+			if (local) {
+				if (!Long.valueOf(0).equals(response.units())) throw new ParsingFailure(Problem.INVALID_RESPONSE);
+				LocalAsrProvider.validateRecognition(response.localRecognition(), source.quote(), json);
+			} else if (response.localRecognition() != null) throw new ParsingFailure(Problem.INVALID_RESPONSE);
+			var segments = local ? TranscriptAssembler.localAudio(source.media(), response)
+				: real ? TranscriptAssembler.unlocated(response) : TranscriptAssembler.assemble(source.media(), response);
 			result = json.writeValueAsString(new Result(source.row().id(), source.row().assetId(), source.row().sourceSha256(),
-				source.row().processorVersion(), source.quote().simulated(), reservation.id(), segments));
+				source.row().processorVersion(), source.quote().simulated(), reservation.id(), segments, response.localRecognition()));
 			if (result.length() > 20000) throw new ParsingFailure(Problem.INVALID_RESPONSE);
+		} catch (ProviderFailure failure) {
+			usage.settle(reservation, 0, problem(failure));
+			throw failed(lease, new ParsingFailure(problem(failure)));
 		} catch (ParsingFailure failure) {
-			if (response.units() == null) usage.unknown(reservation, failure.problem());
+			if (local) usage.settle(reservation, 0, failure.problem());
+			else if (response.units() == null) usage.unknown(reservation, failure.problem());
 			else usage.settle(reservation, response.units(), failure.problem());
 			throw failed(lease, failure);
 		}

@@ -15,6 +15,54 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class UsageBudgetServiceTest {
+	@Test void localNoFeeContractStillHasDurableCallLimitsAndCannotBecomeADemoOrPaidQuote() {
+		var quote = new LocalAsrSettings(false, null, "a".repeat(64)).quote(OpenAiFixture.JSON);
+		assertThat(UsageBudgetRules.reserve(quote)).isZero();
+		assertThat(quote.simulated()).isFalse();
+		assertThatCode(() -> UsageBudgetRules.admit(new Budget("native", UUID.randomUUID(), 0, 0, 0, 6, 5), 0)).doesNotThrowAnyException();
+		assertThatExceptionOfType(ParsingFailure.class).isThrownBy(() ->
+			UsageBudgetRules.admit(new Budget("native", UUID.randomUUID(), 0, 0, 0, 6, 6), 0));
+		for (var invalid : new Quote[]{
+			new Quote("CNY", quote.priceVersion(), 0L, 1, quote.limits(), quote.policyJson(), quote.scope()),
+			new Quote("DEMO_CREDIT", quote.priceVersion(), 0L, 1, quote.limits(), quote.policyJson(), quote.scope()),
+			new Quote(quote.currency(), quote.priceVersion(), 1L, 1, quote.limits(), quote.policyJson(), quote.scope()),
+			new Quote(quote.currency(), quote.priceVersion(), 0L, 1, new Limits(1, 1, 1), quote.policyJson(), quote.scope()),
+			new Quote(quote.currency(), quote.priceVersion(), 0L, 1, quote.limits(), quote.policyJson(), "demo")}) {
+			assertThatExceptionOfType(ParsingFailure.class).isThrownBy(() -> UsageBudgetRules.reserve(invalid));
+		}
+		var mapper = mock(UsageMapper.class);
+		var service = new UsageBudgetService(mapper, mock(JobMapper.class), mock(LocalUsageProcess.class), mock(RecoveryJournal.class));
+		assertThatExceptionOfType(ParsingFailure.class).isThrownBy(() ->
+			service.reserveAgent(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, quote, mock(JobModels.Lease.class)));
+		verifyNoInteractions(mapper);
+	}
+
+	@Test void anUncertainNativeExecutionDoesNotInventUnknownSupplierChargesOrDoubleSettle() {
+		var quote = new LocalAsrSettings(false, null, "a".repeat(64)).quote(OpenAiFixture.JSON);
+		var now = Instant.parse("2026-12-10T12:00:00Z");
+		var receipt = new Reservation(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+			1, UUID.randomUUID(), 1, "native-global", "native-owner", "native-request", quote.currency(), quote.priceVersion(),
+			0, 1, 0, State.RESERVED, null, null, null, now, null);
+		var settled = new Reservation(receipt.id(), receipt.ownerId(), receipt.parseId(), receipt.jobId(), receipt.stepId(),
+			receipt.generation(), receipt.workerId(), receipt.attempt(), receipt.globalKey(), receipt.ownerKey(), receipt.requestKey(),
+			receipt.currency(), receipt.priceVersion(), 0, 1, 0, State.SETTLED, 0L, 0L, ParsingModels.Problem.TIMEOUT_UNKNOWN, now, now);
+		var mapper = mock(UsageMapper.class);
+		var jobs = mock(JobMapper.class);
+		when(jobs.now()).thenReturn(now);
+		when(mapper.row(receipt.ownerId(), receipt.id())).thenReturn(receipt, settled);
+		when(mapper.lock(receipt.ownerId(), receipt.id())).thenReturn(receipt, settled);
+		for (var key : new String[]{receipt.globalKey(), receipt.ownerKey(), receipt.requestKey()}) {
+			when(mapper.lockBudget(key)).thenReturn(new Budget(key, receipt.ownerId(), 0, 0, 0, 6, 1));
+		}
+		when(mapper.settle(receipt, 0, 0, ParsingModels.Problem.TIMEOUT_UNKNOWN, now)).thenReturn(1);
+		var service = new UsageBudgetService(mapper, jobs, mock(LocalUsageProcess.class), mock(RecoveryJournal.class));
+		service.unknown(receipt, ParsingModels.Problem.TIMEOUT_UNKNOWN);
+		service.unknown(receipt, ParsingModels.Problem.TIMEOUT_UNKNOWN);
+		verify(mapper, times(1)).settle(receipt, 0, 0, ParsingModels.Problem.TIMEOUT_UNKNOWN, now);
+		verify(mapper, never()).unknown(any(), any());
+		verify(mapper, never()).settleBudget(anyString(), anyLong(), anyLong());
+	}
+
 	@Test void cnyQuotesHaveAnIndependentStableNamespaceButCannotEscapeRestoredAccounting() throws Exception {
 		try (var stub = new OpenAiFixture()) {
 			var settings = stub.dmxSettings();

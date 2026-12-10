@@ -212,6 +212,50 @@ APT 只访问复制进镜像的 `file:` 仓库，保留 Debian keyring 的签名
 
 真实协议的估算、预留、未知用量和供应商账单含义不同；超时或用量未知不能按零费用重试。相关实现见 [UsageBudgetService](../server/src/main/java/dev/offerflow/parsing/UsageBudgetService.java) 和 [providers/](../server/src/main/java/dev/offerflow/providers/)。
 
+## 可选本机中文语音识别（默认关闭）
+
+`LOCAL_ASR / apple-speech-v1` 是解析专用的 Apple SpeechTranscriber 路径，
+不是 DEMO 或云端协议。仅适用于 macOS 26+、已安装中文 `zh_CN` 语音资产的主机；
+没有安装、麦克风授权或云端回退入口，不支持任意部署平台。
+只处理已上传并核验的单声道 16 kHz、16 位 PCM WAV，最多 2 MiB / 60 秒。
+模型权重版本未公开；系统版本不能冒充权重版本。
+
+若本机已有相应 Swift/SDK，可在本工作区离线编译并核对
+[`scripts/apple-speech-transcriber.swift`](../scripts/apple-speech-transcriber.swift)：
+
+```bash
+mkdir -p .cache/native-asr/module-cache
+swiftc -sdk "$(xcrun --show-sdk-path)" -module-cache-path .cache/native-asr/module-cache \
+  scripts/apple-speech-transcriber.swift -o .cache/native-asr/transcriber
+chmod 700 .cache/native-asr/transcriber
+shasum -a 256 .cache/native-asr/transcriber
+```
+
+不要因缺工具/SDK/资产而自动下载。操作员在自己的 API 与 Worker 私有配置中使用
+同一可执行物和实际摘要，重启后检查 `/api/parsing/capabilities`：
+
+| 配置 | 默认值 | 含义 |
+|---|---|---|
+| `OFFERFLOW_LOCAL_ASR_ENABLED` | `false` | 明确启用本机解析；不启用任何文字模型 |
+| `OFFERFLOW_LOCAL_ASR_EXECUTABLE` | 空 | 本工作区实际编译产物的绝对路径 |
+| `OFFERFLOW_LOCAL_ASR_EXECUTABLE_SHA256` | 空 | 上述文件的实际 SHA256，不填示例值 |
+
+可执行物必须为普通可执行文件，且不能被 group/other 写入。就绪探测只查询已安装资产。
+平台、摘要或探测不符时显示不可用，不补装或降级。页面另须确认本机读取范围；
+策略指纹绑定可执行物、语言、格式、输入/输出/时间边界，旧同意不能升级。
+外部 OpenAI/DMX 仍保持 `DISABLED`，不向此进程传递模型凭据。
+
+处理沿用上传核验、Job/Worker、租约/原件版本围栏、并发槽和持久调用计数。
+每个识别 Job 最多执行一次，不自动重识别；显式重试保留原组身份与6次上限，
+不是清空账本。`LOCAL_NO_FEE` 表示无供应商收费，所有金额为0；
+它不是模拟额度、CNY实扣或本机硬件成本估算，不改变外部 UNKNOWN 的保留规则。
+子进程受限时、输出大小和父进程存活检查，取消/失效后不发布迟到正文。
+
+成功结果保留原识别字词、时间区间、原件摘要、识别器摘要与OS信息。
+采用为证据仍须用户确认已完成的解析与版本，人工修订不能改变来源性质。
+时间未经人工核对，不提供可信原件跳转；解析成功也不代表复盘/计划或语义质量通过。
+实际验证状态见 [任务记录 §62](../task.md#62-默认关闭的本机asr产品接入)。
+
 ## 状态、停止与排查
 
 从仓库根目录分别检查已经配置的组件：
