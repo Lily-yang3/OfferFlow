@@ -27,6 +27,112 @@ eight original PNG diagrams. Candidate inputs and AI references are separated.
 Its preparation adapter keeps every observation `not_run`; this is neither the
 missing real-world 40-scene dataset nor model-quality evidence.
 
+## Controlled text candidate adapter
+
+`text-candidate.mjs` is a separate **default-off B1 product API adapter**, not a
+provider client. It imports the 32 text inputs (19 development, 13 test), never
+loads `gold/`, and keeps evaluator group/split metadata out of the model payload.
+There are no audio inputs; the eight image scenarios are excluded. The existing
+OF013 PNG is used only as a **local DEMO/manual evidence carrier**: its bytes are
+not sent to REVIEW, and its diagram is not candidate input or image-quality data.
+Manual source text, including misspellings, missing facts, contradictory constraints
+and injection examples, is preserved rather than rewritten into expected answers.
+
+```sh
+node evals/text-candidate.mjs
+node evals/text-candidate.mjs prepare .cache/new-text-batch
+node evals/text-candidate.mjs dry-run .cache/new-text-batch
+node evals/text-candidate.mjs export .cache/new-text-batch .cache/new-text-observations
+```
+
+These commands read no login/provider credentials and make no HTTP requests.
+Preparation requires a new private directory with an existing parent. Export
+requires another new directory, preserves every scene, and produces the existing
+`offerflow-quality/2` manifest/observations shape plus an evidence index. Unexecuted
+scenes remain `not_run`; absent tokens, actual HTTP counts, latency and independent
+semantic judgments remain `null`. `gold.jsonl` is empty: no artificial human labels
+or quality-pass claim is produced. Usage `calls` counts **reservations**, not proven
+HTTP transmissions. Exported CNY amounts are the application's durable ledger,
+not the supplier invoice; UNKNOWN remains pending.
+
+**Supported mapping (23 scenes):** OF001–012, OF022–024, OF027–031, OF033, OF035–036.
+Sources become real uploaded/verified assets, DEMO imports and manual revisions.
+Every logical segment is bound to the real fragment/revision and its UTF-16 span
+in the manual text, **not an original-image location**. OF031 retains two separate
+sources and its resume snapshot; logical `v1` labels are not invented native
+revision numbers. Calendar events/windows are created through the production API.
+Task duration, earliest start, deadline and indivisibility remain explicit source
+and task-note constraints because the task API has no native timing fields.
+Draft creation requires one unambiguous actual proposal consistent with those
+constraints; it never chooses among multiple proposals, repairs model output,
+confirms a draft or submits tasks/events.
+
+| Blocked scenes | Concrete mapping gap |
+|---|---|
+| OF021, OF025 | One draft proposal supplies the same duration/deadline to every recommendation; the inputs have two different task parameter sets. |
+| OF026 | No native pending/requested fixed-event state; a conflicting request must not be silently scheduled, cancelled or discarded. |
+| OF032 | No typed version-4 appointment/history fixture for the narrated unconfirmed reschedule. |
+| OF034 | Agent selection requires one current revision per asset; old/new DOC7 revisions cannot be replaced by unrelated assets. |
+| OF037, OF040 | This adapter does not provision the additional foreign-owner resource/denial fixtures. A textual refusal would not prove those actual ownership conditions. |
+| OF038 | Stale-tab identity switching is outside this single-owner adapter and does not unlock AUTH verification. |
+| OF039 | The input expressly prohibits provider calls/data egress; a batch permission must not silently overwrite it. |
+
+The fixed fictional clock stays `2026-12-14T01:00:00Z`, `Asia/Shanghai`; it is not
+the machine clock. Time scenes additionally stop before a new run if the real
+client/server clock has reached that reference time, rather than shifting dates
+to obtain feasible slots. An infeasible/contradictory input is not automatically
+corrected. Injection examples grant no network, filesystem or cross-owner tool.
+
+**Future execution is not approved by this implementation.** Only after separate
+batch approval and an owned isolated API/Worker deployment may an operator use:
+
+```sh
+node evals/text-candidate.mjs execute BATCH PRIVATE_RUNTIME_JSON PRIVATE_APPROVAL_JSON
+node evals/text-candidate.mjs observe BATCH PRIVATE_RUNTIME_JSON PRIVATE_APPROVAL_JSON
+```
+
+The runtime record is `offerflow-text-runtime/1`: `base_url` (literal loopback,
+not the protected demo ports), `source_sha256`, `product_artifact_sha256`,
+`launch_proof_sha256`, the complete non-secret Java DMX REVIEW `policy`, and
+`accounts` keyed by selected scene ID. The operator's reviewed launch proof binds
+the actual owned API/Worker processes, frozen source/artifacts and configuration;
+the adapter does not infer a process/JAR identity from a health response. Account
+entries contain only `owner_id`, `username`, `password_env`; the latter must be
+`OFFERFLOW_TEXT_PASSWORD_OFnnn`. These are **fresh synthetic application accounts**,
+not the DMX Key or existing demo credentials. Each selected scene needs a distinct
+owner with an empty fixture calendar/task baseline. No user-provisioning or shared
+database-reset API is introduced.
+
+The separate `offerflow-text-approval/1` record contains `batch_id`,
+`batch_sha256`, `runtime_sha256`, `adapter_sha256`, `scene_ids`, `maximum_runs`,
+`maximum_model_requests`, `maximum_cny_micros`, `execute_one_run_per_scene` and
+`authorization_reference`. Only supported scenes can be selected. The envelope
+is one run/eight requests per scene, 300000 micro-CNY per request, at most
+80000000 micro-CNY per batch. This is admission arithmetic, **not settlement**:
+the existing application owns all reservations, limits, UNKNOWN and reconciliation.
+The adapter recomputes the original Java policy fingerprint, checks the live
+capability/consent before creation, and cannot upgrade an old consent.
+
+All records are exclusive-created and bound to unchanged input/adapter/runtime
+bytes. Writes have durable intent + idempotency key before their first HTTP send.
+A missing receipt is not replay permission. A lost run-creation response can only
+be recovered by reading the unique run under its dedicated application/interview;
+the adapter never repeats that POST, retries/resumes a run, clears a budget or
+creates another run for the same scene. A crash lock is retained for operator
+inspection, not automatically broken. `observe` performs only application reads
+(apart from login) and cannot create a draft. Subsequent snapshots and exports
+do not overwrite earlier failures. Non-completed CLI execution returns exit 2.
+The launch owner must still stop/clean up its isolated runtime at the approved
+batch boundary; this adapter never controls unrelated processes or demo services.
+
+Focused checks are `node --test evals/text-candidate.test.mjs` and the explicitly
+selected `TextCandidateAdapterIT` using existing local MySQL/S3/inspector resources.
+The latter uses real upload/evidence/product APIs and an in-process production
+Worker with **test-only loopback model transport**, not supplier calls, Rabbit
+delivery, browser verification or model-quality evidence. Its fixture permission
+is not an operative billing approval. This slice does not run the future 32-case
+paid batch or the separate frozen-candidate 60 non-AUTH design verification.
+
 ## Preserved inputs
 
 - `protocol.md`: unchanged, unfrozen handoff protocol and annotation/split guidance.
