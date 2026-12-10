@@ -2,7 +2,109 @@
 
 **本文只适用于维护者保留的特定本机候选，不是新克隆教程。** 固定记录、私有配置和 `.cache/` 助手不随 Git 分发；新环境请阅读 [本地开发与运行](local-development.md)。下面的 `localhost` 链接不是公网演示地址，也不保证当前仍在运行。
 
-## 最新本机候选（2026-12-10）
+## 最新本机ASR候选（2026-12-10）
+
+[首页](http://127.0.0.1:4222/) · [免登录样例](http://127.0.0.1:4222/demo) · [登录](http://127.0.0.1:4222/login)。
+第三套独立实例为 `4222/8092`，保留下面的两套旧展示、九个既有容器及其数据，
+没有把新库覆盖到旧库。当前展示合成录音的**实际本机转写与持久证据**，不展示自动复盘成功。
+
+API/独立Worker复用 `9ca587dbaeb9ba78aad66a488d74176cb5c52dd9` 的JAR：
+`934a8742159266c0ea556fd312e70d2905126ab3fb950c1325afb2720346b850`。
+前端35文件来自 `81465984f450c71e65ce1b9a5e19446c8dc700b8`，只更新首页来源边界与仓库说明，
+没有改变解析流程。原生可执行物复用§62的已验证版本，源码未变。
+本轮五个定向前端测试、类型检查、构建和真实页面结果见[task §63](../task.md#63-本机asr持久展示与源码同步)；
+旧60项仍绑定原冻结源，不改称在本轮重跑。
+
+**外部OpenAI/DMX关闭、无供应商Key，USD/CNY预算均为0；DEMO和真实Agent均关闭。**
+明确启用的 `LOCAL_ASR` 使用当前Mac已安装的中文资产，不下载、不云端回退。
+DEMO解析仍可选择，但不能把它的文字当实际识别；保留路线没有使用DEMO解析。
+`LOCAL_NO_FEE` 表示零供应商费用的持久处理记录，不是人民币、模拟费率或UNKNOWN账单。
+
+使用合成账号 `demo-a`；密码只在此候选的
+`.cache/verification/local-asr-delivery-2026-12-10/runtime/project/.env.app`
+中，由操作者在本机编辑器私下读取 `OFFERFLOW_DEMO_PASSWORD`。
+不要读取仓库根或旧实例的配置，不把密码贴入聊天、命令参数、录屏或Git。
+
+| 只读入口 | 实际记录与边界 |
+|---|---|
+| [合成投递](http://127.0.0.1:4222/applications/9111670c-a0cf-45f1-b2d7-77285767254d) | 虚构岗位、JD、简历与已完成轮次，不是真实求职经历。 |
+| [录音与解析](http://127.0.0.1:4222/applications/9111670c-a0cf-45f1-b2d7-77285767254d/interviews/2d393ebf-4bbd-4ff9-92d9-a3822ca53b92/materials) | 展开“查看解析记录”，选择“本机中文语音识别”只看已有结果；不要再次点击“开始本机识别”。 |
+| [原样证据](http://127.0.0.1:4222/applications/9111670c-a0cf-45f1-b2d7-77285767254d/interviews/2d393ebf-4bbd-4ff9-92d9-a3822ca53b92/evidence?asset=e5918a08-f777-4a87-9d2a-8b10cbee6e86) | 已正常采用的版本1，修订ID `8cbc90d6-d861-474c-a88f-c5008045c423`；本机识别来源、误字保留、时间未人工核对，不承诺可信跳转。 |
+
+音频为§62同一份合成WAV，317284帧/16kHz即19.83025秒，
+媒体时长向上取整为19831ms。这里是该样本的**第二次产品运行，不是第二个独立场景**：
+本实例实际识别一次、一个82字符片段、一次 `LOCAL_NO_FEE` 记录。
+“数据库连接时”等误字与异常标点未修正，脚本没有提供给识别器。
+解析ID `fb44881c-c473-4071-abf8-fcbcff79a710` 在刷新及一次同卷停启后保持，
+没有重识别、额外调用或新证据版本。此验证不是ASR语义质量或真实Agent验收。
+
+页面已在1280/390宽实际查看。讲解时只读，不再上传、解析、采用、纠错、删除或提交；
+本实例没有Agent报告、计划草稿、正式任务、日程、确认或提交。
+需要可变交互时使用免登录 `/demo`，它只改变当前页面内存。
+
+### 4222候选的检查、停止与恢复
+
+本机私有目录 `.cache/verification/local-asr-delivery-2026-12-10/` **不是脱敏发布包**，
+不随Git分发。新实例拥有MySQL33091、Rabbit56791、S3 9021，
+workspace为 `b22bb70dcc89`。当前API/前端与独立Worker由正规detached入口保留。
+已有Node24、JDK25、Docker及已安装语音资产是前置条件，不自动安装或拉取。
+
+从仓库根先检查，不要重复启动：
+
+```bash
+node .cache/verification/local-asr-delivery-2026-12-10/runtime.mjs status
+```
+
+`ready=true` 要求五个匹配的进程、三个原容器/卷、API/代理健康与私有S3响应，
+并核对native可执行物、外部provider关闭、零预算与Agent关闭。
+`current.json`指向本次启动的进程指纹。只在需要停止此候选时执行：
+
+```bash
+node .cache/verification/local-asr-delivery-2026-12-10/runtime.mjs stop
+```
+
+已实际执行上述停止与同卷恢复，数据、配置、原容器ID和卷创建身份保留。
+缺文件、包摘要或归属不符时停止核查，不删除卷、修改指纹、初始化、补种或下载。
+部分服务仍运行时先诊断；以下只用于已核对原资源齐全的完整停止状态。
+在两个独立终端中，各自从仓库根设置：
+
+```bash
+RUN="$PWD/.cache/verification/local-asr-delivery-2026-12-10"
+DEMO="$RUN/runtime/project"
+NODE="$(node -p 'process.execPath')"
+export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 25)}"
+export PATH="$(dirname "$NODE"):/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+umask 077
+```
+
+终端A沿既有脚本恢复原依赖与API/前端，固定镜像 `--pull never`，失败即停止：
+
+```bash
+env -i HOME="$HOME" PATH="$PATH" JAVA_HOME="$JAVA_HOME" "$NODE" "$DEMO/scripts/jobs.mjs" broker &&
+env -i HOME="$HOME" PATH="$PATH" JAVA_HOME="$JAVA_HOME" "$NODE" "$DEMO/scripts/assets.mjs" storage &&
+env -i HOME="$HOME" PATH="$PATH" JAVA_HOME="$JAVA_HOME" "$NODE" "$DEMO/scripts/local.mjs" start
+```
+
+API/代理就绪后，终端B启动独立Worker并追加日志：
+
+```bash
+set -o pipefail
+env -i HOME="$HOME" PATH="$PATH" JAVA_HOME="$JAVA_HOME" "$NODE" "$DEMO/scripts/jobs.mjs" worker 2>&1 | tee -a "$RUN/worker.log"
+```
+
+看到本次 `job_runtime_ready` 后，在另一终端从仓库根捕获新身份并检查：
+
+```bash
+node .cache/verification/local-asr-delivery-2026-12-10/runtime.mjs capture
+node .cache/verification/local-asr-delivery-2026-12-10/runtime.mjs status
+```
+
+保持正常用户HOME以使用已安装语音资产；不要改为一个空HOME或触发资产安装。
+手动运行要保留两个终端，没有开机自启/自动重启承诺；API重启后重新登录。
+回退只是访问仍保留的 [4220](http://127.0.0.1:4220/) 或 [4218](http://localhost:4218/)，
+不是迁移、覆盖或重建它们的数据。旧候选只能用各自下面的控制入口。
+
+## 保留的4220候选（2026-12-10）
 
 [首页](http://127.0.0.1:4220/) · [免登录样例](http://127.0.0.1:4220/demo) · [登录](http://127.0.0.1:4220/login)。
 新实例为`4220/8090`，没有替换旧`4218/8088`、旧数据或六个共享容器。
@@ -35,7 +137,7 @@ JAR摘要`dbcff3a5ffb44c96c3f49d47fc99545b5a5e000b45589af2a45e0cd7cfe5e5f2`；
 同一报告、动作和草稿仍可读取，没有新run。需要可变交互时使用免登录`/demo`，
 不要通过重新解析/复盘、保存修订、确认/提交或删除来改变上述保留路线。
 
-### 最新候选的检查、停止与恢复
+### 4220候选的检查、停止与恢复
 
 这些入口只操作本机保留目录，不随Git分发。新实例拥有独立MySQL33089、
 Rabbit56789、S3 9019以及workspace `845f919c5435`；不使用旧实例的控制助手。
